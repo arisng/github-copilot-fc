@@ -41,7 +41,7 @@ writes it after validating against this document. The companion renderer
 | `treeFile` | no | `local-markdown`: `<issuesDir>/tree.md`; `github`: none | generated tree file; accepted for `github` too (committed snapshot path — written only when supplied) |
 | `treeScript` | no | bundled `issue-tree.ps1` path when the skill copy lives in-repo | script that validates the store and regenerates the tree |
 | `lintTask` | no | — | repo task running the gate (e.g. `lint:issues`) |
-| `issueTypes` | no | `["task","bug","feature","theme"]` | replaces the shipped `type` taxonomy wholesale — the classification vocabulary (GitHub's native issue type field, not a label). Must include `theme` — a theme IS an issue ([ADR 0001](../../../docs/adr/0001-a-theme-is-an-issue.md)). Lowercase kebab-case, unique, max 25 (GitHub's ceiling). **Both GitHub-shaped trackers** (`local-markdown`, `github`); rejected for `azure-devops` |
+| `issueTypes` | no | `["task","bug","feature","theme"]` | replaces the shipped `type` taxonomy wholesale — the classification vocabulary (GitHub's native issue type field, not a label). Must include `theme` — a theme IS an issue ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)). Lowercase kebab-case, unique, max 25 (GitHub's ceiling). **Both GitHub-shaped trackers** (`local-markdown`, `github`); rejected for `azure-devops` |
 | `issueTemplatesDir` | no | `.github/ISSUE_TEMPLATE` | `local-markdown` only: consumer dir holding custom issue templates (industry-conventional GitHub template location) |
 | `issueTemplateOverrides` | no | — | `local-markdown` only: map of issue type → template filename inside `issueTemplatesDir`; registers consumer templates that override the skill defaults per type ([issue-templates.md](issue-templates.md)) |
 | `treeMaxIssues` | `github`: no (always written) | `300` | cap applied after sorting |
@@ -121,7 +121,7 @@ single-select field — **not** a label — exposed as `type` in REST and
 `issueType` in GraphQL/`gh --json`. The defaults are `task`, `bug`, `feature`
 and `theme`; owners may define up to 25 and rename, disable or delete them.
 `issueTypes` mirrors that vocabulary and must include `theme`, because a theme
-IS an issue ([ADR 0001](../../../docs/adr/0001-a-theme-is-an-issue.md)) — the
+IS an issue ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)) — the
 theme's own record carries the workstream, its intent and its discussion.
 Membership is the native sub-issue relation; labels carry no grouping meaning.
 `-Apply` provisions the `Theme` type on the owner account when it is missing

@@ -1,7 +1,7 @@
 """Issue `type` taxonomy, and the theme type that roots every island.
 
 GitHub's issue `type` is a first-class single-select field that is NOT a label.
-A theme IS an issue (docs/adr/0001-a-theme-is-an-issue.md), so grouping is
+A theme IS an issue (references/ADR-0001-a-theme-is-an-issue.md), so grouping is
 carried by the native `theme` type rather than by a `theme` label:
 
 - the skill classifies with `type`, defaulting to (task, bug, feature, theme)

@@ -318,7 +318,7 @@ def test_epic_containment_is_convention_not_a_gate(
     # The matrix marks epic containment `partial` because the gate checks only
     # the theme root. This pins that: an epic parented by a task passes.
     # `epic` is an opt-in EXTENSION type, so the fixture opts in via issueTypes
-    # (which must still carry `theme` - a theme is an issue, docs/adr/0001).
+    # (which must still carry `theme` - a theme is an issue, references/ADR-0001).
     repo = make_repo(tmp_path, "local-markdown")
     (repo / ".github" / "issue-tracker.json").write_text(
         json.dumps(

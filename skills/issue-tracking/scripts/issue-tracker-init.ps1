@@ -31,7 +31,7 @@
                -IssueTypes <type,...> sets the issue `type` taxonomy, replacing
                the shipped defaults (task, bug, feature, theme) wholesale; a
                -Force rewrite carries a persisted list over. It must include
-               `theme`: a theme IS an issue (docs/adr/0001), so a taxonomy
+               `theme`: a theme IS an issue (references/ADR-0001), so a taxonomy
                without it cannot express the model, and the writer refuses such
                a list rather than injecting the value. Names are validated as
                kebab-case, unique, and at most 25 (GitHub's per-owner ceiling).
@@ -124,7 +124,7 @@ function Get-SanitizedUrl {
     return ($Url -replace '^(https?://)[^/@]+@', '$1')
 }
 
-# --- Issue-type provisioning (docs/adr/0001) ---------------------------------
+# --- Issue-type provisioning (references/ADR-0001) ---------------------------------
 # GitHub creates issue types through GraphQL only - the repo-scoped REST
 # endpoint advertises POST but answers 404 for it (probed 2026-11-30). Types are
 # owner-scoped, so the owner's node id is the input, not a repo id.
@@ -656,7 +656,7 @@ if ($Tracker -eq 'github') {
         Add-JsonPair -Key 'treeFile' -Value ($TreeFile -replace '\\', '/')
     }
 
-    # A theme IS an issue (docs/adr/0001), so the `Theme` issue type must exist
+    # A theme IS an issue (references/ADR-0001), so the `Theme` issue type must exist
     # on the owner account before a theme can be filed. Verify, then provision
     # when it is absent or disabled - a manifest that promises the model while
     # the tracker cannot express it is the "dead manifest" trap again.

@@ -176,7 +176,7 @@ def gh_issue(
 ) -> dict:
     """One row in gh issue list --json shape (see test_sync_github_tree.py).
 
-    `issue_type="Theme"` makes the issue a theme root (docs/adr/0001): a theme
+    `issue_type="Theme"` makes the issue a theme root (references/ADR-0001): a theme
     IS an issue, carried by the native issue type rather than a label.
     """
     return {

@@ -147,7 +147,7 @@ def test_default_templates_are_valid(env: SimpleNamespace) -> None:
     out = env.run("issue-template.ps1", "-Validate")
     assert out.returncode == 0, out.stdout + out.stderr
     # The shipped taxonomy adds `theme` to GitHub's default vocabulary: a theme
-    # is an issue (docs/adr/0001), so it carries a default template too.
+    # is an issue (references/ADR-0001), so it carries a default template too.
     assert "issue-template: OK (4 templates, 0 override(s))" in out.stdout
 
 

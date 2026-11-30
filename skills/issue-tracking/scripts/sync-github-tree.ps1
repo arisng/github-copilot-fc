@@ -39,14 +39,14 @@
       - Sanitization: CR/LF/control chars are stripped from titles, label
         names, milestone text and the FILTER payload before anything is
         written (audit C3 - a newline silently truncates a row).
-      - Theme relation (docs/adr/0001, 0003): a theme IS an issue, identified
+      - Theme relation (references/ADR-0001, 0003): a theme IS an issue, identified
         by the native issue type `theme` (case-insensitive); labels carry no
         grouping meaning. Membership is the native sub-issue chain. Four
         situations FAIL the run instead of emitting a plausible-looking tree:
         a nested theme, a theme with no children, an issue whose chain never
         reaches a theme, and an issue whose parent was excluded by the lookback,
         the query, or the cap. Section ids are theme issue numbers, padded for
-        display and sorted numerically (docs/adr/0002).
+        display and sorted numerically (references/ADR-0002).
       - Issue type: GitHub's native `type` field (fetched as `issueType`) is
         load-bearing - it decides theme roots - and the tree row grammar has no
         slot for it, so the sync does not render it. A value outside the
@@ -482,7 +482,7 @@ foreach ($issue in $issues) {
     }
 
     # Issue type (GitHub's native single-select field, NOT a label). A theme IS
-    # an issue (docs/adr/0001), so this is now load-bearing rather than advisory:
+    # an issue (references/ADR-0001), so this is now load-bearing rather than advisory:
     # it decides theme roots, and a value outside the configured vocabulary is
     # still only a warning because the tree must render a repo that has not
     # adopted a type yet.
@@ -579,7 +579,7 @@ foreach ($row in $mappedRows) {
     }
 }
 
-# --- 9. Theme resolution (docs/adr/0001, 0002, 0003) -------------------------
+# --- 9. Theme resolution (references/ADR-0001, 0002, 0003) -------------------------
 #
 # A theme IS an issue, so membership is resolved from the native sub-issue
 # chain: walk a row's ancestors until one has the theme type. Three outcomes
@@ -625,7 +625,7 @@ foreach ($r in $mappedRows) {
     $theme = Get-ThemeAncestor -Row $r -Index $byNumber -Path $path
     if (Test-IssueThemeType -Type $r.NativeType) {
         if ($null -ne $theme) {
-            $themeFailures.Add("issue #$($r.Id) is a theme nested under theme #$($theme.Id) - hierarchy is one level (docs/adr/0003)")
+            $themeFailures.Add("issue #$($r.Id) is a theme nested under theme #$($theme.Id) - hierarchy is one level (references/ADR-0003)")
             continue
         }
         $r.ThemeId = $r.Id
@@ -643,7 +643,7 @@ foreach ($r in $mappedRows) {
             $themeFailures.Add("issue #$($r.Id): parent chain contains a cycle - no theme resolved")
         }
         else {
-            $themeFailures.Add("issue #$($r.Id): parent #$missing was not fetched (lookback, issueQuery, or the cap excluded it) - widen the window or name the parent (docs/adr/0003)")
+            $themeFailures.Add("issue #$($r.Id): parent #$missing was not fetched (lookback, issueQuery, or the cap excluded it) - widen the window or name the parent (references/ADR-0003)")
         }
         continue
     }
@@ -667,7 +667,7 @@ if (-not [string]::IsNullOrWhiteSpace($treeMinPriority)) {
     }
 }
 
-# --- 12. Sections (native parent chain; docs/adr/0001) --------------------
+# --- 12. Sections (native parent chain; references/ADR-0001) --------------------
 
 $childGroups = @{}
 foreach ($r in $rows) {
@@ -681,7 +681,7 @@ foreach ($r in $rows) {
         # Open children of closed ancestors become roots so they land in the
         # section's open region and survive the cap (F.4.1). Cross-theme
         # children can no longer occur: theme resolution already failed the run
-        # on any parent chain that crosses themes (docs/adr/0003).
+        # on any parent chain that crosses themes (references/ADR-0003).
         $stateConflict = ((-not $r.IsClosedStatus) -and $parentRow.IsClosedStatus)
         if ($stateConflict) {
             $warnings.Add("issue #$($r.Id) is open under closed parent #$($parentRow.Id) - promoted to its section's open region")
@@ -730,7 +730,7 @@ if ($childlessThemes.Count -gt 0) {
 
 # --- 13. Ordering + cap (sketch 1.5 step 5c) ---------------------------------
 
-# Section ids are issue numbers (docs/adr/0002), so sort numerically when
+# Section ids are issue numbers (references/ADR-0002), so sort numerically when
 # every id is all digits: sorting the padded text would put 10000 before 9999.
 $sectionIds = [string[]]@($sectionMap.Keys)
 if ($sectionIds.Count -gt 1) {

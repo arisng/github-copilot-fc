@@ -23,7 +23,7 @@ $issueValidPriority = @('P0', 'P1', 'P2', 'P3')
 # ships GitHub's own defaults and lets a consumer repo replace them through the
 # manifest key `issueTypes` (references/manifest-schema.md).
 #
-# A theme IS an issue (docs/adr/0001-a-theme-is-an-issue.md). Grouping is
+# A theme IS an issue (references/ADR-0001-a-theme-is-an-issue.md). Grouping is
 # therefore carried by the `type` axis, and `theme` is a first-class type in
 # every tracker this skill supports: GitHub's native issue type, or a local
 # file's `type:`. The old label model (`theme`, `theme:<slug>`) is gone - it
@@ -118,12 +118,12 @@ function Get-IssueTypeTaxonomy {
         $seen[$name] = $true
         $clean += $name
     }
-    # A theme is an issue (docs/adr/0001), so a taxonomy that omits the theme
+    # A theme is an issue (references/ADR-0001), so a taxonomy that omits the theme
     # type cannot express the model: every theme root would be unclassifiable.
     # Refused rather than injected - a manifest must state what the repo
     # actually configured, or it lies about the repo.
     if ($clean.Count -gt 0 -and $clean -notcontains $issueThemeType) {
-        $errors += "$Label must include '$issueThemeType' - a theme is an issue (docs/adr/0001-a-theme-is-an-issue.md)"
+        $errors += "$Label must include '$issueThemeType' - a theme is an issue (references/ADR-0001-a-theme-is-an-issue.md)"
     }
     return @{ Types = $clean; IsDefault = $false; Errors = $errors }
 }

@@ -106,7 +106,7 @@ def gh_issue(
     """One row in gh issue list --json shape (verified against gh 2.102.0).
 
     `issue_type="Theme"` makes the issue a theme root: a theme IS an issue
-    (docs/adr/0001), carried by the native issue type rather than a label.
+    (references/ADR-0001), carried by the native issue type rather than a label.
     """
     return {
         "number": number,
@@ -216,7 +216,7 @@ def section(tree: dict, section_id: str) -> dict:
 # --------------------------------------------------------------------------
 
 HAPPY_ISSUES = [
-    # A theme IS an issue (docs/adr/0001): the theme record is the section
+    # A theme IS an issue (references/ADR-0001): the theme record is the section
     # header, and membership is the native sub-issue relation.
     gh_issue(100, "Core", issue_type="Theme"),
     gh_issue(101, "Alpha main", labels=("priority:P0",), parent=100),
@@ -257,7 +257,7 @@ def test_happy_path_structure_gates_and_next(
     assert tree["summary"]["cap"] == 300
     assert tree["summary"]["lookback"] == 365
 
-    # Section ids are issue numbers (docs/adr/0002): only themes emerge, so
+    # Section ids are issue numbers (references/ADR-0002): only themes emerge, so
     # milestone and repository buckets no longer exist as sections.
     assert [s["id"] for s in tree["sections"]] == ["0100"]
 

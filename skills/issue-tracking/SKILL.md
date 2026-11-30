@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.2.0
+  version: 2.3.0
   author: arisng
 ---
 
@@ -54,6 +54,14 @@ Commands below use `<skill-folder>` = the folder holding this SKILL.md.
 | `github` | GitHub Issues in `repo` | label-based triage — the user-level `triage-backlog` skill; **plus** the local tree view (steps 1, 4, 5 below) when `treeSource: github` |
 | `azure-devops` | Azure Boards in `org`/`project` | `az boards` work items |
 | anything else | — | stop and ask; extend this skill before running |
+
+The skill ships its own vocabulary and decision record, so a reader never has to
+leave the skill folder: [references/GLOSSARY.md](references/GLOSSARY.md) defines
+the terms, and [references/ADR-0001-a-theme-is-an-issue.md](references/ADR-0001-a-theme-is-an-issue.md),
+[ADR-0002](references/ADR-0002-a-theme-section-is-its-issue-number.md) and
+[ADR-0003](references/ADR-0003-the-tree-refuses-to-guess.md) record why a theme
+is an issue, why a section id is an issue number, and why the tree refuses to
+guess at hierarchy.
 
 The three trackers are **not** symmetric: only `local-markdown` has templates,
 ids, and the theme-closure gate; only `github` has a tree pipeline (derived
@@ -110,10 +118,10 @@ registering its own template in the manifest:
 
 ### A theme is an issue
 
-> Decisions: [ADR 0001](../../docs/adr/0001-a-theme-is-an-issue.md),
-> [ADR 0002](../../docs/adr/0002-a-theme-section-is-its-issue-number.md),
-> [ADR 0003](../../docs/adr/0003-the-tree-refuses-to-guess.md). Vocabulary:
-> [GLOSSARY.md](GLOSSARY.md).
+> Decisions: [ADR 0001](references/ADR-0001-a-theme-is-an-issue.md),
+> [ADR 0002](references/ADR-0002-a-theme-section-is-its-issue-number.md),
+> [ADR 0003](references/ADR-0003-the-tree-refuses-to-guess.md). Vocabulary:
+> [GLOSSARY.md](references/GLOSSARY.md).
 
 A **theme** is a workstream: an issue that groups child issues, states its
 intent in its own body, and accumulates stakeholder discussion. It is

@@ -181,7 +181,7 @@ manifest, so it is not a health check.
   record carries the workstream, its intent and its discussion; membership is the
   native sub-issue relation. The label model this replaced could not express a
   hierarchy or hold prose, and its derived ids split or merged themes when a
-  label changed ([ADR 0001](../../../docs/adr/0001-a-theme-is-an-issue.md)).
+  label changed ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)).
 - **Ids are tracker-owned remotely.** GitHub and Azure assign their own
   identifiers, so the lease-based allocator (and the duplicate-id gate that
   protects it) has nothing to protect. Leases live outside the repo
