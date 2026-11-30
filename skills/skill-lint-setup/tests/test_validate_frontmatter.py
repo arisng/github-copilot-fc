@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "assets" / "validate_frontmatter.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "validate_frontmatter.py"
 
 GOOD_NAME = "demo-skill"
 GOOD_DESC = "A demo skill used for testing. USE FOR: tests. DO NOT USE FOR: prod."

@@ -22,31 +22,33 @@ from pathlib import Path
 import pytest
 
 FACTORY = Path(__file__).resolve().parents[3]
-SOURCE = FACTORY / "skills" / "skill-lint-setup" / "assets"
+SOURCE = FACTORY / "skills" / "skill-lint-setup"
 SEEDED = FACTORY / "skills" / "home-repo-bootstrap" / "assets"
 
-# (source name, seeded name, why the names differ)
+# (source relative to skill-lint-setup, seeded name in bootstrap/assets)
+# Executable code lives in scripts/ (skill-creator's layout rule); the schema is
+# non-executable seed content and stays in assets/.
 PAIRS = [
-    ("skill.schema.json", "skill.schema.json", "identical"),
-    ("validate_frontmatter.py", "validate_skill_frontmatter.py", "installed name"),
-    ("check_skill_version_bump.py", "check_skill_version_bump.py", "identical"),
+    ("assets/skill.schema.json", "skill.schema.json", "schema is seed content"),
+    ("scripts/validate_frontmatter.py", "validate_skill_frontmatter.py", "installed name"),
+    ("scripts/check_skill_version_bump.py", "check_skill_version_bump.py", "identical"),
 ]
 
 
-@pytest.mark.parametrize("source_name,seeded_name,_why", PAIRS)
+@pytest.mark.parametrize("source_rel,seeded_name,_why", PAIRS)
 def test_seeded_gate_matches_source(
-    source_name: str, seeded_name: str, _why: str
+    source_rel: str, seeded_name: str, _why: str
 ) -> None:
-    source = SOURCE / source_name
+    source = SOURCE / source_rel
     seeded = SEEDED / seeded_name
-    assert source.is_file(), f"missing source asset: {source}"
+    assert source.is_file(), f"missing source file: {source}"
     assert seeded.is_file(), (
         f"home-repo-bootstrap is missing {seeded_name}; it seeds the gate and "
-        f"must carry a copy of {source_name}"
+        f"must carry a copy of {source_rel}"
     )
     assert seeded.read_bytes() == source.read_bytes(), (
         f"home-repo-bootstrap/assets/{seeded_name} has drifted from "
-        f"skill-lint-setup/assets/{source_name}.\n"
+        f"skill-lint-setup/{source_rel}.\n"
         "Fix: copy the source asset over the seeded one, then re-run this test.\n"
         "Do not edit one without the other - the seeded copy is what every "
         "bootstrapped home repo receives."

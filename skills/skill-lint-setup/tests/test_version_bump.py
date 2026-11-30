@@ -17,8 +17,8 @@ from pathlib import Path
 import pytest
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
-BUMP = SKILL_DIR / "assets" / "check_skill_version_bump.py"
-VALIDATOR = SKILL_DIR / "assets" / "validate_frontmatter.py"
+BUMP = SKILL_DIR / "scripts" / "check_skill_version_bump.py"
+VALIDATOR = SKILL_DIR / "scripts" / "validate_frontmatter.py"
 INSTALLER = SKILL_DIR / "scripts" / "setup_skill_lint.py"
 
 DESC = "A demo skill for gate tests. USE FOR: testing. DO NOT USE FOR: prod."

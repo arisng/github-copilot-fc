@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
-VALIDATOR = SKILL_DIR / "assets" / "validate_frontmatter.py"
-BUMP = SKILL_DIR / "assets" / "check_skill_version_bump.py"
+VALIDATOR = SKILL_DIR / "scripts" / "validate_frontmatter.py"
+BUMP = SKILL_DIR / "scripts" / "check_skill_version_bump.py"
 
 
 def _load(path: Path, name: str):
@@ -58,9 +58,9 @@ def _run(repo: Path) -> tuple[int, str]:
 
 
 def _install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point ~ at a temp home holding the installed standard's assets/."""
+    """Point ~ at a temp home holding the installed standard's scripts/."""
     home = tmp_path / "home"
-    installed = home / ".agents" / "skills" / "skill-lint-setup" / "assets"
+    installed = home / ".agents" / "skills" / "skill-lint-setup" / "scripts"
     installed.mkdir(parents=True)
     shutil.copy(VALIDATOR, installed / "validate_frontmatter.py")
     shutil.copy(BUMP, installed / "check_skill_version_bump.py")

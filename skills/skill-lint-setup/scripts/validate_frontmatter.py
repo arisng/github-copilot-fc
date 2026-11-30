@@ -560,22 +560,25 @@ def check_drift(script: Path, repo: Path, skills_dir: Path) -> int:
     gate) is compared with its one discovery tuple replaced, because that tuple
     legitimately carries the repo's skill-folder depth.
     """
-    installed = (
+    installed_scripts = (
+        Path.home() / ".agents" / "skills" / "skill-lint-setup" / "scripts"
+    )
+    installed_assets = (
         Path.home() / ".agents" / "skills" / "skill-lint-setup" / "assets"
     )
-    if not installed.is_dir():
+    if not installed_scripts.is_dir() and not installed_assets.is_dir():
         print(
-            f"[FAIL] drift check needs the installed standard at {installed} "
-            "- install it with: npx skills add arisng/github-copilot-fc "
-            "-s skill-lint-setup -g -y"
+            f"[FAIL] drift check needs the installed standard at "
+            f"{installed_scripts.parent} - install it with: npx skills add "
+            "arisng/github-copilot-fc -s skill-lint-setup -g -y"
         )
         return 2
 
     drift: list[str] = []
 
-    upstream_self = installed / "validate_frontmatter.py"
-    if not upstream_self.is_file():
-        print(f"[FAIL] drift check source missing: {upstream_self}")
+    upstream_self = _installed(installed_scripts, installed_assets, "validate_frontmatter.py")
+    if upstream_self is None:
+        print("[FAIL] drift check source missing: validate_frontmatter.py in the installed standard")
         return 2
     if _sha256(script) != _sha256(upstream_self):
         drift.append(
@@ -584,8 +587,8 @@ def check_drift(script: Path, repo: Path, skills_dir: Path) -> int:
         )
 
     bump_script = script.parent / "check_skill_version_bump.py"
-    upstream_bump = installed / "check_skill_version_bump.py"
-    if bump_script.is_file() and upstream_bump.is_file():
+    upstream_bump = _installed(installed_scripts, installed_assets, "check_skill_version_bump.py")
+    if bump_script.is_file() and upstream_bump is not None:
         if _normalized_engine(upstream_bump) != _normalized_engine(bump_script):
             drift.append(
                 f"{display_path(bump_script, repo)}: engine differs from "
@@ -603,11 +606,19 @@ def check_drift(script: Path, repo: Path, skills_dir: Path) -> int:
         )
         return 1
 
-    print(f"[PASS] skill-lint gate matches the installed standard ({installed.name})")
+    print("[PASS] skill-lint gate matches the installed standard")
     root_label = display_path(skills_dir, repo)
     print(f"       skills dir: {root_label}")
     print("check_drift: green")
     return 0
+
+
+def _installed(scripts_dir: Path, assets_dir: Path, name: str) -> Path | None:
+    """Locate an installed gate file, tolerating the pre-0.4 assets/ layout."""
+    for candidate in (scripts_dir / name, assets_dir / name):
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _normalized_engine(path: Path) -> list[str]:

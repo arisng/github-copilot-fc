@@ -25,7 +25,7 @@ import pytest
 import yaml
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
-BUNDLED = SKILL_DIR / "assets" / "validate_frontmatter.py"
+BUNDLED = SKILL_DIR / "scripts" / "validate_frontmatter.py"
 REPO = Path(__file__).resolve().parents[3]
 SCHEMA = json.loads((REPO / "schemas" / "skill.schema.json").read_text(encoding="utf-8"))
 

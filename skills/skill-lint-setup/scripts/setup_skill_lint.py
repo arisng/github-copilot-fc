@@ -33,6 +33,9 @@ from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 ASSETS = SKILL_DIR / "assets"
+# Executable code lives in scripts/ (skill-creator's layout rule); assets/ holds
+# the non-executable seed content: the schema and the pre-commit template.
+SCRIPTS = SKILL_DIR / "scripts"
 HOOK_MARKER = "skill-lint-setup pre-commit gate"
 TASK_SNIPPET = """  # >>> skill-lint-setup >>>
   lint:skills:
@@ -225,11 +228,11 @@ def main(argv: list[str] | None = None) -> int:
                  repo / "schemas" / "skill.schema.json",
                  force=args.force, dry_run=args.dry_run,
                  marker="github-copilot-fc/schemas/skill.schema.json")
-    install_file(ASSETS / "validate_frontmatter.py",
+    install_file(SCRIPTS / "validate_frontmatter.py",
                  repo / "scripts" / "validate_skill_frontmatter.py",
                  force=args.force, dry_run=args.dry_run,
                  marker="installed by skill-lint-setup")
-    install_file(ASSETS / "check_skill_version_bump.py",
+    install_file(SCRIPTS / "check_skill_version_bump.py",
                  repo / "scripts" / "check_skill_version_bump.py",
                  force=args.force, dry_run=args.dry_run,
                  marker="installed by skill-lint-setup")

@@ -16,7 +16,7 @@ description: >-
   scripts/validate_skill_frontmatter.py directly), or any Copilot hook/postToolUse
   automation (out of scope by design).
 metadata:
-  version: 0.3.0
+  version: 0.4.0
   status: candidate
 ---
 
@@ -37,6 +37,11 @@ an opt-in extra, never the default gate.
 | `core.hooksPath=.githooks` | Activates the hook (only when unset or already `.githooks`) |
 | `Taskfile.yml` → `lint:skills` | Reported snippet running both checks; the script never edits Taskfile.yml |
 | `.github/workflows/skill-lint.yml` | **Only with `--ci`**: `workflow_dispatch` trigger; push/PR triggers shipped commented out |
+
+This skill's own layout follows the factory convention: executable code lives in
+`scripts/` (`validate_frontmatter.py`, `check_skill_version_bump.py`,
+`setup_skill_lint.py`), while `assets/` holds only non-executable seed content —
+the schema and the pre-commit template the installer copies out.
 
 ## Bootstrap a fresh repo
 
@@ -150,7 +155,7 @@ tampering.
 
 An installed copy is a fork the moment it is written, and nothing used to say
 whether it was current. `--check-drift` compares this repo's gate against the
-installed standard (`~/.agents/skills/skill-lint-setup/assets/`):
+installed standard (`~/.agents/skills/skill-lint-setup/scripts/`):
 
 ```bash
 python3 scripts/validate_skill_frontmatter.py --check-drift
