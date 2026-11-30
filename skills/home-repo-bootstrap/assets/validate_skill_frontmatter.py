@@ -604,7 +604,7 @@ def check_drift(script: Path, repo: Path, skills_dir: Path) -> int:
             "re-apply the repo's skills-dir depth in "
             "SKILLS_DIR_CANDIDATES."
         )
-        return 1
+        return 3
 
     print("[PASS] skill-lint gate matches the installed standard")
     root_label = display_path(skills_dir, repo)

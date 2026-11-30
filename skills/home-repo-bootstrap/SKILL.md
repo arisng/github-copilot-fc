@@ -3,7 +3,7 @@ name: home-repo-bootstrap
 description: "Bootstrap and verify a personal home repo (the Home Repo pattern) on a new developer machine or teammate laptop — seed AGENTS.md repo pointers, shared docs, the daily-report tower manifest, scripts/local-ci.ps1 and the pre-commit gate, then prove the clone passes its own CI. USE FOR: 'bootstrap home repo', 'set up my home repo', 'new machine setup', 'onboard a teammate to home-repo', 'clone the tower from scratch', 'seed AGENTS.md pointers', 'verify my home repo', 'home repo isn't passing local CI'. DO NOT USE FOR: generating a daily report (use daily-report), promoting a repo-level skill into the shared factory (use join-copilot-fc), or general git worktree and commit work (use git-worktree-generic and git-atomic-commit)."
 user-invocable: true
 metadata:
-  version: 0.2.1
+  version: 0.2.2
   author: arisng
   status: candidate
 ---

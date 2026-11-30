@@ -16,7 +16,7 @@ description: >-
   scripts/validate_skill_frontmatter.py directly), or any Copilot hook/postToolUse
   automation (out of scope by design).
 metadata:
-  version: 0.4.0
+  version: 0.5.0
   status: candidate
 ---
 
@@ -161,7 +161,7 @@ installed standard (`~/.agents/skills/skill-lint-setup/scripts/`):
 python3 scripts/validate_skill_frontmatter.py --check-drift
 ```
 
-Exit 0 = in step, 1 = drifted (named file(s) listed), 2 = the installed standard
+Exit 0 = in step, 3 = drifted (named file(s) listed), 2 = the installed standard
 is missing. `validate_skill_frontmatter.py` is compared byte-for-byte;
 `check_skill_version_bump.py` is compared with its candidate tuple neutralised,
 so a legitimately trimmed layout is not reported as an edit.
@@ -175,7 +175,7 @@ so a legitimately trimmed layout is not reported as an edit.
   another layout, pass `--skills-dir` or trim `SKILLS_DIR_CANDIDATES`.
 - `schema not found` (exit 2) — re-run the installer, or pass `--schema`; the
   message names a schema the script did discover when one exists.
-- `drifted from the installed standard` (exit 1) — re-run the installer with
+- `drifted from the installed standard` (exit 3) — re-run the installer with
   `--force`, then re-apply the repo's skills-dir depth if it differs.
 - Hook never fires — check `git config --get core.hooksPath` and that
   `.githooks/pre-commit` is executable (`chmod +x`).

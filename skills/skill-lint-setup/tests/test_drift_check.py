@@ -109,7 +109,7 @@ def test_engine_change_is_drift(tmp_path, monkeypatch) -> None:
         text.replace("def _suggest(", "def _suggest_locally_edited("), encoding="utf-8"
     )
     code, out = _run(repo)
-    assert code == 1, out
+    assert code == 3, out
     assert "engine differs" in out
 
 
@@ -121,7 +121,7 @@ def test_stale_validator_is_drift(tmp_path, monkeypatch) -> None:
         validator.read_text(encoding="utf-8") + "\n# local edit\n", encoding="utf-8"
     )
     code, out = _run(repo)
-    assert code == 1, out
+    assert code == 3, out
     assert "differs from" in out
 
 
@@ -157,3 +157,30 @@ def test_discover_skills_dir_none_when_absent(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     assert V.discover_skills_dir(repo) is None
+
+
+def test_drift_exit_code_is_distinct_from_validation_failure(
+    tmp_path, monkeypatch
+) -> None:
+    """Drift must be exit 3, not 1.
+
+    Drift and a frontmatter violation are different failures needing different
+    fixes, so a caller scripting the gate must be able to tell them apart. The
+    docstring promised 3 while the code returned 1 once; this pins the contract.
+    """
+    _install(tmp_path, monkeypatch)
+    repo = _make_repo(tmp_path, ".github/skills")
+    validator = repo / "scripts" / "validate_skill_frontmatter.py"
+    validator.write_text(
+        validator.read_text(encoding="utf-8") + "\n# local edit\n", encoding="utf-8"
+    )
+    code, out = _run(repo)
+    assert code == 3, out
+    assert code != 1
+    assert "drifted" in out
+
+
+def test_drift_exit_code_3_is_documented() -> None:
+    """The docstring is the contract callers read; keep it truthful."""
+    text = VALIDATOR.read_text(encoding="utf-8")
+    assert "3 drift reported by --check-drift" in text
