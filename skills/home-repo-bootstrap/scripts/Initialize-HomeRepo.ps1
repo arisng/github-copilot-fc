@@ -118,7 +118,7 @@ $mode = if ($watched.Count -gt 0) { 'multi' } else { 'single' }
 # --- resolve seed sources -------------------------------------------------
 $skillRoot = Split-Path -Parent $PSScriptRoot
 $assets = Join-Path $skillRoot 'assets'
-foreach ($required in @('local-ci.ps1', 'pre-commit.template', 'gitignore.template', 'AGENTS.md.template', 'coding-standards.md', 'glossary.md')) {
+foreach ($required in @('local-ci.ps1', 'pre-commit.template', 'gitignore.template', 'AGENTS.md.template', 'coding-standards.md', 'glossary.md', 'skill.schema.json', 'validate_skill_frontmatter.py', 'check_skill_version_bump.py')) {
     if (-not (Test-Path -LiteralPath (Join-Path $assets $required))) {
         Write-Fail "seed asset '$required' is missing from $assets."
     }
@@ -175,6 +175,15 @@ Write-Seed 'scripts/local-ci.ps1' (Get-Content -LiteralPath (Join-Path $assets '
 Write-Seed '.githooks/pre-commit' (Get-Content -LiteralPath (Join-Path $assets 'pre-commit.template') -Raw)
 Write-Seed '.gitignore' (Get-Content -LiteralPath (Join-Path $assets 'gitignore.template') -Raw)
 Write-Seed 'reports/daily/.gitkeep' ''
+
+# --- skill-lint gate (installed hibernating) ------------------------------
+# Seeded to every home repo, but INERT until the repo authors its own
+# repo-level skills: the validator exits 0 with an explicit [SKIP] line when no
+# SKILL.md exists, so a skill-free tower pays nothing. The moment a
+# .github/skills/<name>/SKILL.md lands, the gate activates with no extra step.
+Write-Seed 'schemas/skill.schema.json' (Get-Content -LiteralPath (Join-Path $assets 'skill.schema.json') -Raw)
+Write-Seed 'scripts/validate_skill_frontmatter.py' (Get-Content -LiteralPath (Join-Path $assets 'validate_skill_frontmatter.py') -Raw)
+Write-Seed 'scripts/check_skill_version_bump.py' (Get-Content -LiteralPath (Join-Path $assets 'check_skill_version_bump.py') -Raw)
 
 # --- manifest (per machine, gitignored) -----------------------------------
 $manifestPath = Join-Path $root 'reports/daily/daily-report.manifest.json'

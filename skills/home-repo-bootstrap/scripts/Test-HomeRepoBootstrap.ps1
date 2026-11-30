@@ -76,12 +76,23 @@ $required = @(
     '.githooks/pre-commit',
     '.gitignore'
 )
+$optional = @(
+    # Hibernating skill gate: present in a fresh seed, absent from a home repo
+    # bootstrapped before it existed - reported as a warning, never a failure.
+    'schemas/skill.schema.json',
+    'scripts/validate_skill_frontmatter.py',
+    'scripts/check_skill_version_bump.py'
+)
 $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root ($_ -replace '/', [System.IO.Path]::DirectorySeparatorChar))) })
 if ($missing.Count -eq 0) {
     Add-Check 'layout' 'pass' "$($required.Count) seeded file(s) present"
 }
 else {
     Add-Check 'layout' 'fail' "missing: $($missing -join ', ')"
+}
+$missingOptional = @($optional | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root ($_ -replace '/', [System.IO.Path]::DirectorySeparatorChar))) })
+if ($missingOptional.Count -gt 0) {
+    $warnings.Add("skill-lint gate not seeded ($($missingOptional.Count) file(s) missing) - re-run Initialize-HomeRepo.ps1 -Force to add it; it stays hibernating until this repo authors .github/skills/*/SKILL.md")
 }
 
 # --- 2. git ---------------------------------------------------------------
@@ -235,6 +246,9 @@ if ($SeedSource) {
     $pinned = [ordered]@{
         'scripts/local-ci.ps1' = 'local-ci.ps1'
         '.githooks/pre-commit' = 'pre-commit.template'
+        'schemas/skill.schema.json' = 'skill.schema.json'
+        'scripts/validate_skill_frontmatter.py' = 'validate_skill_frontmatter.py'
+        'scripts/check_skill_version_bump.py' = 'check_skill_version_bump.py'
     }
     if (-not (Test-Path -LiteralPath $SeedSource -PathType Container)) {
         Add-Check 'drift' 'fail' "SeedSource '$SeedSource' does not exist"
@@ -260,6 +274,48 @@ if ($SeedSource) {
         else {
             Add-Check 'drift' 'fail' "drifted from the published seed: $($drifted -join ', ') - port the fix to skills/home-repo-bootstrap/assets/ and re-sync, so every bootstrapped machine gets it too"
         }
+    }
+}
+
+# --- 8. skill-lint gate placement -----------------------------------------
+# The gate hibernates, and hibernation is only correct while the repo really
+# authors no skills. Two states must never both be true: a skill exists but the
+# gate is absent (false "green"), or the gate runs but its one hook line was
+# dropped (silently unenforced). A skill-free repo reports skip, not pass.
+$virtualHosts = @(
+    (Join-Path $root 'skills'),
+    (Join-Path $root '.github' / 'skills')
+)
+$gateScript = Join-Path $root 'scripts/validate_skill_frontmatter.py'
+$hookPath = Join-Path $root '.githooks/pre-commit'
+$hasSkills = $false
+foreach ($vh in $virtualHosts) {
+    if (-not (Test-Path -LiteralPath $vh -PathType Container)) { continue }
+    $found = @(Get-ChildItem -LiteralPath $vh -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') })
+    if ($found.Count -gt 0) { $hasSkills = $true; break }
+}
+if (-not (Test-Path -LiteralPath $gateScript)) {
+    if ($hasSkills) {
+        Add-Check 'skill-gate' 'fail' 'repo authors SKILL.md files but the skill-lint gate is not installed - run Initialize-HomeRepo.ps1 -Force, or npx skills add arisng/github-copilot-fc -s skill-lint-setup -g -y'
+    }
+    else {
+        Add-Check 'skill-gate' 'warn' 'skill-lint gate not installed; it would stay hibernating anyway (no skills yet)'
+    }
+}
+else {
+    $hookWired = $false
+    if (Test-Path -LiteralPath $hookPath) {
+        $hookWired = (Get-Content -LiteralPath $hookPath -Raw) -match 'validate_skill_frontmatter'
+    }
+    if ($hasSkills -and -not $hookWired) {
+        Add-Check 'skill-gate' 'fail' 'repo authors skills but .githooks/pre-commit does not run the skill-lint gate - the gate is dormant, not enforcing'
+    }
+    elseif ($hasSkills) {
+        Add-Check 'skill-gate' 'pass' 'skills present and the gate is wired - enforcing'
+    }
+    else {
+        Add-Check 'skill-gate' 'warn' 'installed but hibernating (no rooted skills yet; activates on the first .github/skills/<name>/SKILL.md)'
     }
 }
 

@@ -3,3 +3,7 @@
 reports/daily/daily-report.manifest.json
 # Exported session transcripts are local artifacts
 reports/daily/*/sessions/
+# Python bytecode from the hibernating skill-lint gate (the bump gate imports
+# its sibling, so __pycache__ appears on the first run in a repo with skills).
+__pycache__/
+*.pyc

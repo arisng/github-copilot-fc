@@ -7,4 +7,19 @@ if ! command -v pwsh >/dev/null 2>&1; then
   echo "pre-commit: pwsh not found on PATH - skipping report validation" >&2
   exit 0
 fi
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || repo_root=.
+cd "$repo_root" || exit 1
+# Skill frontmatter gate - HIBERNATING by default. It activates by itself the
+# moment this repo authors .github/skills/<name>/SKILL.md, and the validator
+# prints an explicit [SKIP] while none exists. Guarded three ways so it can
+# never block a home repo for the wrong reason: the gate must be installed,
+# python3 must be a real 3.8+, and the repo must not already run its own
+# pre-commit workspaces (the factory does - it keeps its own, stricter gate).
+if [ -f scripts/validate_skill_frontmatter.py ] &&
+   [ ! -f Taskfile.yml ] &&
+   command -v python3 >/dev/null 2>&1 &&
+   python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+  python3 scripts/validate_skill_frontmatter.py || exit 1
+  python3 scripts/check_skill_version_bump.py --staged || exit 1
+fi
 exec pwsh -NoProfile -File scripts/local-ci.ps1 -Staged

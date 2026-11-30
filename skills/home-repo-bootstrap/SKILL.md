@@ -3,7 +3,7 @@ name: home-repo-bootstrap
 description: "Bootstrap and verify a personal home repo (the Home Repo pattern) on a new developer machine or teammate laptop — seed AGENTS.md repo pointers, shared docs, the daily-report tower manifest, scripts/local-ci.ps1 and the pre-commit gate, then prove the clone passes its own CI. USE FOR: 'bootstrap home repo', 'set up my home repo', 'new machine setup', 'onboard a teammate to home-repo', 'clone the tower from scratch', 'seed AGENTS.md pointers', 'verify my home repo', 'home repo isn't passing local CI'. DO NOT USE FOR: generating a daily report (use daily-report), promoting a repo-level skill into the shared factory (use join-copilot-fc), or general git worktree and commit work (use git-worktree-generic and git-atomic-commit)."
 user-invocable: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   author: arisng
   status: candidate
 ---
@@ -28,8 +28,28 @@ existing home repo between machines: every developer seeds their own, then owns 
 | `reports/daily/` | The daily-report tower's output folder |
 | `reports/daily/daily-report.manifest.json` | Per-machine watched-repo list (gitignored) |
 | `scripts/local-ci.ps1` | The whole CI: pointer validation plus report validation |
-| `.githooks/pre-commit` | Wires `local-ci.ps1 -Staged` into every commit |
+| `.githooks/pre-commit` | Wires `local-ci.ps1 -Staged` into every commit, plus the hibernating skill gate |
 | `.gitignore` | Keeps the manifest and exported transcripts out of git |
+| `schemas/skill.schema.json` | Skill frontmatter rules; part of the hibernating gate |
+| `scripts/validate_skill_frontmatter.py` | Skill frontmatter validator; inert until a skill exists |
+| `scripts/check_skill_version_bump.py` | Skill version-bump gate; inert until a skill exists |
+
+## The hibernating skill gate
+
+Every seeded repo carries the skill-lint gate, but it is **inert by default**:
+with no `*/SKILL.md` in `skills/` or `.github/skills/`, the validator prints
+`[SKIP]` and exits 0, so a skill-free tower pays nothing. The moment the repo
+authors its first `.github/skills/<name>/SKILL.md`, the gate activates on its
+own — nothing to install, no flag to flip.
+
+The pre-commit line is guarded three ways so it can never block a home repo for
+the wrong reason: the gate must be installed, `python3` must be a real 3.8+,
+and the repo must not already carry a `Taskfile.yml` (the factory does — it
+keeps its own, stricter gate). A device without Python simply skips it.
+
+`Test-HomeRepoBootstrap.ps1` reports the state honestly: `pass` only when
+skills exist *and* the hook runs the gate, `warn` while hibernating, and `fail`
+when a repo authors skills but the gate is missing or dormant.
 
 ## Prerequisites
 
@@ -195,6 +215,8 @@ pwsh -NoProfile -File ~/.agents/skills/home-repo-bootstrap/scripts/Test-HomeRepo
 | `pointer paths absent on this machine` (WARN) | Expected on another machine; clone the repo if the work needs it. |
 | `core.hooksPath is ''` | Run `git config core.hooksPath .githooks`; `Test-HomeRepoBootstrap.ps1` reports this as a failure. |
 | `drifted from the published seed` | The home repo edited a seeded file without the same edit reaching `skills/home-repo-bootstrap/assets/`. Port the fix to the asset, re-sync the local copy, and re-run with `-SeedSource`. |
+| `skill-gate` warn "hibernating" | Correct while the repo authors no skills. It flips to `pass` on the first `.github/skills/<name>/SKILL.md`. |
+| `skill-gate` fail "gate is missing/dormant" | The repo authors skills but the gate is not installed or its hook line was dropped. Re-run `Initialize-HomeRepo.ps1 -Force`, or install `skill-lint-setup`. |
 | `daily-report skill is missing` | A report is staged but the validator is absent: install the skill or set `DAILY_REPORT_SKILL_DIR`. |
 | `pwsh not found` | Install PowerShell 7+. The hook skips rather than failing, so the gate is simply inactive. |
 

@@ -180,3 +180,68 @@ Describe 'Test-HomeRepoBootstrap.ps1' {
         { & $verifier -Path (Join-Path $TestDrive 'nope') } | Should -Throw
     }
 }
+
+Describe 'skill-lint hibernation' {
+    BeforeAll {
+        $skillRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
+        $initializer = Join-Path $skillRoot 'scripts/Initialize-HomeRepo.ps1'
+        $verifier = Join-Path $skillRoot 'scripts/Test-HomeRepoBootstrap.ps1'
+
+        function New-HomeRepo([string]$Name) {
+            $target = Join-Path $TestDrive $Name
+            & $initializer -Path $target -SkipGitInit *> $null
+            return $target
+        }
+
+        function Invoke-Verify([string]$Path) {
+            return ((& $verifier -Path $Path -SkipGate 2>$null | Out-String) | ConvertFrom-Json)
+        }
+    }
+
+    It 'seeds the gate files into every home repo' {
+        $target = New-HomeRepo 'seed-gate'
+        (Test-Path (Join-Path $target 'scripts/validate_skill_frontmatter.py')) | Should -BeTrue
+        (Test-Path (Join-Path $target 'scripts/check_skill_version_bump.py')) | Should -BeTrue
+        (Test-Path (Join-Path $target 'schemas/skill.schema.json')) | Should -BeTrue
+    }
+
+    It 'wires the gate into the seeded pre-commit hook' {
+        $target = New-HomeRepo 'hook-gate'
+        $hook = Get-Content -LiteralPath (Join-Path $target '.githooks/pre-commit') -Raw
+        $hook | Should -Match 'validate_skill_frontmatter'
+        $hook | Should -Match 'check_skill_version_bump'
+    }
+
+    It 'reports the gate as hibernating while no skills exist' {
+        $target = New-HomeRepo 'hibernate'
+        $r = Invoke-Verify -Path $target
+        (@($r.checks | Where-Object { $_.name -eq 'skill-gate' })[0].status) | Should -Be 'warn'
+    }
+
+    It 'reports the gate as enforcing once a skill exists and the hook runs it' {
+        $target = New-HomeRepo 'active'
+        $skill = Join-Path $target '.github/skills/probe-skill'
+        New-Item -ItemType Directory -Force -Path $skill | Out-Null
+        Set-Content -LiteralPath (Join-Path $skill 'SKILL.md') -NoNewline -Value (
+            "---`nname: probe-skill`ndescription: `"A probe skill long enough to pass the floor.`"`nmetadata:`n  version: 1.0.0`n---`nbody`n"
+        )
+        $r = Invoke-Verify -Path $target
+        (@($r.checks | Where-Object { $_.name -eq 'skill-gate' })[0].status) | Should -Be 'pass'
+    }
+
+    It 'fails when a repo authors skills but the hook lost the gate line' {
+        $target = New-HomeRepo 'dormant'
+        $skill = Join-Path $target '.github/skills/probe-skill'
+        New-Item -ItemType Directory -Force -Path $skill | Out-Null
+        Set-Content -LiteralPath (Join-Path $skill 'SKILL.md') -NoNewline -Value (
+            "---`nname: probe-skill`ndescription: `"A probe skill long enough to pass the floor.`"`nmetadata:`n  version: 1.0.0`n---`nbody`n"
+        )
+        $hookPath = Join-Path $target '.githooks/pre-commit'
+        (Get-Content -LiteralPath $hookPath -Raw) -replace 'validate_skill_frontmatter', 'REMOVED' |
+            Set-Content -LiteralPath $hookPath -NoNewline
+
+        $r = Invoke-Verify -Path $target
+        (@($r.checks | Where-Object { $_.name -eq 'skill-gate' })[0].status) | Should -Be 'fail'
+        $r.passed | Should -BeFalse
+    }
+}
