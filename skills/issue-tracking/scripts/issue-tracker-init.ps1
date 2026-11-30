@@ -29,16 +29,21 @@
                the registered type), and a -Force rewrite carries the
                persisted registration over, merging new entries into it.
                -IssueTypes <type,...> sets the issue `type` taxonomy, replacing
-               the shipped defaults (task, bug, feature) wholesale; a -Force
-               rewrite carries a persisted list over. Names are validated as
+               the shipped defaults (task, bug, feature, theme) wholesale; a
+               -Force rewrite carries a persisted list over. It must include
+               `theme`: a theme IS an issue (docs/adr/0001), so a taxonomy
+               without it cannot express the model, and the writer refuses such
+               a list rather than injecting the value. Names are validated as
                kebab-case, unique, and at most 25 (GitHub's per-owner ceiling).
                Every configured type must resolve to a template (shipped
                default or registered override).
-               -ThemeRealms <label,...> declares the realm labels (e.g.
-               skillcon, sdlc) the sync prefixes onto theme section ids
-               (T-<realm>-<slug>); a -Force rewrite carries a persisted list
-               over. Entries must be non-empty and unique; omit the key to
-               keep plain T-<slug> ids.
+               For tracker github, -Apply also verifies the owner's `Theme`
+               issue type and creates (or re-enables) it when missing: issue
+               types are owner-scoped, so one call serves every repo that owner
+               holds, and the mutation needs a token with the admin:org or user
+               scope. -IssueTypeOwner names the owner explicitly when -Repo does
+               not imply it; -DryRun reports what provisioning would do without
+               touching the account.
 
     Schema ownership and the bootstrap flow (interactive vs autopilot inference)
     live in this skill's SKILL.md step 0 and references/manifest-schema.md.
@@ -66,7 +71,6 @@ param(
     [string]$IssueTemplatesDir,
     [string[]]$IssueTemplateOverride,
     [string[]]$IssueTypes,
-    [string[]]$ThemeRealms,
     [string]$Repo,
     [string]$Org,
     [string]$Project,
@@ -78,6 +82,12 @@ param(
     [string]$TreeMinPriority,
     [int]$TreeFreshnessHours,
     [string]$IssueQuery,
+    # Owner whose issue-type vocabulary the `theme` type is provisioned into.
+    # Defaults to the owner in -Repo; issue types are owner-scoped in GitHub,
+    # so one call serves every repo that owner holds.
+    [string]$IssueTypeOwner,
+    # Report what provisioning would do without mutating the account.
+    [switch]$DryRun,
     [switch]$Force
 )
 
@@ -101,7 +111,6 @@ $githubParams = [ordered]@{
     TreeMinPriority    = 'treeMinPriority'
     TreeFreshnessHours = 'treeFreshnessHours'
     IssueQuery         = 'issueQuery'
-    ThemeRealms        = 'themeRealms'
 }
 
 if ($Probe -eq $Apply) {
@@ -113,6 +122,138 @@ function Get-SanitizedUrl {
     # Strip userinfo (user@, user:token@) so credentials never reach stdout/manifest.
     param([string]$Url)
     return ($Url -replace '^(https?://)[^/@]+@', '$1')
+}
+
+# --- Issue-type provisioning (docs/adr/0001) ---------------------------------
+# GitHub creates issue types through GraphQL only - the repo-scoped REST
+# endpoint advertises POST but answers 404 for it (probed 2026-11-30). Types are
+# owner-scoped, so the owner's node id is the input, not a repo id.
+
+function Get-IssueTypeOwner {
+    param([string]$Repo, [string]$Owner)
+    if (-not [string]::IsNullOrWhiteSpace($Owner)) { return $Owner.Trim() }
+    if (-not [string]::IsNullOrWhiteSpace($Repo) -and $Repo.Contains('/')) {
+        return ($Repo -split '/')[0].Trim()
+    }
+    return $null
+}
+
+function Invoke-GhJson {
+    # Runs one gh call and returns @{ Ok; Data; Detail }. Never throws: the
+    # caller decides whether a failure is fatal, so a missing CLI cannot crash
+    # a locally-valid bootstrap.
+    param([string[]]$GhArgs)
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        return @{ Ok = $false; Data = $null; Detail = 'gh CLI not found on PATH' }
+    }
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $raw = @(& gh @GhArgs 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prev
+    }
+    $text = ($raw | ForEach-Object { "$_" }) -join "`n"
+    if ($code -ne 0) {
+        return @{ Ok = $false; Data = $null; Detail = $text.Trim() }
+    }
+    try { $data = $text | ConvertFrom-Json }
+    catch { return @{ Ok = $false; Data = $null; Detail = "unreadable JSON: $text" } }
+    return @{ Ok = $true; Data = $data; Detail = '' }
+}
+
+function Get-GithubThemeTypeState {
+    # Verifies the theme issue type on the owner. Returns
+    # @{ Mode = 'present'|'provision'|'unknown'; Action = 'create'|'enable';
+    #    Owner; OwnerNodeId; IssueTypeId; Detail; Errors }.
+    #
+    # The read goes through the REPO endpoint even though types are
+    # owner-scoped: `users/{owner}/issue-types` answers 404 for a personal
+    # account (probed 2026-11-30) while the repo path returns the shared owner
+    # list, and every repo of one owner sees the same ids. The org path remains
+    # the fallback for an organisation owner.
+    param([string]$Owner, [string]$Repo, [switch]$Skip)
+
+    $state = @{ Mode = 'unknown'; Action = ''; Owner = $Owner; OwnerNodeId = ''; IssueTypeId = ''; Detail = ''; Errors = @() }
+    if ([string]::IsNullOrWhiteSpace($Owner)) {
+        $state.Errors = @('cannot resolve the issue-type owner - pass -Repo <owner/name> or -IssueTypeOwner <owner>')
+        return $state
+    }
+    if ($Skip) {
+        $state.Detail = 'dry run - GitHub was not queried'
+        return $state
+    }
+
+    $typeResult = @{ Ok = $false; Data = $null; Detail = 'no endpoint tried' }
+    if (-not [string]::IsNullOrWhiteSpace($Repo) -and $Repo.Contains('/')) {
+        $typeResult = Invoke-GhJson -GhArgs @('api', "repos/$Repo/issue-types")
+    }
+    if (-not $typeResult.Ok) {
+        $typeResult = Invoke-GhJson -GhArgs @('api', "orgs/$Owner/issue-types")
+    }
+    if (-not $typeResult.Ok) {
+        $state.Detail = $typeResult.Detail
+        return $state
+    }
+
+    $match = @($typeResult.Data | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.name) -and ([string]$_.name).Trim() -ieq $issueThemeType }) | Select-Object -First 1
+    if ($null -eq $match) {
+        $state.Mode = 'provision'
+        $state.Action = 'create'
+    }
+    elseif ($match.PSObject.Properties['is_enabled'] -and -not [bool]$match.is_enabled) {
+        $state.Mode = 'provision'
+        $state.Action = 'enable'
+        $state.IssueTypeId = [string]$match.node_id
+    }
+    else {
+        $state.Mode = 'present'
+        $state.IssueTypeId = [string]$match.node_id
+    }
+
+    if ($state.Mode -eq 'provision') {
+        $ownerResult = Invoke-GhJson -GhArgs @('api', "users/$Owner")
+        if (-not $ownerResult.Ok) { $ownerResult = Invoke-GhJson -GhArgs @('api', "orgs/$Owner") }
+        if ($ownerResult.Ok -and $null -ne $ownerResult.Data.PSObject.Properties['node_id']) {
+            $state.OwnerNodeId = [string]$ownerResult.Data.node_id
+        }
+        else {
+            $state.Mode = 'unknown'
+            $state.Detail = "resolved the owner but could not read its node id: $($ownerResult.Detail)"
+        }
+    }
+    return $state
+}
+
+function New-GithubThemeIssueType {
+    # One GraphQL mutation. Returns @{ Ok; Detail }; the caller prints the
+    # literal mutation on failure so a human can run it by hand.
+    param([string]$OwnerNodeId)
+    $mutation = 'mutation($ownerId:ID!,$name:String!,$description:String,$color:IssueTypeColor){createIssueType(input:{ownerId:$ownerId,name:$name,isEnabled:true,description:$description,color:$color}){issueType{id,name,isEnabled}}}'
+    $color = 'PURPLE'
+    $result = Invoke-GhJson -GhArgs @(
+        'api', 'graphql', '-f', "query=$mutation",
+        '-f', "ownerId=$OwnerNodeId", '-f', "name=Theme",
+        '-f', 'description=A workstream grouping child issues', '-f', "color=$color"
+    )
+    if (-not $result.Ok) { return @{ Ok = $false; Detail = $result.Detail } }
+    $type = $result.Data.data.createIssueType.issueType
+    return @{ Ok = $true; Detail = "$($type.name) $($type.id)" }
+}
+
+function Enable-GithubThemeIssueType {
+    # Re-enables a disabled type rather than creating a duplicate (GitHub
+    # rejects a second type with the same name).
+    param([string]$IssueTypeId)
+    if ([string]::IsNullOrWhiteSpace($IssueTypeId)) {
+        return @{ Ok = $false; Detail = 'the existing issue type has no node id' }
+    }
+    $mutation = 'mutation($id:ID!){updateIssueType(input:{issueTypeId:$id,isEnabled:true}){issueType{id,name,isEnabled}}}'
+    $result = Invoke-GhJson -GhArgs @('api', 'graphql', '-f', "query=$mutation", '-f', "id=$IssueTypeId")
+    if (-not $result.Ok) { return @{ Ok = $false; Detail = $result.Detail } }
+    return @{ Ok = $true; Detail = $IssueTypeId }
 }
 
 function Get-GitRemoteUrl {
@@ -270,33 +411,6 @@ if ($Tracker -eq 'github') {
             }
         }
     }
-    if ($PSBoundParameters.ContainsKey('ThemeRealms')) {
-        # Same list-shape contract as issueTypes: a comma-separated single
-        # argument (pwsh -File) splits; entries must be non-empty and unique
-        # (case-insensitive). The sync re-validates, this fails at bootstrap.
-        $realmRaw = @()
-        foreach ($realmEntry in @($ThemeRealms)) {
-            if ($null -eq $realmEntry) { continue }
-            foreach ($part in (ConvertTo-StringList -Value ([string]$realmEntry))) { $realmRaw += $part }
-        }
-        if ($realmRaw.Count -eq 0) {
-            $errors += 'themeRealms must list at least one realm label (omit the key for plain theme ids)'
-        }
-        $realmSeen = @{}
-        foreach ($rawRealm in $realmRaw) {
-            $realmName = ([string]$rawRealm).Trim()
-            if ($realmName -eq '') {
-                $errors += 'themeRealms contains an empty label name'
-                continue
-            }
-            $realmKey = $realmName.ToLowerInvariant()
-            if ($realmSeen.ContainsKey($realmKey)) {
-                $errors += "themeRealms lists '$realmName' twice"
-                continue
-            }
-            $realmSeen[$realmKey] = $true
-        }
-    }
 }
 elseif (-not [string]::IsNullOrWhiteSpace($Tracker)) {
     foreach ($name in $githubParams.Keys) {
@@ -341,8 +455,6 @@ foreach ($key in $repoRelativeKeys) {
 $registry = [ordered]@{}
 $carriedTemplatesDir = $null
 $carriedIssueTypes = $null
-$carriedThemeRealms = $null
-$effectiveThemeRealms = @()
 if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)) {
     $existingManifest = $null
     if ((Test-Path -LiteralPath $manifestRel) -and $Force) {
@@ -362,9 +474,6 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
         if ($existingNames -contains 'issueTypes') {
             $carriedIssueTypes = @($existingManifest.issueTypes)
         }
-        if ($existingNames -contains 'themeRealms') {
-            $carriedThemeRealms = @($existingManifest.themeRealms)
-        }
         if ($existingNames -contains 'issueTemplateOverrides') {
             foreach ($prop in $existingManifest.issueTemplateOverrides.PSObject.Properties) {
                 $registry[[string]$prop.Name] = [string]$prop.Value
@@ -378,16 +487,6 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
     $taxonomy = Get-IssueTypeTaxonomy -Overrides $taxonomyValues
     foreach ($taxonomyError in $taxonomy.Errors) { $errors += $taxonomyError }
     $effectiveTypes = @($taxonomy.Types)
-    # Realm labels: -ThemeRealms replaces; otherwise a -Force rewrite carries
-    # the persisted list over (same A5 rule as issueTypes - never strip).
-    $effectiveThemeRealms = $carriedThemeRealms
-    if ($PSBoundParameters.ContainsKey('ThemeRealms')) {
-        $effectiveThemeRealms = @()
-        foreach ($realmEntry in @($ThemeRealms)) {
-            if ($null -eq $realmEntry) { continue }
-            foreach ($part in (ConvertTo-StringList -Value ([string]$realmEntry))) { $effectiveThemeRealms += $part }
-        }
-    }
 }
 
 if ($Tracker -eq 'local-markdown') {
@@ -556,6 +655,46 @@ if ($Tracker -eq 'github') {
     if (-not [string]::IsNullOrWhiteSpace($TreeFile)) {
         Add-JsonPair -Key 'treeFile' -Value ($TreeFile -replace '\\', '/')
     }
+
+    # A theme IS an issue (docs/adr/0001), so the `Theme` issue type must exist
+    # on the owner account before a theme can be filed. Verify, then provision
+    # when it is absent or disabled - a manifest that promises the model while
+    # the tracker cannot express it is the "dead manifest" trap again.
+    #
+    # Issue types are OWNER-scoped in GitHub (every repo of one owner shares the
+    # same ids), so one mutation covers all of them. Any permission failure is
+    # reported with the literal mutation and never falls back to the label
+    # model - a silent fallback is how the drift this ADR ends began.
+    $typeState = Get-GithubThemeTypeState -Owner (Get-IssueTypeOwner -Repo $Repo -Owner $IssueTypeOwner) -Repo $Repo -Skip:([bool]$DryRun)
+    foreach ($typeError in $typeState.Errors) { "issue-tracker-init: $typeError" }
+    if ($typeState.Errors.Count -gt 0) { exit 1 }
+    if ($typeState.Mode -eq 'present') {
+        "issue-tracker-init: '$issueThemeType' issue type already present on '$($typeState.Owner)' - no change"
+    }
+    elseif ($typeState.Mode -eq 'unknown') {
+        "issue-tracker-init: could not verify the '$issueThemeType' issue type on '$($typeState.Owner)' - $($typeState.Detail)"
+        "issue-tracker-init: re-run -Apply with network access, or pass -IssueTypeOwner <owner> explicitly"
+    }
+    elseif ($typeState.Action -eq 'create') {
+        $created = New-GithubThemeIssueType -OwnerNodeId $typeState.OwnerNodeId
+        if (-not $created.Ok) {
+            "issue-tracker-init: could not create the '$issueThemeType' issue type on '$($typeState.Owner)' - $($created.Detail)"
+            "issue-tracker-init: creating an issue type needs a token with the 'admin:org' or 'user' scope - this token lacks both."
+            "issue-tracker-init: grant it (gh auth refresh -s user), or run this once by hand and re-run -Apply:"
+            $manual = "mutation { createIssueType(input:{ownerId:\`"$($typeState.OwnerNodeId)\`", name:\`"Theme\`", isEnabled:true, description:\`"A workstream grouping child issues\`", color:PURPLE}) { issueType { id } } }"
+            "issue-tracker-init:   gh api graphql -f query=$manual"
+            exit 1
+        }
+        "issue-tracker-init: created the '$issueThemeType' issue type on '$($typeState.Owner)' ($($created.Detail))"
+    }
+    else {
+        $enabled = Enable-GithubThemeIssueType -IssueTypeId $typeState.IssueTypeId
+        if (-not $enabled.Ok) {
+            "issue-tracker-init: could not enable the existing '$issueThemeType' issue type on '$($typeState.Owner)' - $($enabled.Detail)"
+            exit 1
+        }
+        "issue-tracker-init: enabled the existing '$issueThemeType' issue type on '$($typeState.Owner)' ($($typeState.IssueTypeId))"
+    }
 }
 
 if (-not [string]::IsNullOrWhiteSpace($TreeScript)) {
@@ -589,11 +728,6 @@ if ($Tracker -eq 'github') {
     }
     if ($PSBoundParameters.ContainsKey('IssueQuery')) {
         Add-JsonPair -Key 'issueQuery' -Value $IssueQuery
-    }
-    # Realm labels: written whenever configured (supplied or carried) - the
-    # sync derives T-<realm>-<slug> section ids from them.
-    if ($null -ne $effectiveThemeRealms -and @($effectiveThemeRealms).Count -gt 0) {
-        Add-JsonStringArrayPair -Key 'themeRealms' -Values $effectiveThemeRealms
     }
 }
 

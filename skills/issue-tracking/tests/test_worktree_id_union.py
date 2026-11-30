@@ -102,7 +102,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
         return wt
 
     def seed_two_issue_store() -> None:
-        write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+        write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
         write("0002-a.md", issue_file(id="0002", title="A", theme="0001"))
 
     ns = SimpleNamespace(

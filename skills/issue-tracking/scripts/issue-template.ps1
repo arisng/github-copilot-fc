@@ -95,7 +95,7 @@ if ($taxonomy.Errors.Count -gt 0) {
     "issue-template: FAILED - fix the TEMPLATE errors above, then re-run"
     exit 1
 }
-$validTypes = @(@($taxonomy.Types) + $issueLegacyTypes | Select-Object -Unique)
+$validTypes = @($taxonomy.Types)
 $templateTypes = @($taxonomy.Types)
 
 $defaultsDir = Join-Path -Path $PSScriptRoot -ChildPath '..\assets\issue-templates'
@@ -143,11 +143,6 @@ if ($List) {
 $showType = ''
 if (-not [string]::IsNullOrWhiteSpace($Show)) { $showType = $Show.Trim().ToLowerInvariant() }
 if ($templateTypes -notcontains $showType) {
-    if ($issueLegacyTypes -contains $showType) {
-        "issue-template: '$showType' is a legacy type value, not a configured type - grouping belongs on the 'theme' label"
-        "issue-template: to keep filing it, add '$showType' to the manifest's issueTypes list"
-        exit 1
-    }
     "issue-template: unknown issue type '$Show' (configured types: $($templateTypes -join ', '))"
     "issue-template: add it to the manifest's issueTypes list, or register a template for the type you meant"
     exit 1

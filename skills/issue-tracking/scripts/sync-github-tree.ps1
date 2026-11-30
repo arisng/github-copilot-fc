@@ -31,18 +31,27 @@
       - Priority field: issues without a priority:P0..P3 label carry the
         literal value "none" - they sort after every labeled row, then by
         number, and are never counted into the P0..P3 SUMMARY buckets.
-      - Section (THEME) header fields are derived from shown rows: priority =
-        best labeled priority (none when no member is labeled), status =
-        open when any member is actionable, else done/dropped; title = the
-        ordinal-first member theme label / milestone title / repo bucket.
+      - Section (THEME) header fields come from the theme ISSUE: priority =
+        best labeled priority across the theme and its shown members (none when
+        nothing is labeled), status = open when any of them is actionable, else
+        done/dropped; title = the theme issue's own title. The theme record is
+        the header, never a row.
       - Sanitization: CR/LF/control chars are stripped from titles, label
         names, milestone text and the FILTER payload before anything is
         written (audit C3 - a newline silently truncates a row).
+      - Theme relation (docs/adr/0001, 0003): a theme IS an issue, identified
+        by the native issue type `theme` (case-insensitive); labels carry no
+        grouping meaning. Membership is the native sub-issue chain. Four
+        situations FAIL the run instead of emitting a plausible-looking tree:
+        a nested theme, a theme with no children, an issue whose chain never
+        reaches a theme, and an issue whose parent was excluded by the lookback,
+        the query, or the cap. Section ids are theme issue numbers, padded for
+        display and sorted numerically (docs/adr/0002).
       - Issue type: GitHub's native `type` field (fetched as `issueType`) is
-        classification, not grouping, and the tree row grammar has no slot for
-        it. The sync therefore ENFORCES it instead of rendering it: a fetched
-        issue whose type falls outside the manifest's `issueTypes` vocabulary
-        produces a warning the caller must read. Unset types are silent.
+        load-bearing - it decides theme roots - and the tree row grammar has no
+        slot for it, so the sync does not render it. A value outside the
+        manifest's `issueTypes` vocabulary is still only a warning, because a
+        repo that has not adopted types yet must still render.
 
 .EXAMPLE
     pwsh <skill-folder>/scripts/sync-github-tree.ps1
@@ -222,47 +231,6 @@ if ($taxonomy.Errors.Count -gt 0) {
     exit 1
 }
 $taxonomyTypes = @($taxonomy.Types)
-
-# Realm vocabulary (references/manifest-schema.md): optional `themeRealms`
-# lists the issue labels that name a realm (e.g. skillcon, sdlc). When the
-# issue carries one, the theme: section id becomes T-<realm>-<slug> (duplicated
-# realm stripped from the slug). Absent key, or an issue without a realm
-# label, keeps the plain T-<slug> - not every issue is scoped to a realm.
-$themeRealms = @()
-if ($names -contains 'themeRealms') {
-    $realmValues = @()
-    $rawRealmSpec = $manifest.themeRealms
-    if ($rawRealmSpec -is [string]) {
-        foreach ($part in (ConvertTo-StringList -Value $rawRealmSpec)) { $realmValues += $part }
-    }
-    else {
-        foreach ($entry in @($rawRealmSpec)) {
-            if ($null -eq $entry) { continue }
-            # A shell may hand the whole list over as one comma-separated
-            # string even for an array parameter (pwsh -File does).
-            foreach ($part in (ConvertTo-StringList -Value ([string]$entry))) { $realmValues += $part }
-        }
-    }
-    $realmSeen = @{}
-    foreach ($rawRealm in $realmValues) {
-        $realmName = ([string]$rawRealm).Trim()
-        if ($realmName -eq '') {
-            "sync-github-tree: themeRealms contains an empty label name"
-            exit 1
-        }
-        $realmKey = $realmName.ToLowerInvariant()
-        if ($realmSeen.ContainsKey($realmKey)) {
-            "sync-github-tree: themeRealms lists '$realmName' twice"
-            exit 1
-        }
-        $realmSeen[$realmKey] = $true
-        $themeRealms += $realmName
-    }
-    if ($themeRealms.Count -eq 0) {
-        "sync-github-tree: themeRealms must list at least one realm label (omit the key to keep plain theme ids)"
-        exit 1
-    }
-}
 
 $treePath = '.issues/tree.md'
 if ($names -contains 'treeFile' -and -not [string]::IsNullOrWhiteSpace([string]$manifest.treeFile)) {
@@ -513,17 +481,11 @@ foreach ($issue in $issues) {
         }
     }
 
-    # Theme (sketch 1.5 step 3): theme: label wins -> T-<slug> with
-    # lowercase/trim/non-alnum-collapse normalization; multiple theme: labels
-    # -> ordinal-first + warning; milestone -> M<num>; else one repo bucket.
-    # When the manifest declares `themeRealms` and the issue carries one, the
-    # id becomes T-<realm>-<slug> (lowercase realm, duplicated realm stripped
-    # from the slug); an issue without a realm label keeps T-<slug>.
-    # Issue type (GitHub's native single-select field, NOT a label). The tree
-    # grammar has no type slot - a row carries priority/status/theme - so the
-    # type is used for TAXONOMY ENFORCEMENT: a value outside the configured
-    # issueTypes vocabulary is a warning the caller must read. Unset types are
-    # silent (a repo that never adopted the feature has no types to check).
+    # Issue type (GitHub's native single-select field, NOT a label). A theme IS
+    # an issue (docs/adr/0001), so this is now load-bearing rather than advisory:
+    # it decides theme roots, and a value outside the configured vocabulary is
+    # still only a warning because the tree must render a repo that has not
+    # adopted a type yet.
     $nativeType = ''
     if ($null -ne $issue.PSObject.Properties['issueType'] -and $null -ne $issue.issueType) {
         $typeName = ''
@@ -539,71 +501,6 @@ foreach ($issue in $issues) {
     }
     if ($nativeType -ne '' -and $taxonomyTypes.Count -gt 0 -and $taxonomyTypes -notcontains $nativeType) {
         $warnings.Add("issue #${id}: issue type '$nativeType' is outside the configured issueTypes ($($taxonomyTypes -join ', ')) - add it to .github/issue-tracker.json or retype the issue")
-    }
-
-    $themeId = ''
-    $themeTitle = ''
-    $themeLabels = @($labelNames | Where-Object { $_ -like 'theme:*' })
-    if ($themeLabels.Count -gt 0) {
-        $sortedThemes = [string[]]$themeLabels
-        [Array]::Sort($sortedThemes, [System.StringComparer]::Ordinal)
-        $firstTheme = $sortedThemes[0]
-        if ($themeLabels.Count -gt 1) {
-            $warnings.Add("issue #${id}: has $($themeLabels.Count) theme: labels - using '$firstTheme' (ordinal-first)")
-        }
-        $rawTheme = ($firstTheme.Substring($firstTheme.IndexOf(':') + 1)).Trim()
-        $slug = [regex]::Replace($rawTheme.ToLowerInvariant().Trim(), '[^a-z0-9]+', '-')
-        if ($slug -ne '') {
-            $themeId = "T-$slug"
-            # Realm prefix: an issue may carry one of the manifest's realm
-            # labels (ordinal-first). T-<realm>-<slug>, lowercase, with a
-            # duplicated realm stripped from the slug; no realm label -> T-<slug>.
-            if ($themeRealms.Count -gt 0) {
-                $realmMatches = [System.Collections.Generic.List[string]]::new()
-                foreach ($lname in $labelNames) {
-                    if ($themeRealms -contains $lname) { [void]$realmMatches.Add($lname) }
-                }
-                if ($realmMatches.Count -gt 0) {
-                    $sortedRealmMatches = [string[]]$realmMatches
-                    [Array]::Sort($sortedRealmMatches, [System.StringComparer]::Ordinal)
-                    $realmName = $sortedRealmMatches[0]
-                    if ($realmMatches.Count -gt 1) {
-                        $warnings.Add("issue #${id}: has $($realmMatches.Count) realm labels - using '$realmName' (ordinal-first)")
-                    }
-                    $realm = [regex]::Replace($realmName.ToLowerInvariant().Trim(), '[^a-z0-9]+', '-')
-                    if ($realm -ne '') {
-                        if ($slug -eq $realm) { $bareSlug = '' }
-                        elseif ($slug.StartsWith("$realm-", [System.StringComparison]::Ordinal)) {
-                            $bareSlug = $slug.Substring($realm.Length + 1)
-                        }
-                        else { $bareSlug = $slug }
-                        $themeId = if ($bareSlug -ne '') { "T-$realm-$bareSlug" } else { "T-$realm" }
-                    }
-                }
-            }
-            $themeTitle = $rawTheme
-        }
-        else {
-            $warnings.Add("issue #${id}: theme label '$firstTheme' normalizes to an empty slug - ignored")
-        }
-    }
-    if ($themeId -eq '' -and $null -ne $issue.milestone) {
-        $msNumber = 0
-        if ($null -ne $issue.milestone.PSObject.Properties['number'] -and [int]::TryParse([string]$issue.milestone.number, [ref]$msNumber)) {
-            $themeId = "M$msNumber"
-            $themeTitle = ''
-            if ($null -ne $issue.milestone.PSObject.Properties['title']) {
-                $themeTitle = Get-SanitizedText ([string]$issue.milestone.title)
-            }
-            if ([string]::IsNullOrWhiteSpace($themeTitle)) { $themeTitle = $themeId }
-        }
-        else {
-            $warnings.Add("issue #${id}: milestone without a usable number - falling back to the default bucket")
-        }
-    }
-    if ($themeId -eq '') {
-        $themeId = "$repoName issues"
-        $themeTitle = "$repoName issues"
     }
 
     # Hierarchy: native gh sub-issues ONLY (decision 3). parent:<NNNN> labels
@@ -654,11 +551,12 @@ foreach ($issue in $issues) {
         Id             = $id
         FetchIndex     = $fetchIndex
         Title          = $title
+        NativeType     = $nativeType
         Status         = $status
         Priority       = $priority
         PriorityRank   = $priorityRank
-        ThemeId        = $themeId
-        ThemeTitle     = $themeTitle
+        ThemeId        = ''
+        ThemeTitle     = ''
         ParentNumber   = $parentNumber
         ParentHint     = $parentHint
         SubIssueTotal  = $subTotal
@@ -681,7 +579,83 @@ foreach ($row in $mappedRows) {
     }
 }
 
-# --- 9. treeMinPriority floor (post-fetch client filter) ---------------------
+# --- 9. Theme resolution (docs/adr/0001, 0002, 0003) -------------------------
+#
+# A theme IS an issue, so membership is resolved from the native sub-issue
+# chain: walk a row's ancestors until one has the theme type. Three outcomes
+# are refusals, not guesses (ADR 0003):
+#   - a theme issue with no theme ancestor is a section root;
+#   - a theme whose parent chain contains another theme is nested -> FAIL;
+#   - a non-theme row whose chain never reaches a theme is an orphan -> FAIL;
+#   - a row whose parent was not fetched (lookback/query/cap) -> FAIL, naming
+#     the missing parent, because a silently relocated workstream is worse than
+#     no tree.
+# The section id is the theme issue's number (ADR 0002), zero-padded for
+# display only; ordering sorts numerically so a five-digit id cannot sort
+# before a four-digit one.
+$byNumber = @{}
+foreach ($r in $mappedRows) { $byNumber[$r.Number] = $r }
+$themeRows = @($mappedRows | Where-Object { Test-IssueThemeType -Type $_.NativeType })
+
+function Get-ThemeAncestor {
+    param($Row, [hashtable]$Index, [System.Collections.Generic.List[string]]$Path)
+    $seen = @{}
+    $cursor = $Row
+    while ($null -ne $cursor) {
+        if ($seen.ContainsKey($cursor.Number)) {
+            [void]$Path.Add('cycle')
+            return $null
+        }
+        $seen[$cursor.Number] = $true
+        if ($null -eq $cursor.ParentNumber) { return $null }
+        if (-not $Index.ContainsKey($cursor.ParentNumber)) {
+            [void]$Path.Add("$($cursor.ParentNumber)")
+            return $null
+        }
+        $parent = $Index[$cursor.ParentNumber]
+        if ($parent -ne $Row -and (Test-IssueThemeType -Type $parent.NativeType)) { return $parent }
+        $cursor = $parent
+    }
+    return $null
+}
+
+$themeFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($r in $mappedRows) {
+    $path = [System.Collections.Generic.List[string]]::new()
+    $theme = Get-ThemeAncestor -Row $r -Index $byNumber -Path $path
+    if (Test-IssueThemeType -Type $r.NativeType) {
+        if ($null -ne $theme) {
+            $themeFailures.Add("issue #$($r.Id) is a theme nested under theme #$($theme.Id) - hierarchy is one level (docs/adr/0003)")
+            continue
+        }
+        $r.ThemeId = $r.Id
+        $r.ThemeTitle = $r.Title
+        continue
+    }
+    if ($null -ne $theme) {
+        $r.ThemeId = $theme.Id
+        $r.ThemeTitle = $theme.Title
+        continue
+    }
+    if ($path.Count -gt 0) {
+        $missing = $path[0]
+        if ($missing -eq 'cycle') {
+            $themeFailures.Add("issue #$($r.Id): parent chain contains a cycle - no theme resolved")
+        }
+        else {
+            $themeFailures.Add("issue #$($r.Id): parent #$missing was not fetched (lookback, issueQuery, or the cap excluded it) - widen the window or name the parent (docs/adr/0003)")
+        }
+        continue
+    }
+    $themeFailures.Add("issue #$($r.Id) resolves to no theme - every issue must be a theme or a sub-issue of one")
+}
+if ($themeFailures.Count -gt 0) {
+    foreach ($failure in $themeFailures) { "sync-github-tree: $failure" }
+    "sync-github-tree: FAILED - $($themeFailures.Count) theme relation error(s); no tree written"
+    exit 1
+}
+
+# --- 11. treeMinPriority floor (post-fetch client filter) ---------------------
 
 $rows = @($mappedRows)
 if (-not [string]::IsNullOrWhiteSpace($treeMinPriority)) {
@@ -693,10 +667,8 @@ if (-not [string]::IsNullOrWhiteSpace($treeMinPriority)) {
     }
 }
 
-# --- 10. Sections + promotion (sketch 1.5 step 5a/5b) ------------------------
+# --- 12. Sections (native parent chain; docs/adr/0001) --------------------
 
-$byNumber = @{}
-foreach ($r in $rows) { $byNumber[$r.Number] = $r }
 $childGroups = @{}
 foreach ($r in $rows) {
     $r.IsRoot = $true
@@ -706,22 +678,20 @@ foreach ($r in $rows) {
         $parentRow = $byNumber[$r.ParentNumber]
     }
     if ($null -ne $parentRow) {
-        # Promote, don't nest: cross-theme children become roots of their own
-        # section (grammar: row theme must equal section id, F.3); open
-        # children of closed ancestors become roots so they land in the
-        # section's open region and survive the cap (F.4.1). Both promote.
-        $crossTheme = ($parentRow.ThemeId -ne $r.ThemeId)
+        # Open children of closed ancestors become roots so they land in the
+        # section's open region and survive the cap (F.4.1). Cross-theme
+        # children can no longer occur: theme resolution already failed the run
+        # on any parent chain that crosses themes (docs/adr/0003).
         $stateConflict = ((-not $r.IsClosedStatus) -and $parentRow.IsClosedStatus)
-        if ($crossTheme) {
-            $warnings.Add("issue #$($r.Id) (theme '$($r.ThemeId)') is a sub-issue of #$($parentRow.Id) (theme '$($parentRow.ThemeId)') - promoted to a root row of its own section")
-        }
         if ($stateConflict) {
             $warnings.Add("issue #$($r.Id) is open under closed parent #$($parentRow.Id) - promoted to its section's open region")
+            continue
         }
-        if (-not $crossTheme -and -not $stateConflict) {
-            $r.IsRoot = $false
-            $r.NestParentId = $parentRow.Id
-        }
+        # A theme is the section header, not a row: its direct children are the
+        # section's root rows, in the same shape local markdown emits.
+        if (Test-IssueThemeType -Type $parentRow.NativeType) { continue }
+        $r.IsRoot = $false
+        $r.NestParentId = $parentRow.Id
     }
 }
 foreach ($r in $rows) {
@@ -734,16 +704,44 @@ foreach ($r in $rows) {
 }
 $sectionMap = @{}
 foreach ($r in $rows) {
+    # The theme issue is the section header, not a row (same split as local
+    # markdown): a theme's own record supplies the header, and only its
+    # descendants become the members that render as rows.
+    if (Test-IssueThemeType -Type $r.NativeType) { continue }
     if (-not $sectionMap.ContainsKey($r.ThemeId)) {
         $sectionMap[$r.ThemeId] = [System.Collections.Generic.List[object]]::new()
     }
     [void]$sectionMap[$r.ThemeId].Add($r)
 }
+$themeBySection = @{}
+foreach ($t in $themeRows) { $themeBySection[$t.Id] = $t }
 
-# --- 11. Ordering + cap (sketch 1.5 step 5c) ---------------------------------
+# A theme must carry work, or it is clutter to archive (same rule as local
+# markdown). Checked against the fetched set, so an empty section can never
+# be emitted silently.
+$childlessThemes = @($themeRows | Where-Object { -not $sectionMap.ContainsKey($_.Id) })
+if ($childlessThemes.Count -gt 0) {
+    foreach ($t in $childlessThemes) {
+        "sync-github-tree: theme #$($t.Id) has no child issue in the fetched set - a theme must group work (archive it, or it is excluded by the query/cap)"
+    }
+    "sync-github-tree: FAILED - $($childlessThemes.Count) theme(s) without children; no tree written"
+    exit 1
+}
 
+# --- 13. Ordering + cap (sketch 1.5 step 5c) ---------------------------------
+
+# Section ids are issue numbers (docs/adr/0002), so sort numerically when
+# every id is all digits: sorting the padded text would put 10000 before 9999.
 $sectionIds = [string[]]@($sectionMap.Keys)
-if ($sectionIds.Count -gt 0) { [Array]::Sort($sectionIds, [System.StringComparer]::Ordinal) }
+if ($sectionIds.Count -gt 1) {
+    $allNumeric = -not ($sectionIds | Where-Object { $_ -notmatch '^\d+$' })
+    if ($allNumeric) {
+        $sectionIds = [string[]]@($sectionIds | Sort-Object { [long]$_ })
+    }
+    else {
+        [Array]::Sort($sectionIds, [System.StringComparer]::Ordinal)
+    }
+}
 $remaining = $treeMaxIssues
 $emittedSections = [System.Collections.Generic.List[object]]::new()
 $shownRows = [System.Collections.Generic.List[object]]::new()
@@ -763,19 +761,25 @@ foreach ($sid in $sectionIds) {
     $take = $flat.Count
     if ($take -gt $remaining) { $take = $remaining }
 
-    # Section header fields derive from the full member set (stable across
-    # cap changes): best labeled priority, actionable-wins status, title =
-    # ordinal-first member theme title.
+    # Section header fields come from the theme issue itself (it IS the
+    # workstream record); status/title fall back to the members only when the
+    # header is absent, which can happen when the cap excluded the theme.
+    $header = $null
+    if ($themeBySection.ContainsKey($sid)) { $header = $themeBySection[$sid] }
     $bestRank = $null
-    foreach ($m in $members) {
+    foreach ($m in @($members + @($header) | Where-Object { $null -ne $_ })) {
         if ($null -ne $m.PriorityRank -and ($null -eq $bestRank -or $m.PriorityRank -lt $bestRank)) { $bestRank = $m.PriorityRank }
     }
     $secPriority = 'none'
     if ($null -ne $bestRank) { $secPriority = "P$bestRank" }
     $secStatus = 'dropped'
-    if (@($members | Where-Object { -not $_.IsClosedStatus }).Count -gt 0) { $secStatus = 'open' }
-    elseif (@($members | Where-Object { $_.Status -eq 'done' }).Count -gt 0) { $secStatus = 'done' }
-    $secTitle = Get-OrdinalFirst -Values @($members | ForEach-Object { $_.ThemeTitle })
+    if (@(@($members) + @($header) | Where-Object { $null -ne $_ -and -not $_.IsClosedStatus }).Count -gt 0) { $secStatus = 'open' }
+    elseif (@(@($members) + @($header) | Where-Object { $null -ne $_ -and $_.Status -eq 'done' }).Count -gt 0) { $secStatus = 'done' }
+    $secTitle = ''
+    if ($null -ne $header) { $secTitle = $header.Title }
+    if ([string]::IsNullOrEmpty($secTitle)) {
+        $secTitle = Get-OrdinalFirst -Values @($members | ForEach-Object { $_.ThemeTitle })
+    }
     if ([string]::IsNullOrEmpty($secTitle)) { $secTitle = $sid }
 
     $secLines = [System.Collections.Generic.List[string]]::new()

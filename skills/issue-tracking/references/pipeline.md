@@ -31,7 +31,7 @@ files; `archiveDir` holds retired ones.
 | `issue-new-id.ps1` | allocates the next id under a machine-shared lease (parallel-safe across clones) |
 | `issue-id-lib.ps1` | the lease store and id arithmetic shared by the allocator and the gate |
 | `issue-template.ps1` | `-List` / `-Show <type>` / `-Validate` over the resolved template set |
-| `issue-template-lib.ps1` | **the single source of truth** for the enums, the taxonomy (`Get-IssueTypeTaxonomy`), theme-root detection (`Test-IssueThemeMarker`), and template resolution |
+| `issue-template-lib.ps1` | **the single source of truth** for the enums, the taxonomy (`Get-IssueTypeTaxonomy`), theme detection (`Test-IssueThemeType`), and template resolution |
 
 ## Stage 2 — sync (github only)
 

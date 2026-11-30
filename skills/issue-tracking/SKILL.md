@@ -1,9 +1,22 @@
 ---
 name: issue-tracking
 description: >
-  Repo-agnostic issue tracking for local markdown stores - bootstraps .github/issue-tracker.json on first use (this skill owns its schema), then triages issues with evidence checks, links them into a theme tree, refreshes .issues/tree.md and its HTML view, and allocates ids collision-free across parallel sessions. Classification follows GitHub's native issue type field (default task/bug/feature, overridable via manifest issueTypes); grouping is a label axis - a theme root carries the `theme` label. Gates every issue file against a per-type template (GitHub-conventional defaults; consumers register overrides) and closes themes whose children are done. Use when asked to triage, groom, prioritize, or audit issues, pick next work by theme, file or link an issue, refresh or render the tree, verify claims against git history, enforce issue templates, or set up a tracker manifest. Routes GitHub issues to triage-backlog (plus the synced tree with treeSource: github); Azure DevOps via az boards.
+  Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a
+  workstream grouping native sub-issues that carries its own intent and
+  discussion. Bootstraps .github/issue-tracker.json (this skill owns its schema),
+  triages with evidence checks, links issues into themes, refreshes
+  .issues/tree.md and its HTML view, and allocates ids collision-free. Themes use
+  the `theme` issue type (provisioned by -Apply), never a label; membership is
+  the native sub-issue relation, and a nested theme, a childless theme, an
+  orphan, or a parent outside the fetch window each fail the run instead of
+  emitting a plausible-looking tree. Gates every issue against a per-type
+  template and closes themes whose children are done. Use when asked to triage,
+  groom, prioritize, or audit issues, pick next work by theme, file or link an
+  issue, refresh or render the tree, verify claims against git history, enforce
+  templates, or set up a tracker manifest. Routes GitHub issues to
+  triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.1.0
+  version: 2.2.0
   author: arisng
 ---
 
@@ -95,34 +108,44 @@ registering its own template in the manifest:
 }
 ```
 
-### Type vs grouping — two axes, deliberately apart
+### A theme is an issue
 
-`type` is **classification only**, aligned with GitHub's native issue type field
-(a single-select that is *not* a label). The shipped taxonomy is GitHub's own
-default vocabulary — `task`, `bug`, `feature` — and `issueTypes` replaces it
-wholesale. `epic`, `chore` and `theme` ship as **opt-in extension types**
-(templates under `assets/issue-templates/extensions/`), resolvable only when
-listed in `issueTypes`.
+> Decisions: [ADR 0001](../../docs/adr/0001-a-theme-is-an-issue.md),
+> [ADR 0002](../../docs/adr/0002-a-theme-section-is-its-issue-number.md),
+> [ADR 0003](../../docs/adr/0003-the-tree-refuses-to-guess.md). Vocabulary:
+> [GLOSSARY.md](GLOSSARY.md).
 
-**Grouping is a label.** A record is a theme root when its labels carry the
-`theme` marker — the bare `theme` label or a `theme:<slug>` value:
+A **theme** is a workstream: an issue that groups child issues, states its
+intent in its own body, and accumulates stakeholder discussion. It is
+identified by the `theme` **issue type** — never by a label. The shipped
+taxonomy is `task`, `bug`, `feature`, `theme`; `issueTypes` replaces it
+wholesale and must include `theme`.
 
-```yaml
-labels: [theme]        # theme root; classify the type normally (type: task)
-```
+Membership is the **native sub-issue relation**: a child issue is a sub-issue of
+its theme, or of an issue whose chain reaches one. A `theme` or `theme:<slug>`
+label has no meaning and is refused; `theme:`/`parent:` frontmatter links are
+the local-markdown equivalent, since a file cannot express a sub-issue.
 
-`type: theme` stays accepted forever as a legacy alias, so a store filed under
-the old taxonomy keeps passing without a rewrite. Never add grouping semantics
-to a new `type` value — that axis belongs to labels.
+Four situations fail the run rather than producing a plausible-looking tree
+(ADR 0003): a nested theme, a theme with no children, an issue whose chain never
+reaches a theme, and an issue whose parent was excluded by the lookback window,
+the query, or the cap. A tree that quietly relocates a workstream is worse than
+no tree.
 
 Register (validated: the file must exist and declare the same `type`; a
 `-Force` rewrite carries the persisted registry over and merges new entries):
 
 ```powershell
 pwsh <skill-folder>/scripts/issue-tracker-init.ps1 -Apply -Force `
-    -IssueTypes task,bug,feature,epic `
+    -IssueTypes task,bug,feature,theme,epic `
     -IssueTemplateOverride bug=bug-report.md
 ```
+
+On `tracker: github`, `-Apply` also verifies that the owner's account carries the
+`Theme` issue type and creates (or re-enables) it when missing. Issue types are
+owner-scoped in GitHub, so one call serves every repo that owner holds; the
+mutation needs a token with the `admin:org` or `user` scope. Pass `-DryRun` to
+report what it would do without touching the account.
 
 | Need | Command |
 |---|---|
@@ -226,18 +249,17 @@ recording what could not be checked.
 
 ### Types: theme vs epic (which contains which)
 
-Classification (`type`) and grouping (`theme` label) are separate axes, so the
-containment question is about **structure**, not about two competing type values:
+A theme is an issue with `type: theme`, so the containment question is about
+**structure**, not about two competing grouping mechanisms:
 
-| | `theme` (a root, marked by label) | `epic` (opt-in extension type) |
+| | `theme` (a first-class type) | `epic` (opt-in extension type) |
 |---|---|---|
-| carried by | the `theme` label (`theme` or `theme:<slug>`); `type: theme` is a legacy alias | `type: epic` — only valid when `epic` is in `issueTypes` |
+| carried by | `type: theme` locally, the native `Theme` issue type on GitHub | `type: epic` — only valid when `epic` is in `issueTypes` |
 | role | **root grouping** — the workstream every issue must belong to | **intermediate grouping** — a sub-bundle of one theme's work |
-| relation | must not declare `theme:` or `parent:` | must resolve to a theme (`theme:` or a `parent:` chain) |
-| resolvable by `theme:`? | yes — the only thing a `theme:` ref may point at | no — `theme:` pointing at an epic is a validation error |
+| relation | must not be a sub-issue of anything | must resolve to a theme (a `parent:` chain) |
 | may have children | yes (issues, epics, tasks) | yes (tasks, bugs, chores, other epics) |
-| containment enforced? | yes — the theme root is required | no — nesting order is convention (see below) |
-| must have active children | required (a childless theme is clutter) | not required |
+| containment enforced? | yes — a theme under a theme FAILS (one level, ADR 0003) | no — nesting order is convention (see below) |
+| must have active children | required (a childless theme FAILS) | not required |
 | status vs completion | **enforced** — 100% must be `done`/`dropped`, `done` must be 100% | no rule (an epic is not a status boundary) |
 | count | one or more | zero or more (optional depth) |
 
@@ -245,23 +267,21 @@ So **a theme is the superset**: it is the boundary of the tree, and every epic,
 task, bug and chore lives under exactly one theme. An epic is a *narrower* container
 than a theme — an optional mid-level grouping whose members are a subset of that
 theme's work. "Theme ⊃ epic ⊃ task/bug/chore" is the containment order; two epics
-may sit side by side in one theme, and an epic may nest under another epic. Never
-model a theme as a child of an epic, and never use `epic` when one workstream is
-intended — the gate requires the theme root either way.
+may sit side by side in one theme, and an epic may nest under another epic.
 
-**Only the theme root is gated.** `issue-tree.ps1` proves that a theme root is not
-a child and that every non-root issue reaches a theme; it does **not** compare a
+**Only the theme relation is gated.** `issue-tree.ps1` proves that a theme is not
+nested and that every non-theme issue reaches one; it does **not** compare a
 child's `type` against its parent's, so a mis-nested epic (parented by a task or
 chore) passes. The containment order below `theme` is a modelling convention you
 are expected to honour, not a gate. Cross-tracker availability:
 [references/tracker-matrix.md](references/tracker-matrix.md).
 
-- A new cluster of related work with no home → create a theme file: id from
-  `issue-new-id.ps1` (step 2's allocator — never hand-picked), `labels: [theme]`,
-  `type` = an ordinary classification (e.g. `task`), `priority` = its most urgent
-  open child, then link its children (`theme:` / `order:` shape in the README).
-  Reach for `epic` only when a theme's work needs an intermediate grouping — and
-  only after adding `epic` to `issueTypes`; it does not replace the theme.
+- A new cluster of related work with no home → create a theme issue: id from
+  `issue-new-id.ps1` (step 2's allocator — never hand-picked), `type: theme`,
+  `priority` = its most urgent open child, then add its children as sub-issues
+  (`parent:` locally). Reach for `epic` only when a theme's work needs an
+  intermediate grouping — and only after adding `epic` to `issueTypes`; it does
+  not replace the theme.
 - **Close the theme when its work is done — the gate refuses a contradiction.**
   Completion is `done / (children − dropped)`, the same formula the HTML view
   prints, so a theme at 100% must carry `status: done` (or `dropped`), and a theme

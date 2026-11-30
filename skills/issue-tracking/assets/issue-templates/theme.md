@@ -1,6 +1,6 @@
 ---
 name: Theme
-about: A prioritized workstream root - mark it with the `theme` LABEL (type: theme is a legacy alias)
+about: A workstream that groups child issues - carried by the `Theme` issue type
 title: ""
 labels: []
 assignees: []
@@ -12,6 +12,8 @@ priority: P2
 ## Summary
 
 What this workstream covers, the outcome it drives, and its boundaries.
+Required in a local file: a filed theme states its intent. A theme created
+directly on GitHub may start title-only and gain its body later.
 
 ## Notes
 

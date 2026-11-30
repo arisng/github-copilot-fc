@@ -172,8 +172,13 @@ def gh_issue(
     labels: tuple[str, ...] = (),
     parent: int | None = None,
     created: str = "2026-11-01T00:00:00Z",
+    issue_type: str | None = None,
 ) -> dict:
-    """One row in gh issue list --json shape (see test_sync_github_tree.py)."""
+    """One row in gh issue list --json shape (see test_sync_github_tree.py).
+
+    `issue_type="Theme"` makes the issue a theme root (docs/adr/0001): a theme
+    IS an issue, carried by the native issue type rather than a label.
+    """
     return {
         "number": number,
         "title": title,
@@ -189,6 +194,7 @@ def gh_issue(
         "createdAt": created,
         "updatedAt": created,
         "closedAt": "2026-11-02T00:00:00Z" if state == "CLOSED" else None,
+        "issueType": None if issue_type is None else {"name": issue_type},
     }
 
 
@@ -353,10 +359,11 @@ def test_hostile_titles_survive_sync_to_html(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
     issues = [
-        gh_issue(701, "Line1\r\nLine2"),  # newline/CR: must stay ONE row
-        gh_issue(702, "Pipe | d | elims"),  # pipes ride the title field
-        gh_issue(703, '</script> "quoted" C:\\dir'),  # JSON breakout attempt
-        gh_issue(704, "real\nSUMMARY|issues=999|evil=1"),  # spoofed 2nd line
+        gh_issue(700, "Hostile theme", issue_type="Theme"),
+        gh_issue(701, "Line1\r\nLine2", parent=700),  # newline/CR: must stay ONE row
+        gh_issue(702, "Pipe | d | elims", parent=700),  # pipes ride the title field
+        gh_issue(703, '</script> "quoted" C:\\dir', parent=700),  # JSON breakout attempt
+        gh_issue(704, "real\nSUMMARY|issues=999|evil=1", parent=700),  # spoofed 2nd line
     ]
     # Hostile filter too, so the final render -Check byte-compares the full
     # hostile payload (section 5: "banner filter echo ... byte-compare green").
@@ -371,7 +378,8 @@ def test_hostile_titles_survive_sync_to_html(
     assert len(summary_lines) == 1, summary_lines
     tree = parse_tree(text)
     assert tree["summary"]["issues"] == 4, tree["summary"]
-    assert tree["summary"]["total"] == 4, tree["summary"]
+    # floor total = everything fetched, i.e. the theme record plus its 4 rows.
+    assert tree["summary"]["total"] == 5, tree["summary"]
     rows = {r["id"]: r for r in tree["rows"]}
     assert set(rows) == {"0701", "0702", "0703", "0704"}
     assert rows["0701"]["title"] == "Line1Line2", rows["0701"]
@@ -415,7 +423,11 @@ def test_hostile_titles_survive_sync_to_html(
 def test_asof_anchor_is_frozen_across_re_renders(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
-    issues = [gh_issue(1101, "Anchor one"), gh_issue(1102, "Anchor two")]
+    issues = [
+        gh_issue(1100, "Anchor theme", issue_type="Theme"),
+        gh_issue(1101, "Anchor one", parent=1100),
+        gh_issue(1102, "Anchor two", parent=1100),
+    ]
     repo = make_repo(tmp_path, manifest())
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
@@ -462,23 +474,25 @@ def test_post_filter_truncation_false_when_floor_drops_rows(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
     issues = [
-        gh_issue(931, "p1 passes", labels=("priority:P1",)),
-        gh_issue(932, "p2 dropped by floor", labels=("priority:P2",)),
-        gh_issue(933, "p0 passes", labels=("priority:P0",)),
-        gh_issue(934, "unlabeled dropped by floor"),
+        gh_issue(930, "Floor theme", labels=("priority:P1",), issue_type="Theme"),
+        gh_issue(931, "p1 passes", labels=("priority:P1",), parent=930),
+        gh_issue(932, "p2 dropped by floor", labels=("priority:P2",), parent=930),
+        gh_issue(933, "p0 passes", labels=("priority:P0",), parent=930),
+        gh_issue(934, "unlabeled dropped by floor", parent=930),
     ]
-    # cap=3, fetch limit = cap+1 = 4 (fixture sliced like gh --limit), floor
-    # P1 drops 2 rows -> shown=2 < cap -> the flag must stay FALSE even
-    # though the raw fetch hit its limit (v2's fetched==cap misfire, F.1.3).
-    repo = make_repo(tmp_path, manifest(treeMaxIssues=3, treeMinPriority="P1"))
+    # cap=4, fetch limit = cap+1 = 5 (the whole fixture, sliced like gh
+    # --limit), floor P1 drops 2 rows -> shown=2 < cap -> the flag must stay
+    # FALSE even though the raw fetch hit its limit (v2's fetched==cap
+    # misfire, F.1.3).
+    repo = make_repo(tmp_path, manifest(treeMaxIssues=4, treeMinPriority="P1"))
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "treeMinPriority P1 dropped 2 fetched issue(s)" in out.stdout, out.stdout
-    assert "fetched=4 shown=2 truncated=false total=4 (floor)" in out.stdout, out.stdout
+    assert "fetched=5 shown=2 truncated=false total=5 (floor)" in out.stdout, out.stdout
 
     tree = parse_tree(read_tree(repo))
     assert tree["summary"]["issues"] == 2, tree["summary"]
-    assert tree["summary"]["total"] == 4, tree["summary"]  # floor = raw fetch
+    assert tree["summary"]["total"] == 5, tree["summary"]  # floor = raw fetch
     assert {r["id"] for r in tree["rows"]} == {"0931", "0933"}
 
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
@@ -497,7 +511,9 @@ def test_banner_omits_closed_clause_at_cap_with_zero_closed_rows(
 ) -> None:
     # The literal section-5 shape: >=300 open issues, cap 300 binds, zero
     # closed rows survive -> the banner may not promise a closed control.
-    issues = [gh_issue(n, f"Open issue {n}") for n in range(1201, 1201 + 301)]
+    issues = [gh_issue(1200, "Cap theme", issue_type="Theme")] + [
+        gh_issue(n, f"Open issue {n}", parent=1200) for n in range(1201, 1201 + 301)
+    ]
     repo = make_repo(tmp_path, manifest())
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
@@ -541,26 +557,25 @@ def test_open_child_of_closed_parent_survives_the_cap(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
     issues = [
-        gh_issue(
-            951,
-            "Closed parent",
-            state="CLOSED",
-            state_reason="COMPLETED",
-            labels=("theme:alpha",),
-        ),
-        gh_issue(952, "Open child", labels=("theme:alpha",), parent=951),
-        gh_issue(953, "Other open", labels=("theme:alpha",)),
+        gh_issue(950, "Alpha workstream", issue_type="Theme"),
+        gh_issue(951, "Closed parent", state="CLOSED", state_reason="COMPLETED", parent=950),
+        gh_issue(952, "Open child", parent=951),
     ]
-    # cap=2: open region (promoted 952 + 953) fills the cap; the closed
-    # parent 951 falls off the end - the open child must remain visible.
+    # cap=2, fetch limit = cap+1 = 3: the sync is at its cap and flags the
+    # truncation, yet the promoted open child still owns a rendered slot -
+    # live work is never the row the cap drops.
     repo = make_repo(tmp_path, manifest(treeMaxIssues=2))
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "issue #0952 is open under closed parent #0951" in out.stdout, out.stdout
+    assert "truncated=true" in out.stdout, out.stdout
 
     tree = parse_tree(read_tree(repo))
     rows = {r["id"]: r for r in tree["rows"]}
-    assert set(rows) == {"0952", "0953"}, rows
+    assert set(rows) == {"0951", "0952"}, rows
+    # The promoted child leads the section's open region (depth 0, parent kept
+    # as the hint), ahead of its closed parent.
+    assert [r["id"] for r in tree["rows"]] == ["0952", "0951"], tree["rows"]
     assert rows["0952"]["depth"] == 0 and rows["0952"]["parent"] == "0951"
     assert rows["0952"]["status"] == "open"
     assert tree["summary"]["issues"] == 2, tree["summary"]
@@ -580,9 +595,14 @@ def test_gh_state_all_in_both_include_closed_modes(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
     env, _ = make_gh_shim(tmp_path)
-    canned = write_canned(tmp_path, [gh_issue(961, "Open"), gh_issue(962, "Closed old",
-                                                                  state="CLOSED",
-                                                                  state_reason="COMPLETED")])
+    canned = write_canned(
+        tmp_path,
+        [
+            gh_issue(960, "State theme", issue_type="Theme"),
+            gh_issue(961, "Open", parent=960),
+            gh_issue(962, "Closed old", state="CLOSED", state_reason="COMPLETED", parent=960),
+        ],
+    )
     for label, include_closed in (("closed-true", True), ("closed-false", False)):
         env = dict(env)
         env["GH_SHIM_LOG"] = str(tmp_path / f"gh-{label}.log")
@@ -629,8 +649,9 @@ def test_gh_type_state_split_yields_zero_closed_rows(
         write_canned(
             tmp_path,
             [
-                gh_issue(971, "Stays open"),
-                gh_issue(972, "Must not leak", state="CLOSED", state_reason="COMPLETED"),
+                gh_issue(970, "Split theme", issue_type="Theme"),
+                gh_issue(971, "Stays open", parent=970),
+                gh_issue(972, "Must not leak", state="CLOSED", state_reason="COMPLETED", parent=970),
             ],
         )
     )
@@ -673,9 +694,10 @@ def test_gh_count_parity_uses_issue_advanced_only(
         write_canned(
             tmp_path,
             [
-                gh_issue(981, "One"),
-                gh_issue(982, "Two"),
-                gh_issue(983, "Three", state="CLOSED", state_reason="NOT_PLANNED"),
+                gh_issue(980, "Count theme", issue_type="Theme"),
+                gh_issue(981, "One", parent=980),
+                gh_issue(982, "Two", parent=980),
+                gh_issue(983, "Three", state="CLOSED", state_reason="NOT_PLANNED", parent=980),
             ],
         )
     )
@@ -702,9 +724,9 @@ def test_gh_count_parity_uses_issue_advanced_only(
 
     # Shim count == fetched population -> exact total, structural gates green.
     tree = parse_tree(read_tree(repo))
-    assert tree["summary"]["total"] == 3, tree["summary"]
+    assert tree["summary"]["total"] == 4, tree["summary"]  # theme + 3 rows
     assert tree["summary"]["issues"] == 3, tree["summary"]
-    assert "total=3 (exact)" in out.stdout, out.stdout
+    assert "total=4 (exact)" in out.stdout, out.stdout
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
     assert chk.returncode == 0, chk.stdout + chk.stderr
 
@@ -719,17 +741,18 @@ def test_sort_created_asc_selects_survivors_and_keeps_row_order(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
     issues = [
-        gh_issue(942, "oldest", labels=("priority:P1",), created="2024-01-01T00:00:00Z"),
-        gh_issue(941, "second oldest", labels=("priority:P1",), created="2024-06-01T00:00:00Z"),
-        gh_issue(944, "third", labels=("priority:P1",), created="2025-01-01T00:00:00Z"),
-        gh_issue(943, "newest", labels=("priority:P1",), created="2026-01-01T00:00:00Z"),
+        gh_issue(940, "Sort theme", issue_type="Theme"),
+        gh_issue(942, "oldest", labels=("priority:P1",), created="2024-01-01T00:00:00Z", parent=940),
+        gh_issue(941, "second oldest", labels=("priority:P1",), created="2024-06-01T00:00:00Z", parent=940),
+        gh_issue(944, "third", labels=("priority:P1",), created="2025-01-01T00:00:00Z", parent=940),
+        gh_issue(943, "newest", labels=("priority:P1",), created="2026-01-01T00:00:00Z", parent=940),
     ]
-    # cap=2 -> fetch slice keeps the first three of gh's created-asc
-    # response; identical priority makes FetchIndex (fetch order) the
-    # tie-break, so the two oldest survive and row order equals gh's order
-    # (0942 first - a number sort would put 0941 there). sort: never
-    # re-orders rows (section 7 decision 5).
-    repo = make_repo(tmp_path, manifest(issueQuery="sort:created-asc", treeMaxIssues=2))
+    # cap=3 -> fetch slice keeps the first four of gh's created-asc response
+    # (the theme plus the three oldest); identical priority makes FetchIndex
+    # (fetch order) the tie-break, so the two oldest survive and row order
+    # equals gh's order (0942 first - a number sort would put 0941 there).
+    # sort: never re-orders rows (section 7 decision 5).
+    repo = make_repo(tmp_path, manifest(issueQuery="sort:created-asc", treeMaxIssues=3))
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
 
@@ -737,9 +760,10 @@ def test_sort_created_asc_selects_survivors_and_keeps_row_order(
     assert tree["filter"] is not None and tree["filter"].startswith(
         "sort:created-asc"
     ), tree["filter"]
-    assert [r["id"] for r in tree["rows"]] == ["0942", "0941"], tree["rows"]
-    assert tree["summary"]["issues"] == 2, tree["summary"]
-    assert tree["summary"]["P1"] == 2, tree["summary"]
+    # The theme's own record is the section header, so only members are rows.
+    assert [r["id"] for r in tree["rows"]][:2] == ["0942", "0941"], tree["rows"]
+    assert tree["summary"]["issues"] == 3, tree["summary"]
+    assert tree["summary"]["P1"] == 3, tree["summary"]
 
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
     assert chk.returncode == 0, chk.stdout + chk.stderr
@@ -755,9 +779,10 @@ def test_sort_created_asc_selects_survivors_and_keeps_row_order(
 def test_temporal_query_keeps_ancient_issue_rendering(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
-    old = gh_issue(991, "Two year old untouched", created="2024-06-01T00:00:00Z")
+    old = gh_issue(990, "Ancient workstream", issue_type="Theme")
+    ancient = gh_issue(991, "Two year old untouched", created="2024-06-01T00:00:00Z", parent=990)
     repo = make_repo(tmp_path, manifest(issueQuery="updated:<2026-01-01"))
-    out = sync(pwsh_exe, skill, repo, [old])
+    out = sync(pwsh_exe, skill, repo, [old, ancient])
     assert out.returncode == 0, out.stdout + out.stderr
 
     tree = parse_tree(read_tree(repo))

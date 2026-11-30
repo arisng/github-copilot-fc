@@ -23,26 +23,24 @@ $issueValidPriority = @('P0', 'P1', 'P2', 'P3')
 # ships GitHub's own defaults and lets a consumer repo replace them through the
 # manifest key `issueTypes` (references/manifest-schema.md).
 #
-# Grouping is deliberately NOT a type: GitHub models it as a label, and so does
-# this skill. A theme root carries the `theme` label (or `theme:<slug>`); the
-# relation to it stays the `theme:`/`parent:` frontmatter link. `theme`, `epic`
-# and `chore` remain available as EXTENSION types - a repo opts in by listing
-# them in `issueTypes`, which also makes their shipped templates resolvable.
-$issueDefaultTypes = @('task', 'bug', 'feature')
-$issueExtensionTypes = @('theme', 'epic', 'chore')
-# `theme` was a type before grouping moved to the label axis. Its frontmatter
-# value stays accepted forever so a migrated store never has to rewrite a file;
-# a normalizing pass is `labels: [theme]`. It is NOT part of the taxonomy: the
-# type describes classification, and grouping is a label.
-$issueLegacyTypes = @('theme')
+# A theme IS an issue (docs/adr/0001-a-theme-is-an-issue.md). Grouping is
+# therefore carried by the `type` axis, and `theme` is a first-class type in
+# every tracker this skill supports: GitHub's native issue type, or a local
+# file's `type:`. The old label model (`theme`, `theme:<slug>`) is gone - it
+# gave grouping no place for intent or discussion, and it let the same store
+# describe two different trees depending on which script read it.
+$issueDefaultTypes = @('task', 'bug', 'feature', 'theme')
+$issueExtensionTypes = @('epic', 'chore')
+$issueThemeType = 'theme'
+# GitHub stores display names ("Theme"); every comparison is case-insensitive
+# because a manifest may legitimately carry either spelling.
 $issueTaxonomyMaxTypes = 25   # GitHub's per-owner issue-type ceiling
-$issueThemeLabel = 'theme'
 # Kept for callers that only need the defaults (issue-template.ps1 -List/Show).
 $issueValidType = $issueDefaultTypes
 
 # Core frontmatter fields every issue must carry. Link fields are the tree
-# relations every issue may carry. `labels` mirrors GitHub's label set and is
-# where grouping lives; it is optional (an unlabelled issue simply has none).
+# relations every issue may carry. `labels` mirrors GitHub's label set and
+# carries no grouping meaning; it is optional (an unlabelled issue has none).
 # Templates extend this per type via their requiredFields/optionalFields lists -
 # never by replacing the core.
 $issueCoreFields = @('id', 'title', 'status', 'priority', 'type', 'created', 'labels')
@@ -120,25 +118,24 @@ function Get-IssueTypeTaxonomy {
         $seen[$name] = $true
         $clean += $name
     }
+    # A theme is an issue (docs/adr/0001), so a taxonomy that omits the theme
+    # type cannot express the model: every theme root would be unclassifiable.
+    # Refused rather than injected - a manifest must state what the repo
+    # actually configured, or it lies about the repo.
+    if ($clean.Count -gt 0 -and $clean -notcontains $issueThemeType) {
+        $errors += "$Label must include '$issueThemeType' - a theme is an issue (docs/adr/0001-a-theme-is-an-issue.md)"
+    }
     return @{ Types = $clean; IsDefault = $false; Errors = $errors }
 }
 
-function Test-IssueThemeMarker {
-    # Grouping lives on the label axis. A record is a theme root when its labels
-    # carry the bare `theme` marker (canonical) or a `theme:<slug>` family value.
-    # `type: theme` is accepted as a legacy alias so stores migrated from the
-    # old taxonomy keep working once they opt into the extension type.
-    param(
-        [string]$Type,
-        [string[]]$Labels
-    )
-    foreach ($label in @($Labels)) {
-        if ([string]::IsNullOrWhiteSpace($label)) { continue }
-        $name = ([string]$label).Trim()
-        if ($name -ieq $issueThemeLabel) { return $true }
-        if ($name -like "$issueThemeLabel`:*") { return $true }
-    }
-    return ($Type -eq 'theme')
+function Test-IssueThemeType {
+    # A record is a theme root when its type IS the theme type. Case-insensitive:
+    # GitHub returns the display name ("Theme") while the manifest and local
+    # frontmatter carry the kebab name ("theme"), and a comparison that missed
+    # that silently never matched (the defect class this rule replaces).
+    param([string]$Type)
+    if ([string]::IsNullOrWhiteSpace($Type)) { return $false }
+    return ($Type.Trim() -ieq $issueThemeType)
 }
 
 function Get-IssueTemplateDefaultPath {

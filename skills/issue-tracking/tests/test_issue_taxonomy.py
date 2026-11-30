@@ -1,18 +1,19 @@
-"""Issue `type` taxonomy and label-based theme roots.
+"""Issue `type` taxonomy, and the theme type that roots every island.
 
-GitHub's issue `type` is a first-class single-select field that is NOT a label;
-grouping is a label concern. The skill therefore:
+GitHub's issue `type` is a first-class single-select field that is NOT a label.
+A theme IS an issue (docs/adr/0001-a-theme-is-an-issue.md), so grouping is
+carried by the native `theme` type rather than by a `theme` label:
 
-- classifies with `type`, defaulting to GitHub's own default vocabulary
-  (task, bug, feature) and replacing it wholesale from the manifest's
-  `issueTypes` array;
-- treats a record as a theme ROOT by the `theme` label (or `theme:<slug>`),
-  keeping `type: theme` as a permanently-accepted legacy alias.
+- the skill classifies with `type`, defaulting to (task, bug, feature, theme)
+  and replacing that wholesale from the manifest's `issueTypes` array;
+- an explicit `issueTypes` must include `theme`, or the taxonomy cannot express
+  the model and the writer/template gates refuse it;
+- a record is a theme ROOT when its type IS `theme` (case-insensitive); labels
+  named `theme` / `theme:<slug>` carry no meaning any more.
 
-These tests pin that split: the default taxonomy rejects non-GitHub types, an
-explicit `issueTypes` list admits extensions, and a theme root needs no `type`
-value at all. Every test fails against the old hard-coded
-theme|epic|task|bug|chore enum that shipped before 2.0.
+These tests pin that split: the default taxonomy rejects non-default types, an
+explicit `issueTypes` list admits extensions only alongside `theme`, and a
+theme root is a typed record rather than a labelled one.
 """
 
 from __future__ import annotations
@@ -95,19 +96,21 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
 
 
 def test_default_taxonomy_rejects_epic_and_chore(env: SimpleNamespace) -> None:
-    # GitHub ships task/bug/feature; epic and chore are opt-in extensions.
-    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="task", labels="theme"))
+    # The shipped taxonomy is task/bug/feature/theme; epic and chore are
+    # opt-in extensions that a manifest must declare.
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-a.md", issue_file(id="0002", title="A", type_="epic", theme="0001"))
     env.write("0003-b.md", issue_file(id="0003", title="B", type_="chore", theme="0001"))
     out = env.run("issue-tree.ps1")
     assert out.returncode == 1, out.stdout + out.stderr
-    assert "invalid type 'epic' (configured types: task, bug, feature)" in out.stdout
-    assert "invalid type 'chore' (configured types: task, bug, feature)" in out.stdout
+    assert "invalid type 'epic' (configured types: task, bug, feature, theme)" in out.stdout
+    assert "invalid type 'chore' (configured types: task, bug, feature, theme)" in out.stdout
 
 
 def test_issue_types_override_admits_extension_types(env: SimpleNamespace) -> None:
-    env.manifest(issueTypes=["task", "bug", "feature", "epic", "chore"])
-    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="task", labels="theme"))
+    # `theme` is mandatory in an explicit taxonomy (a theme is an issue).
+    env.manifest(issueTypes=["task", "bug", "feature", "theme", "epic", "chore"])
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-a.md", issue_file(id="0002", title="A", type_="epic", theme="0001"))
     env.write("0003-b.md", issue_file(id="0003", title="B", type_="chore", theme="0001"))
     gen = env.run("issue-tree.ps1")
@@ -116,10 +119,10 @@ def test_issue_types_override_admits_extension_types(env: SimpleNamespace) -> No
     assert chk.returncode == 0, chk.stdout + chk.stderr
 
 
-def test_theme_root_needs_only_the_label(env: SimpleNamespace) -> None:
-    # The root is classified as an ordinary task; the `theme` LABEL makes it
-    # the grouping root, so no `type` value carries grouping semantics.
-    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="task", labels="theme"))
+def test_theme_root_is_the_native_theme_type(env: SimpleNamespace) -> None:
+    # The root is classified by its native type; no label participates, and the
+    # root record itself is the section header rather than a row.
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-a.md", issue_file(id="0002", title="A", type_="bug", theme="0001"))
     gen = env.run("issue-tree.ps1")
     assert gen.returncode == 0, gen.stdout + gen.stderr
@@ -128,41 +131,34 @@ def test_theme_root_needs_only_the_label(env: SimpleNamespace) -> None:
     assert "SUMMARY|themes=1|issues=1" in tree
 
 
-def test_theme_slug_label_also_marks_a_root(env: SimpleNamespace) -> None:
+def test_theme_label_does_not_make_a_root(env: SimpleNamespace) -> None:
+    # Labels named `theme` / `theme:<slug>` carry no meaning any more: a task
+    # labelled `theme` is just a task with no theme, so the gate refuses it.
     env.write("0001-root.md", issue_file(id="0001", title="Root", type_="task", labels="theme:payments"))
     env.write("0002-a.md", issue_file(id="0002", title="A", type_="task", theme="0001"))
     out = env.run("issue-tree.ps1")
-    assert out.returncode == 0, out.stdout + out.stderr
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "theme '0001' is not a theme root" in out.stdout
 
 
-def test_non_root_theme_target_fails_with_the_label_fix(env: SimpleNamespace) -> None:
-    # A theme: link pointing at a record that is not a theme root is an error,
-    # and the message names the actual fix (label it).
+def test_non_root_theme_target_fails_the_gate(env: SimpleNamespace) -> None:
+    # A theme: link pointing at a record that is not a theme root is an error.
     env.write("0001-plain.md", issue_file(id="0001", title="Plain", type_="task"))
     env.write("0002-a.md", issue_file(id="0002", title="A", type_="task", theme="0001"))
     out = env.run("issue-tree.ps1")
     assert out.returncode == 1, out.stdout + out.stderr
-    assert "is not a theme root (add the 'theme' label to it)" in out.stdout
-
-
-def test_legacy_type_theme_still_resolves_as_a_root(env: SimpleNamespace) -> None:
-    # Grouping moved to labels, but a store filed under the old taxonomy must
-    # keep working: `type: theme` remains an accepted alias.
-    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
-    env.write("0002-a.md", issue_file(id="0002", title="A", type_="task", theme="0001"))
-    gen = env.run("issue-tree.ps1")
-    assert gen.returncode == 0, gen.stdout + gen.stderr
-    assert "## THEME|0001|" in (env.repo / ".issues" / "tree.md").read_text(encoding="utf-8")
+    assert "theme '0001' is not a theme root" in out.stdout
 
 
 def test_inventory_carries_labels(env: SimpleNamespace) -> None:
-    # `labels` is a core field, so the machine inventory exposes it.
-    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="task", labels="theme,area:core"))
+    # `labels` is a core field, so the machine inventory exposes it; the theme
+    # root is recognised by its type, and its own labels are ordinary labels.
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme", labels="area:core"))
     env.write("0002-a.md", issue_file(id="0002", title="A", type_="task", theme="0001"))
     out = env.run("issue-tree.ps1", "-Inventory")
     assert out.returncode == 0, out.stdout + out.stderr
     assert "id|type|status|priority|theme|parent|order|file|labels|title" in out.stdout
-    assert "0001|task|open|P2|-|-|999|0001-root.md|theme,area:core|Root" in out.stdout
+    assert "0001|theme|open|P2|-|-|999|0001-root.md|area:core|Root" in out.stdout
     assert "0002|task|open|P2|0001|-|999|0002-a.md|-|A" in out.stdout
 
 
@@ -175,24 +171,24 @@ def test_writer_writes_only_a_non_default_taxonomy(env: SimpleNamespace) -> None
 
     out = env.run(
         "issue-tracker-init.ps1", "-Apply", "-Tracker", "local-markdown",
-        "-Force", "-IssueTypes", "task,bug,feature,epic",
+        "-Force", "-IssueTypes", "task,bug,feature,theme,epic",
     )
     assert out.returncode == 0, out.stdout + out.stderr
     m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
-    assert m["issueTypes"] == ["task", "bug", "feature", "epic"]
+    assert m["issueTypes"] == ["task", "bug", "feature", "theme", "epic"]
 
 
 def test_force_rewrite_carries_the_taxonomy_over(env: SimpleNamespace) -> None:
     first = env.run(
         "issue-tracker-init.ps1", "-Apply", "-Tracker", "local-markdown",
-        "-Force", "-IssueTypes", "task,bug,root",
+        "-Force", "-IssueTypes", "task,bug,theme,root",
     )
     assert first.returncode == 0, first.stdout + first.stderr
     # A minimal rewrite must not strip the configured taxonomy.
     second = env.run("issue-tracker-init.ps1", "-Apply", "-Tracker", "local-markdown", "-Force")
     assert second.returncode == 0, second.stdout + second.stderr
     m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
-    assert m["issueTypes"] == ["task", "bug", "root"]
+    assert m["issueTypes"] == ["task", "bug", "theme", "root"]
 
 
 @pytest.mark.parametrize(
@@ -218,8 +214,8 @@ def test_writer_rejects_invalid_taxonomy(
 def test_configured_type_without_a_template_fails_closed(env: SimpleNamespace) -> None:
     # Every configured type must resolve: `root` ships no template and none is
     # registered, so the gate names the registration it needs.
-    env.manifest(issueTypes=["task", "bug", "root"])
-    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="task", labels="theme"))
+    env.manifest(issueTypes=["task", "bug", "theme", "root"])
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     out = env.run("issue-template.ps1", "-Validate")
     assert out.returncode == 1, out.stdout + out.stderr
     assert "type 'root' ships no skill default template - register one in issueTemplateOverrides" in out.stdout
@@ -229,18 +225,22 @@ def test_extension_templates_ship_under_the_extensions_folder(env: SimpleNamespa
     env.manifest(issueTypes=["task", "bug", "feature", "theme", "epic", "chore"])
     listing = env.run("issue-template.ps1", "-List")
     assert listing.returncode == 0, listing.stdout + listing.stderr
-    assert "TEMPLATE|theme|default|skill assets/issue-templates/extensions/theme.md|Theme" in listing.stdout
+    # `theme` is a default type now, so its template sits at the top level.
+    assert "TEMPLATE|theme|default|skill assets/issue-templates/theme.md|Theme" in listing.stdout
     assert "TEMPLATE|epic|default|skill assets/issue-templates/extensions/epic.md|Epic" in listing.stdout
     assert "TEMPLATE|feature|default|skill assets/issue-templates/feature.md|Feature" in listing.stdout
 
 
 def test_show_reports_the_configured_types(env: SimpleNamespace) -> None:
+    # `theme` is a configured default type: the skeleton is available.
     out = env.run("issue-template.ps1", "-Show", "theme")
-    assert out.returncode == 1, out.stdout + out.stderr
-    # `theme` is the legacy value: the message redirects to the label axis.
-    assert "'theme' is a legacy type value, not a configured type" in out.stdout
-    assert "grouping belongs on the 'theme' label" in out.stdout
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "issue-template: filing skeleton for type 'theme'" in out.stdout
+    assert "type: theme" in out.stdout
 
     unknown = env.run("issue-template.ps1", "-Show", "widget")
     assert unknown.returncode == 1, unknown.stdout + unknown.stderr
-    assert "unknown issue type 'widget' (configured types: task, bug, feature)" in unknown.stdout
+    assert (
+        "unknown issue type 'widget' (configured types: task, bug, feature, theme)"
+        in unknown.stdout
+    )

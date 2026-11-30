@@ -44,14 +44,21 @@ def pwsh_exe() -> str:
     return exe
 
 
-def issue_file(*, id: str, title: str, theme: str | None = None, labels: str | None = None) -> str:
+def issue_file(
+    *,
+    id: str,
+    title: str,
+    type_: str = "task",
+    theme: str | None = None,
+    labels: str | None = None,
+) -> str:
     lines = [
         "---",
         f'id: "{id}"',
         f'title: "{title}"',
         "status: open",
         "priority: P2",
-        "type: task",
+        f"type: {type_}",
     ]
     if labels is not None:
         lines.append(f"labels: [{labels}]")
@@ -99,7 +106,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
 
 def test_untracked_issue_is_held_out_of_tree_but_kept_in_inventory(env: SimpleNamespace) -> None:
     assert env.git("init").returncode == 0
-    env.write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-tracked.md", issue_file(id="0002", title="Tracked child", theme="0001"))
     env.write("0003-untracked.md", issue_file(id="0003", title="Untracked child", theme="0001"))
     assert env.git("add", ".issues/0001-root.md", ".issues/0002-tracked.md").returncode == 0
@@ -128,7 +135,7 @@ def test_untracked_issue_is_held_out_of_tree_but_kept_in_inventory(env: SimpleNa
 
 def test_staging_the_file_brings_its_row_back(env: SimpleNamespace) -> None:
     assert env.git("init").returncode == 0
-    env.write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-child.md", issue_file(id="0002", title="Child", theme="0001"))
     assert env.git("add", ".issues/0001-root.md").returncode == 0
     gen1 = env.run("issue-tree.ps1")
@@ -148,7 +155,7 @@ def test_validation_still_fails_on_an_untracked_broken_file(env: SimpleNamespace
     # The filter is render-only: a bad file on disk keeps failing validation
     # exactly as before, so the gate cannot be dodged by not staging.
     assert env.git("init").returncode == 0
-    env.write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     assert env.git("add", ".issues/0001-root.md").returncode == 0
     env.write("0002-bad.md", issue_file(id="0002", title="Bad", theme="0001").replace("status: open", "status: wat"))
     out = env.run("issue-tree.ps1")
@@ -160,7 +167,7 @@ def test_child_without_a_staged_theme_is_held_back(env: SimpleNamespace) -> None
     # A staged child whose theme root is untracked cannot be placed under a
     # header that will not exist: SUMMARY must not count an absent row.
     assert env.git("init").returncode == 0
-    env.write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-child.md", issue_file(id="0002", title="Child", theme="0001"))
     assert env.git("add", ".issues/0002-child.md").returncode == 0
     out = env.run("issue-tree.ps1")
@@ -176,7 +183,7 @@ def test_store_without_any_index_entry_renders_from_disk(env: SimpleNamespace) -
     # Filtering would render an empty tree on the skill's first run, so the
     # renderer falls back to include-everything.
     assert env.git("init").returncode == 0
-    env.write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-child.md", issue_file(id="0002", title="Child", theme="0001"))
     out = env.run("issue-tree.ps1")
     assert out.returncode == 0, out.stdout + out.stderr
@@ -188,7 +195,7 @@ def test_store_without_any_index_entry_renders_from_disk(env: SimpleNamespace) -
 
 def test_no_git_repo_renders_from_disk(env: SimpleNamespace) -> None:
     # Plain directory fixture, no .git at all - the historical behaviour.
-    env.write("0001-root.md", issue_file(id="0001", title="Root", labels="theme"))
+    env.write("0001-root.md", issue_file(id="0001", title="Root", type_="theme"))
     env.write("0002-child.md", issue_file(id="0002", title="Child", theme="0001"))
     out = env.run("issue-tree.ps1")
     assert out.returncode == 0, out.stdout + out.stderr

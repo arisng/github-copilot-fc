@@ -325,11 +325,9 @@ if (-not (Test-Path -LiteralPath $issuesDir)) {
 $validStatus = $issueValidStatus
 $validPriority = $issueValidPriority
 $taxonomy = Get-IssueTypeTaxonomy -Overrides $issueTypesOverride
-# Frontmatter accepts the configured taxonomy plus the always-valid legacy
-# values (Grouping moved to labels; a `type: theme` file must not break).
-$validType = @(@($taxonomy.Types) + $issueLegacyTypes | Select-Object -Unique)
-# Templates resolve against the taxonomy only - a legacy value that was not
-# opted in gets core-contract validation without a template.
+# Templates resolve against the taxonomy: a theme is an issue, so `theme` is a
+# normal type with a shipped template, not a legacy alias needing a bypass.
+$validType = @($taxonomy.Types)
 $templateTypes = @($taxonomy.Types)
 
 $fail = $false
@@ -471,17 +469,6 @@ foreach ($file in $files) {
             "TEMPLATE   $issuesLabel/$($file.Name): $templateError"
         }
     }
-    elseif ($fm.ContainsKey('type') -and $issueLegacyTypes -contains [string]$fm['type']) {
-        # Legacy value outside the configured taxonomy (e.g. `type: theme` in a
-        # store that never migrated): no template governs it, so hold it to the
-        # core contract only - unknown fields still fail, sections do not.
-        foreach ($key in $fm.Keys) {
-            if (($issueCoreFields + $issueLinkFields) -notcontains $key) {
-                $fail = $true
-                "TEMPLATE   $issuesLabel/$($file.Name): unknown frontmatter field '$key' (legacy type '$($fm['type'])' has no template)"
-            }
-        }
-    }
     if ($byId.ContainsKey($fileId)) {
         $fail = $true
         "THEME   $issuesLabel/$($file.Name): duplicate issue id $fileId"
@@ -501,7 +488,7 @@ foreach ($file in $files) {
         IsThemeRoot   = $false
         ResolvedTheme = ''
     }
-    $record.IsThemeRoot = Test-IssueThemeMarker -Type $record.Type -Labels $record.Labels
+    $record.IsThemeRoot = Test-IssueThemeType -Type $record.Type
     $byId[$fileId] = $record
     $records += $record
 }
