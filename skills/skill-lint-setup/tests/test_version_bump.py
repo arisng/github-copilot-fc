@@ -448,3 +448,56 @@ def test_installed_hook_blocks_real_commit_without_bump(
     git(repo, "add", "-A")
     ok = _commit(repo, "with bump")
     assert ok.returncode == 0, ok.stdout + ok.stderr
+
+
+# --- Layout discovery: the bump gate follows the same skill folder ----------
+# A `.github/skills/` repo must gate its skills without the script being edited,
+# and the partial-stage hint must name the real path it saw.
+
+
+def make_github_repo(tmp_path: Path, *, version: str = "1.0.0") -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    skill_dir = repo / ".github" / "skills" / "demo-skill"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(skill_text(version), encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t",
+        "commit", "-q", "-m", "baseline")
+    return repo
+
+
+def test_github_skills_forgotten_bump_fails(tmp_path: Path) -> None:
+    repo = make_github_repo(tmp_path)
+    path = repo / ".github" / "skills" / "demo-skill" / "SKILL.md"
+    path.write_text(skill_text("1.0.0", body="v2 changed"), encoding="utf-8")
+    git(repo, "add", "-A")
+    code, out = run_bump(repo, "--staged")
+    assert code == 1, out
+    assert ".github/skills/demo-skill/SKILL.md" in out
+    assert "still 1.0.0" in out
+
+
+def test_github_skills_bump_passes(tmp_path: Path) -> None:
+    repo = make_github_repo(tmp_path)
+    path = repo / ".github" / "skills" / "demo-skill" / "SKILL.md"
+    path.write_text(skill_text("1.1.0", body="v2 changed"), encoding="utf-8")
+    git(repo, "add", "-A")
+    code, out = run_bump(repo, "--staged")
+    assert code == 0, out
+    assert "1.0.0 -> 1.1.0" in out
+
+
+def test_github_skills_partial_stage_hint_names_real_path(tmp_path: Path) -> None:
+    repo = make_github_repo(tmp_path)
+    skill_dir = repo / ".github" / "skills" / "demo-skill"
+    (skill_dir / "SKILL.md").write_text(
+        skill_text("1.1.0", body="v2 changed"), encoding="utf-8"
+    )
+    extra = skill_dir / "notes.md"
+    extra.write_text("helper file\n", encoding="utf-8")
+    git(repo, "add", str(extra))
+    code, out = run_bump(repo, "--staged")
+    assert code == 1, out
+    assert "stage it: git add .github/skills/demo-skill/SKILL.md" in out

@@ -49,6 +49,37 @@ SEMVER_RE = re.compile(
     r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
 )
 
+# Skill folder layouts, probed in order: `skills/` (the factory) then
+# `.github/skills/` (a VS Code project). This ONE tuple is the only
+# repo-specific line in this file; the validator exposes its own copy of the
+# same probe through discover_skills_dir(). An installed copy may trim it to
+# the layout its repo actually uses - the drift check neutralises exactly this
+# tuple (see _normalized_engine in validate_frontmatter.py), so trimming is
+# supported rather than reported as tampering.
+SKILLS_DIR_CANDIDATES: tuple[tuple[str, ...], ...] = (
+    ("skills",),
+    (".github", "skills"),
+)
+
+
+def _discover_skills_dir(root: Path):
+    """Return the skills folder (for the diff filter) plus its tuple.
+
+    Discovery, not convention: the same script must serve every supported
+    repo layout unchanged, and the candidate tuple tells the bump gate how
+    deep a skill directory sits inside a repo-relative path.
+    """
+    fallback = None
+    for parts in SKILLS_DIR_CANDIDATES:
+        candidate = root.joinpath(*parts)
+        if not candidate.is_dir():
+            continue
+        if fallback is None:
+            fallback = (candidate, parts)
+        if any(candidate.glob("*/SKILL.md")):
+            return candidate, parts
+    return (fallback if fallback else (None, SKILLS_DIR_CANDIDATES[0]))
+
 
 def _sibling_validator():
     """Load the bundled frontmatter parser sitting next to this script."""
@@ -156,6 +187,11 @@ def main(argv: list[str] | None = None) -> int:
         help="directory to look for a git repository in "
         "(default: parent of scripts/)",
     )
+    parser.add_argument(
+        "--skills-dir",
+        help="explicit skill folder, relative to the git top level "
+        "(default: discover skills/ then .github/skills/)",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--staged", action="store_true",
@@ -229,11 +265,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[FAIL] git diff failed: {diff_r.stderr.strip()}")
         return 2
 
+    if args.skills_dir:
+        skills_parts = tuple(args.skills_dir.replace("\\", "/").strip("/").split("/"))
+    else:
+        _, skills_parts = _discover_skills_dir(top)
+    prefix_len = len(skills_parts)
+
     skills: dict[str, None] = {}
     for path in paths:
         parts = path.split("/")
-        if len(parts) >= 3 and parts[0] == "skills":
-            skills.setdefault(parts[1], None)
+        if len(parts) >= prefix_len + 2 and tuple(parts[:prefix_len]) == skills_parts:
+            skills.setdefault(parts[prefix_len], None)
     if not skills:
         print(f"[SKIP] no skill files changed ({label})")
         print("check_skill_version_bump: green")
@@ -261,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     failures = 0
     examined = 0
     for name in skills:
-        sk = f"skills/{name}/SKILL.md"
+        sk = "/".join((*skills_parts, name, "SKILL.md"))
         old_txt = blob(f"{old_ref}:{sk}")
         new_txt = get_new(sk)
         if old_txt is None and new_txt is None:
@@ -314,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
                 disk_v, _ = _version_of(mod, disk_txt)
                 if disk_v and disk_v != new_v:
                     msg += (f"; working tree already has {disk_v} - "
-                            f"stage it: git add {sk}")
+                                    f"stage it: git add {sk}")
         print(msg)
         failures += 1
 

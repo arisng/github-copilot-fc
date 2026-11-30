@@ -16,7 +16,7 @@ description: >-
   scripts/validate_skill_frontmatter.py directly), or any Copilot hook/postToolUse
   automation (out of scope by design).
 metadata:
-  version: 0.2.0
+  version: 0.3.0
   status: candidate
 ---
 
@@ -31,7 +31,7 @@ an opt-in extra, never the default gate.
 | File | Role |
 |---|---|
 | `schemas/skill.schema.json` | Canonical rules: description 10–1024 chars, kebab `name` ≤64, required `metadata.version` |
-| `scripts/validate_skill_frontmatter.py` | Stdlib-only validator (no PyYAML/jsonschema); exit 0 green, 1 violations, 2 config error |
+| `scripts/validate_skill_frontmatter.py` | Stdlib-only validator (no PyYAML/jsonschema); discovers `skills/` or `.github/skills/` and its schema; exit 0 green, 1 violations, 2 config error, 3 drift |
 | `scripts/check_skill_version_bump.py` | Stdlib+git bump gate; exit 0 green/skipped, 1 forgot-to-bump, 2 config error |
 | `.githooks/pre-commit` | Runs the validator, then the bump gate, on every commit |
 | `core.hooksPath=.githooks` | Activates the hook (only when unset or already `.githooks`) |
@@ -127,14 +127,51 @@ python3 scripts/check_skill_version_bump.py --root /path/to/repo   # vs HEAD
 # or, once wired: task lint:skills
 ```
 
+## Layout discovery (one script, every repo shape)
+
+The scripts find their own layout instead of assuming the factory's, so the
+same bytes install unchanged everywhere and a drift check can compare them:
+
+| What | Probed in order | Override |
+|---|---|---|
+| Skills folder | `skills/`, `.github/skills/` | `--skills-dir` (relative to `--root`) |
+| Schema | `<root>/schemas/skill.schema.json`, beside the script, `<script dir>/schemas/skill.schema.json` | `--schema` |
+
+A schema outside `--root` is only considered when the script itself sits inside
+that repo (the `tools/skill-lint/` layout); an installed copy never adopts a
+schema from wherever it happens to live, so the rules applied are always the
+repo's own.
+
+The bump gate keeps ONE repo-specific line — the `SKILLS_DIR_CANDIDATES` tuple —
+and it may be trimmed to just the layout its repo uses without counting as
+tampering.
+
+## Checking for drift
+
+An installed copy is a fork the moment it is written, and nothing used to say
+whether it was current. `--check-drift` compares this repo's gate against the
+installed standard (`~/.agents/skills/skill-lint-setup/assets/`):
+
+```bash
+python3 scripts/validate_skill_frontmatter.py --check-drift
+```
+
+Exit 0 = in step, 1 = drifted (named file(s) listed), 2 = the installed standard
+is missing. `validate_skill_frontmatter.py` is compared byte-for-byte;
+`check_skill_version_bump.py` is compared with its candidate tuple neutralised,
+so a legitimately trimmed layout is not reported as an edit.
+
 ## Troubleshooting
 
-- `gate is inert until a skill exists` (exit 0) — no `skills/*/SKILL.md`
-  found. Intentional for the bootstrap repo shape, but note this diverges from
-  the canonical github-copilot-fc gate, which FAILs an empty `skills/`; if the
-  target repo renamed `skills/`, fix the path or re-run the installer.
-- `schema not found` (exit 2) — re-run the installer; `schemas/skill.schema.json`
-  was deleted or never installed.
+- `gate is inert until a skill exists` (exit 0) — no `*/SKILL.md` in any probed
+  folder. Intentional, and it is what lets a home repo carry the gate
+  hibernating (see `home-repo-bootstrap`); note this diverges from the canonical
+  github-copilot-fc gate, which FAILs an empty `skills/`. If the repo uses
+  another layout, pass `--skills-dir` or trim `SKILLS_DIR_CANDIDATES`.
+- `schema not found` (exit 2) — re-run the installer, or pass `--schema`; the
+  message names a schema the script did discover when one exists.
+- `drifted from the installed standard` (exit 1) — re-run the installer with
+  `--force`, then re-apply the repo's skills-dir depth if it differs.
 - Hook never fires — check `git config --get core.hooksPath` and that
   `.githooks/pre-commit` is executable (`chmod +x`).
 - `python3/python not found` at commit time — install Python 3, or bypass once

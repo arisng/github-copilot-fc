@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""Validate skills/*/SKILL.md frontmatter against schemas/skill.schema.json.
+"""Validate SKILL.md frontmatter against the skill-lint schema.
 
 Standardized local gate installed by skill-lint-setup. Stdlib-only (no PyYAML,
 no jsonschema) so any repo, git hook, Taskfile, or CI job can run it without a
 virtualenv. The subset of JSON Schema honored here covers the schema's actual
 skill rules: required keys, additionalProperties: false at the top level,
 string minLength/maxLength/pattern, object required/properties, and $ref.
+
+Layout is discovered, never assumed: the skill folder is the first of
+`skills/` and `.github/skills/` (override with --skills-dir) that holds
+`*/SKILL.md`, and the schema is the first of `<root>/schemas/`,
+beside this script, or `<script dir>/schemas/` (override with --schema).
+One copy of this file therefore serves every supported repo layout
+unchanged, which is what makes a byte-for-byte drift check meaningful.
 
 Rules enforced (all read from the schema, never hardcoded):
   - frontmatter present and parseable (plain scalars may wrap across
@@ -19,17 +26,20 @@ Rules enforced (all read from the schema, never hardcoded):
   - oneOf/anyOf unions and array item types (at least one branch must accept
     the value; branch errors are reported joined)
 
-Zero skills found is a deliberate green: the gate stays inert until
-skills/<name>/SKILL.md exists (the canonical github-copilot-fc gate FAILs this
-state instead) and says so on an explicit [SKIP] line.
+Zero skills found is a deliberate green: the gate stays inert until a
+skill folder exists (the canonical github-copilot-fc gate FAILs this state
+instead) and says so on an explicit [SKIP] line. That inert-by-default
+behaviour is what lets a home repo carry the gate hibernating and have it
+start enforcing the moment its first repo-level skill lands.
 
 Exit codes: 0 green, 1 violations found, 2 tooling/config error (missing or
-unreadable schema file).
+unreadable schema file), 3 drift reported by --check-drift.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -478,19 +488,197 @@ def check_skill(path: Path, schema: dict, repo: Path) -> list[str]:
     return errors
 
 
+SKILLS_DIR_CANDIDATES: tuple[tuple[str, ...], ...] = (
+    ("skills",),
+    (".github", "skills"),
+)
+
+
+def discover_skills_dir(repo: Path) -> Path | None:
+    """First supported skill folder holding a */SKILL.md, else the first that exists.
+
+    Discovery, not convention: a repo keeps skills wherever its harness reads
+    them (`skills/` for the factory, `.github/skills/` for a VS Code project),
+    and the same script must serve both without being edited per repo.
+    """
+    fallback: Path | None = None
+    for parts in SKILLS_DIR_CANDIDATES:
+        candidate = repo.joinpath(*parts)
+        if not candidate.is_dir():
+            continue
+        if fallback is None:
+            fallback = candidate
+        if any(candidate.glob("*/SKILL.md")):
+            return candidate
+    return fallback
+
+
+def discover_schema(repo: Path) -> Path | None:
+    """First schema that BELONGS to this repo.
+
+    Either a repo-relative `<root>/schemas/`, or one sitting beside this script
+    when that script is itself inside the repo (the `tools/skill-lint/` layout).
+    A copy installed outside the repo must not adopt a schema from wherever it
+    happens to live: the schema being validated against belongs to the repo
+    whose skills are validated.
+    """
+    candidates = [repo / "schemas" / "skill.schema.json"]
+    script_dir = Path(__file__).resolve().parent
+    try:
+        script_dir.relative_to(repo)
+    except ValueError:
+        pass  # script lives outside this repo - its neighbours are not evidence
+    else:
+        candidates += [
+            script_dir / "skill.schema.json",
+            script_dir / "schemas" / "skill.schema.json",
+        ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def display_path(path: Path, repo: Path) -> str:
+    """Repo-relative display path, falling back to absolute when outside the repo."""
+    try:
+        return path.relative_to(repo).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_drift(script: Path, repo: Path, skills_dir: Path) -> int:
+    """Compare this repo's copies of the gate with the installed standard.
+
+    Defects this closes: an installed copy carries no version string and no
+    self-check, so a repo could run a gate months behind the source and never
+    say so. Region 1 (this file) is pure bytes; region 2 (the sibling bump
+    gate) is compared with its one discovery tuple replaced, because that tuple
+    legitimately carries the repo's skill-folder depth.
+    """
+    installed = (
+        Path.home() / ".agents" / "skills" / "skill-lint-setup" / "assets"
+    )
+    if not installed.is_dir():
+        print(
+            f"[FAIL] drift check needs the installed standard at {installed} "
+            "- install it with: npx skills add arisng/github-copilot-fc "
+            "-s skill-lint-setup -g -y"
+        )
+        return 2
+
+    drift: list[str] = []
+
+    upstream_self = installed / "validate_frontmatter.py"
+    if not upstream_self.is_file():
+        print(f"[FAIL] drift check source missing: {upstream_self}")
+        return 2
+    if _sha256(script) != _sha256(upstream_self):
+        drift.append(
+            f"{display_path(script, repo)}: differs from "
+            f"{upstream_self.as_posix()}"
+        )
+
+    bump_script = script.parent / "check_skill_version_bump.py"
+    upstream_bump = installed / "check_skill_version_bump.py"
+    if bump_script.is_file() and upstream_bump.is_file():
+        if _normalized_engine(upstream_bump) != _normalized_engine(bump_script):
+            drift.append(
+                f"{display_path(bump_script, repo)}: engine differs from "
+                f"{upstream_bump.as_posix()}"
+            )
+
+    if drift:
+        print("[FAIL] skill-lint gate has drifted from the installed standard:")
+        for row in drift:
+            print(f"  - {row}")
+        print(
+            "Re-run the installer with --force to refresh both scripts, then "
+            "re-apply the repo's skills-dir depth in "
+            "SKILLS_DIR_CANDIDATES."
+        )
+        return 1
+
+    print(f"[PASS] skill-lint gate matches the installed standard ({installed.name})")
+    root_label = display_path(skills_dir, repo)
+    print(f"       skills dir: {root_label}")
+    print("check_drift: green")
+    return 0
+
+
+def _normalized_engine(path: Path) -> list[str]:
+    """File lines with the layout tuple neutralised, so only engine changes show."""
+    lines: list[str] = []
+    skipping = False
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        if line.startswith("SKILLS_DIR_CANDIDATES"):
+            skipping = not line.rstrip().endswith(")")
+            lines.append("<SKILLS_DIR_CANDIDATES>")
+            continue
+        if skipping:
+            if line.rstrip().endswith(")"):
+                skipping = False
+            continue
+        lines.append(line)
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--root",
         default=str(Path(__file__).resolve().parents[1]),
-        help="repository root containing skills/ and schemas/ (default: parent of scripts/)",
+        help="repository root to validate (default: parent of scripts/)",
+    )
+    parser.add_argument(
+        "--skills-dir",
+        help="explicit skill folder, relative to --root "
+        "(default: discover skills/ then .github/skills/)",
+    )
+    parser.add_argument(
+        "--schema",
+        help="explicit schema path (default: discover <root>/schemas/, beside "
+        "this script, or <script dir>/schemas/)",
+    )
+    parser.add_argument(
+        "--check-drift",
+        action="store_true",
+        help="compare this repo's gate scripts with the installed standard "
+        "(exit 3 when they differ)",
     )
     args = parser.parse_args(argv)
     repo = Path(args.root).resolve()
 
-    schema_path = repo / "schemas" / "skill.schema.json"
+    if args.skills_dir:
+        skills_dir = (repo / args.skills_dir).resolve()
+    else:
+        found = discover_skills_dir(repo)
+        if found is None:
+            print(
+                f"[SKIP] no skills/ or .github/skills/ under {repo} - gate is "
+                "inert until a skill exists (exit 0 by design; the canonical "
+                "github-copilot-fc gate FAILs this state)"
+            )
+            return 0
+        skills_dir = found
+
+    if args.check_drift:
+        return check_drift(Path(__file__).resolve(), repo, skills_dir)
+
+    schema_path = (
+        Path(args.schema).resolve()
+        if args.schema
+        else discover_schema(repo) or repo / "schemas" / "skill.schema.json"
+    )
     if not schema_path.is_file():
-        print(f"[FAIL] schema not found: {schema_path} (run scripts/setup_skill_lint.py)")
+        print(
+            f"[FAIL] schema not found: {schema_path} (run "
+            "scripts/setup_skill_lint.py, or pass --schema)"
+        )
         return 2
     try:
         schema = json.loads(schema_path.read_text(encoding="utf-8-sig"))
@@ -498,14 +686,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[FAIL] unreadable schema {schema_path}: {exc}")
         return 2
 
-    skills_dir = repo / "skills"
-    skills = sorted(skills_dir.glob("*/SKILL.md")) if skills_dir.is_dir() else []
+    skills = sorted(skills_dir.glob("*/SKILL.md"))
     if not skills:
         print(
-            f"[SKIP] no skills/*/SKILL.md under {repo} - gate is inert until a "
-            "skill exists (exit 0 by design; the canonical github-copilot-fc "
-            "gate FAILs this state, so run this validator after any skills/ "
-            "restructure)"
+            f"[SKIP] no {display_path(skills_dir, repo)}/*/SKILL.md under "
+            f"{repo} - gate is inert until a skill exists (exit 0 by design)"
         )
         return 0
 

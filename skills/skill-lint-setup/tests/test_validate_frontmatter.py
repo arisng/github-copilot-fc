@@ -6,6 +6,7 @@ keys, folded-scalar descriptions, and exit codes. Run with: python3 -m pytest sk
 """
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -407,3 +408,82 @@ def test_bundled_schema_is_canonical_copy() -> None:
     assert json.loads(bundled.read_text(encoding="utf-8")) == json.loads(
         canonical.read_text(encoding="utf-8")
     )
+
+
+# --- Layout discovery: one script, every supported repo shape ---------------
+# The gate must find skills and schema wherever a repo keeps them, so the same
+# bytes install unchanged in the factory (`skills/`), a VS Code project
+# (`.github/skills/`), or a tools folder (schema beside the script). This is
+# what makes the drift check in test_drift_check.py meaningful.
+
+
+def test_github_skills_layout_is_discovered(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    skill = repo / ".github" / "skills" / GOOD_NAME
+    skill.mkdir(parents=True)
+    write_schema(repo)
+    text = (
+        "---\n"
+        f"name: {GOOD_NAME}\n"
+        f"description: {json.dumps(GOOD_DESC)}\n"
+        "metadata:\n"
+        "  version: 1.0.0\n"
+        "---\n"
+        f"# {GOOD_NAME}\n"
+    )
+    (skill / "SKILL.md").write_text(text, encoding="utf-8")
+    code, out = run_check(repo)
+    assert code == 0, out
+    assert ".github/skills" in out and "green" in out
+
+
+def test_skills_dir_override_wins(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    custom = repo / "custom" / "skills" / GOOD_NAME
+    custom.mkdir(parents=True)
+    write_schema(repo)
+    text = (
+        "---\n"
+        f"name: {GOOD_NAME}\n"
+        f"description: {json.dumps(GOOD_DESC)}\n"
+        "metadata:\n"
+        "  version: 1.0.0\n"
+        "---\n"
+        f"# {GOOD_NAME}\n"
+    )
+    (custom / "SKILL.md").write_text(text, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(repo),
+         "--skills-dir", "custom/skills"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_schema_beside_script_is_discovered(tmp_path: Path) -> None:
+    """A tools/ layout keeps the schema next to the script, not in <root>/schemas."""
+    repo = tmp_path / "repo"
+    tools = repo / "tools" / "skill-lint"
+    tools.mkdir(parents=True)
+    shutil.copy(SCRIPT, tools / "validate_skill_frontmatter.py")
+    canonical = Path(__file__).resolve().parents[1] / "assets" / "skill.schema.json"
+    shutil.copy(canonical, tools / "skill.schema.json")
+    skill = repo / ".github" / "skills" / GOOD_NAME
+    skill.mkdir(parents=True)
+    text = (
+        "---\n"
+        f"name: {GOOD_NAME}\n"
+        f"description: {json.dumps(GOOD_DESC)}\n"
+        "metadata:\n"
+        "  version: 1.0.0\n"
+        "---\n"
+        f"# {GOOD_NAME}\n"
+    )
+    (skill / "SKILL.md").write_text(text, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(tools / "validate_skill_frontmatter.py"),
+         "--root", str(repo)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "green" in result.stdout
