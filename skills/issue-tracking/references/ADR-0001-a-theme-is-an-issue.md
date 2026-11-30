@@ -14,7 +14,7 @@ accepted
 
 ## Consequences
 
-- The label model is removed, not deprecated: a `theme*` label in `github` mode is a validation error naming the fix. This is a breaking change to the skill's own `schemaVersion`, accepted because there are no installed consumers yet.
+- The label model is removed, not deprecated: a `theme*` label in `github` mode is a validation error naming the fix. This is a breaking change to the skill's own `schemaVersion`, accepted because there are no installed consumers yet — the writer now emits `schemaVersion: 2`, and a `1` manifest keeps routing until its next `-Apply` upgrades it.
 - A **Theme** requires the `Theme` **issue type** to exist on the owner account. The skill verifies this at bootstrap and provisions it by GraphQL mutation rather than assuming a human ran a command.
 - Membership is the native sub-issue relation only. Conflicting markers become errors instead of the current "promote the child and print a warning", which silently produced a snapshot contradicting the parent relation.
 - Intent and discussion stay on the issue, not in the **Snapshot**. A **Theme** may start title-only; its body and its comment thread live and are read on the tracker, and the derived **Tree** renders neither. The grammar (`id|theme|parent|priority|status|title`) therefore does not change, and fetching `body`/`comments` is not required by this decision.

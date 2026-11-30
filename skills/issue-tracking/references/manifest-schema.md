@@ -16,7 +16,7 @@ writes it after validating against this document. The companion renderer
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "tracker": "local-markdown",
   "issueTypes": ["task", "bug", "feature", "theme"],
   "issuesDir": ".issues",
@@ -33,7 +33,7 @@ writes it after validating against this document. The companion renderer
 
 | key | required | default | meaning |
 |---|---|---|---|
-| `schemaVersion` | no (always written) | `1` | bump on a breaking schema change; readers must ignore unknown keys |
+| `schemaVersion` | no (always written) | `2` | schema generation the manifest was written under; bump on a breaking change. `2` since the theme-as-issue model ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)). Readers must ignore unknown keys and must not reject a lower version — a `1` manifest still routes and syncs, and the next `-Apply` upgrades it |
 | `tracker` | **yes** | — | `local-markdown` \| `github` \| `azure-devops` — routes the skill workflow |
 | `treeSource` | `github`: no (always written unless `-NoTree`) | `github` for `tracker: github`; **omitted** for `local-markdown` | tree data source: `github` (synced snapshot in `treeFile`) \| `local-markdown` (store files) — see Tracker routes |
 | `issuesDir` | `local-markdown`: no | `.issues` | store dir, relative to repo root |

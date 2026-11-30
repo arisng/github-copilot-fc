@@ -606,7 +606,11 @@ function Add-JsonStringArrayPair {
     $script:jsonPairs.Add(('  "{0}": [{1}{2}{1}  ]' -f $Key, $innerNl, ($entries -join (',' + $innerNl))))
 }
 
-Add-JsonPair -Key 'schemaVersion' -Value 1 -AsNumber $true
+# Version 2 = the theme-as-issue model (references/ADR-0001): the `theme*`
+# label grouping was removed, so an older manifest's grouping intent is dead.
+# Readers must ignore unknown keys and accept a lower version - a v1 manifest
+# still routes and syncs; the next -Apply upgrades it in place.
+Add-JsonPair -Key 'schemaVersion' -Value 2 -AsNumber $true
 Add-JsonPair -Key 'tracker' -Value $Tracker
 
 # Taxonomy (references/manifest-schema.md): written only when it departs from

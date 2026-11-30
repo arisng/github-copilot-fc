@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.3.0
+  version: 2.4.0
   author: arisng
 ---
 
@@ -131,8 +131,10 @@ wholesale and must include `theme`.
 
 Membership is the **native sub-issue relation**: a child issue is a sub-issue of
 its theme, or of an issue whose chain reaches one. A `theme` or `theme:<slug>`
-label has no meaning and is refused; `theme:`/`parent:` frontmatter links are
-the local-markdown equivalent, since a file cannot express a sub-issue.
+label is a **hard error** in `github` mode — the sync refuses it and names the
+fix (set the `theme` issue type, link native sub-issues, drop the label) rather
+than silently ignoring it; `theme:`/`parent:` frontmatter links are the
+local-markdown equivalent, since a file cannot express a sub-issue.
 
 Four situations fail the run rather than producing a plausible-looking tree
 (ADR 0003): a nested theme, a theme with no children, an issue whose chain never

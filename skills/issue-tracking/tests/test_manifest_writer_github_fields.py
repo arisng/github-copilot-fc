@@ -116,6 +116,28 @@ def test_github_apply_writes_all_new_keys(env: SimpleNamespace) -> None:
     assert list(m)[:4] == ["schemaVersion", "tracker", "treeSource", "treeFile"]
 
 
+def test_writer_emits_schema_version_2(env: SimpleNamespace) -> None:
+    # ADR-0001 (theme-as-issue) is a breaking schema change, so the writer must
+    # emit the bumped generation - the claim and the code drifted once.
+    out = env.run(*GITHUB_BASE)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert env.read()["schemaVersion"] == 2
+
+
+def test_force_upgrades_a_v1_manifest_in_place(env: SimpleNamespace) -> None:
+    # A pre-theme-as-issue manifest keeps routing (readers ignore/accept v1),
+    # and the next -Apply rewrites it to the current generation instead of
+    # preserving the stale number.
+    env.manifest.parent.mkdir(parents=True)
+    env.manifest.write_text(
+        json.dumps({"schemaVersion": 1, "tracker": "github", "repo": "owner/name"}),
+        encoding="utf-8",
+    )
+    out = env.run(*GITHUB_BASE, "-Force")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert env.read()["schemaVersion"] == 2
+
+
 def test_force_rewrite_preserves_new_keys(env: SimpleNamespace) -> None:
     # The A5 regression: a -Force rewrite must not strip keys the writer now
     # knows - same arguments in, byte-identical manifest out.

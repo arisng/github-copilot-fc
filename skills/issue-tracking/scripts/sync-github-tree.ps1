@@ -41,7 +41,9 @@
         written (audit C3 - a newline silently truncates a row).
       - Theme relation (references/ADR-0001, 0003): a theme IS an issue, identified
         by the native issue type `theme` (case-insensitive); labels carry no
-        grouping meaning. Membership is the native sub-issue chain. Four
+        grouping meaning. A `theme` or `theme:<slug>` label is a hard error that
+        names the migration fix - the retired label model is refused, never
+        silently ignored. Membership is the native sub-issue chain. Four
         situations FAIL the run instead of emitting a plausible-looking tree:
         a nested theme, a theme with no children, an issue whose chain never
         reaches a theme, and an issue whose parent was excluded by the lookback,
@@ -275,6 +277,10 @@ if ($fromJsonMode) {
 }
 
 $warnings = [System.Collections.Generic.List[string]]::new()
+# A `theme*` label is the retired grouping model (references/ADR-0001): it is a
+# hard error naming the fix, not a warning, so a consumer migrating cannot
+# mistake "ignored" for "still working".
+$themeLabelErrors = [System.Collections.Generic.List[string]]::new()
 $resolvedLogin = ''
 if ($classes.HasViewer) {
     # The marker discloses whose view the snapshot was built for (sketch
@@ -414,6 +420,7 @@ foreach ($issue in $issues) {
 
     # Labels: sanitized names; prefixes matched case-insensitively (labels
     # are data, not gh search qualifiers).
+    $hasRetiredThemeLabel = $false
     $labelNames = [System.Collections.Generic.List[string]]::new()
     if ($null -ne $issue.labels) {
         foreach ($label in @($issue.labels)) {
@@ -426,6 +433,10 @@ foreach ($issue in $issues) {
     foreach ($lname in $labelNames) {
         if ($lname -like 'parent:*') {
             $warnings.Add("issue #${id}: label '$lname' is unsupported (native gh sub-issues only) - ignored")
+        }
+        elseif ($lname -like 'theme' -or $lname -like 'theme:*') {
+            $hasRetiredThemeLabel = $true
+            $themeLabelErrors.Add("issue #${id}: label '$lname' is the retired grouping model - a theme is the 'theme' ISSUE TYPE on an issue whose children are native sub-issues (references/ADR-0001); remove the label and set the type")
         }
     }
 
@@ -552,6 +563,7 @@ foreach ($issue in $issues) {
         FetchIndex     = $fetchIndex
         Title          = $title
         NativeType     = $nativeType
+        RetiredThemeLabel = $hasRetiredThemeLabel
         Status         = $status
         Priority       = $priority
         PriorityRank   = $priorityRank
@@ -647,11 +659,19 @@ foreach ($r in $mappedRows) {
         }
         continue
     }
-    $themeFailures.Add("issue #$($r.Id) resolves to no theme - every issue must be a theme or a sub-issue of one")
+    # One line per issue: the label error already names the fix for a themed
+    # issue, so the generic symptom would only add noise.
+    if (-not $r.RetiredThemeLabel) {
+        $themeFailures.Add("issue #$($r.Id) resolves to no theme - every issue must be a theme or a sub-issue of one")
+    }
 }
-if ($themeFailures.Count -gt 0) {
+if ($themeLabelErrors.Count -gt 0 -or $themeFailures.Count -gt 0) {
+    # The label errors print first: they name the migration fix, while the
+    # relation errors below are the symptom of the same cause.
+    foreach ($failure in $themeLabelErrors) { "sync-github-tree: $failure" }
     foreach ($failure in $themeFailures) { "sync-github-tree: $failure" }
-    "sync-github-tree: FAILED - $($themeFailures.Count) theme relation error(s); no tree written"
+    $errorCount = $themeLabelErrors.Count + $themeFailures.Count
+    "sync-github-tree: FAILED - $errorCount theme error(s); no tree written"
     exit 1
 }
 

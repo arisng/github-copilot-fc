@@ -102,4 +102,15 @@ Describe 'manifest key consistency rule' {
         $r = Invoke-Rule -Repo $repo
         $r.Code | Should -Be 0
     }
+
+    It 'compares key names, not values, so a version bump stays green' {
+        # The rule exists to catch a key nobody documented or a doc promising a
+        # key nobody writes. Changing a documented key's VALUE (schemaVersion
+        # 1 -> 2, ADR-0001) is not that defect: the manifest key set is
+        # unchanged, so the gate must not flag it and block a legitimate bump.
+        $repo = New-FixtureRepo -FieldsTable "| ``schemaVersion`` | no | ``1`` | generation |" `
+            -Emissions "Add-JsonPair -Key 'schemaVersion' -Value 2 -AsNumber `$true"
+        $r = Invoke-Rule -Repo $repo
+        $r.Code | Should -Be 0
+    }
 }

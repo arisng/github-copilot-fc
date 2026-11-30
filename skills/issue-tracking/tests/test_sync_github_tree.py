@@ -410,38 +410,75 @@ def test_status_mapping_table_and_next_absent(tmp_path: Path, pwsh_exe: str, ski
 
 
 # --------------------------------------------------------------------------
-# 5. `theme:` labels carry no meaning any more: only the native theme type
-#    roots a section, and section ids are the theme issue's number.
+# 5. `theme:` labels are the retired grouping model: the sync refuses them by
+#    name (not merely ignoring them), and only the native theme type roots a
+#    section whose id is the theme issue's number.
 # --------------------------------------------------------------------------
 
-def test_theme_labels_are_inert_and_issues_fail_without_a_theme(
+def test_theme_labels_are_refused_by_name(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
-    # Two issues labelled like the old convention, plus one theme-typed issue:
-    # the labels are ignored, so the labelled issues resolve to no theme and
-    # the sync refuses rather than inventing a section for them.
+    # A theme-typed root with a correctly parented child, but every issue also
+    # carries the retired label. Ignoring the labels would emit a plausible
+    # tree; ADR-0001 says the label is an error that names the fix, so the
+    # sync must refuse and say "issue type", not just "resolves to no theme".
     issues = [
-        gh_issue(400, "A theme", issue_type="Theme"),
-        gh_issue(401, "upper spaced", labels=("theme:Foo Bar",), parent=400),
-        gh_issue(402, "no theme at all", labels=("theme:foo-bar",)),
+        gh_issue(400, "A theme", issue_type="Theme", labels=("theme:payments",)),
+        gh_issue(401, "child", labels=("theme:payments",), parent=400),
     ]
     repo = make_repo(tmp_path, manifest())
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 1, out.stdout + out.stderr
-    assert "issue #0402 resolves to no theme" in out.stdout, out.stdout
+    assert "issue #0400: label 'theme:payments' is the retired grouping model" in out.stdout, out.stdout
+    assert "'theme' ISSUE TYPE" in out.stdout, out.stdout
+    assert "issue #0401: label 'theme:payments'" in out.stdout, out.stdout
+    # One line per issue: the label error names the fix, so the generic
+    # "resolves to no theme" symptom must not repeat it.
+    assert "resolves to no theme" not in out.stdout, out.stdout
     assert not (repo / ".issues" / "tree.md").exists(), "a refused sync writes nothing"
 
-    # Drop the unthemed row: the labelled issue renders in the theme's section,
-    # whose id is the theme issue's padded number, not a slug.
-    repo2 = make_repo(tmp_path, manifest(), name="with-parent")
-    out2 = sync(pwsh_exe, skill, repo2, [issues[0], issues[1]])
-    assert out2.returncode == 0, out2.stdout + out2.stderr
-    tree = parse_tree(read_tree(repo2))
-    assert [s["id"] for s in tree["sections"]] == ["0400"]
-    assert [r["id"] for r in section(tree, "0400")["rows"]] == ["0401"]
+
+def test_unlabelled_unthemed_issue_still_fails_generically(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # The retired-label path must not swallow the plain case: an issue with no
+    # theme label and no theme relation still gets the generic message.
+    issues = [gh_issue(430, "A theme", issue_type="Theme"), gh_issue(431, "orphan")]
+    repo = make_repo(tmp_path, manifest(), name="orphan")
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "issue #0431 resolves to no theme" in out.stdout, out.stdout
+
+
+def test_bare_theme_label_is_refused_too(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # The bare `theme` label is the same retired model as `theme:<slug>`.
+    issues = [
+        gh_issue(410, "A theme", issue_type="Theme", labels=("theme",)),
+        gh_issue(411, "child", parent=410),
+    ]
+    repo = make_repo(tmp_path, manifest())
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "issue #0410: label 'theme' is the retired grouping model" in out.stdout, out.stdout
+
+
+def test_unlabelled_theme_renders_under_its_issue_number(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # With no retired label anywhere the sync succeeds, and the section id is
+    # the theme issue's padded number, not a slug.
+    issues = [gh_issue(420, "A theme", issue_type="Theme"), gh_issue(421, "child", parent=420)]
+    repo = make_repo(tmp_path, manifest(), name="clean")
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    tree = parse_tree(read_tree(repo))
+    assert [s["id"] for s in tree["sections"]] == ["0420"]
+    assert [r["id"] for r in section(tree, "0420")["rows"]] == ["0421"]
     assert tree["summary"]["themes"] == 1 and tree["summary"]["issues"] == 1
 
-    chk = run(pwsh_exe, skill, repo2, "issue-tree.ps1", "-Check")
+    chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
     assert chk.returncode == 0, chk.stdout + chk.stderr
 
 
