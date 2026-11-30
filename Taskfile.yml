@@ -20,6 +20,12 @@ tasks:
     cmds:
       - pwsh -NoProfile -File scripts/workspace/workspace-check.ps1 -Quick
 
+  lint:skills:
+    desc: Validate skills/*/SKILL.md frontmatter and require a metadata.version bump per changed skill
+    cmds:
+      - python3 scripts/validate_skill_frontmatter.py
+      - python3 scripts/check_skill_version_bump.py --base origin/main
+
   check:
     desc: Full lint suite - all workspace checks (pre-push gate)
     cmds:

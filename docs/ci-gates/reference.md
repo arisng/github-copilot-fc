@@ -29,7 +29,7 @@ the push deliberately skips.
 
 | Mode | Switch | Invoked by | Checks run |
 |---|---|---|---|
-| Quick | `-Quick` | `task lint`, `.githooks/pre-commit` | Markdown lint, Consistency, PowerShell lint |
+| Quick | `-Quick` | `task lint`, `.githooks/pre-commit` | Markdown lint, Consistency, PowerShell lint, Skill version bump |
 | Push | `-SkipAdvisoryWaza` | `.githooks/pre-push` (prints a banner first, then runs) | full suite minus advisory `waza check` |
 | Full | (none) | `task check` (and `task` with no args), CI | full suite |
 
@@ -40,6 +40,7 @@ the push deliberately skips.
 | Markdown lint | yes | yes | yes |
 | Consistency | yes | yes | yes |
 | PowerShell lint | yes | yes | yes |
+| Skill version bump | yes | yes | yes |
 | waza pin parity | — | yes | yes |
 | waza check (advisory) | — | — | yes |
 | Supply chain | — | yes | yes |
@@ -50,6 +51,21 @@ the push deliberately skips.
 Each check's full description lives in the `.DESCRIPTION` header of
 `scripts/workspace/workspace-check.ps1` — that header and this matrix must be
 updated together when a check is added, moved between modes, or retired.
+
+The **Skill version bump** step dogfoods the standard this factory publishes as
+`skills/skill-lint-setup`: the gate scripts are installed at
+`scripts/validate_skill_frontmatter.py` and `scripts/check_skill_version_bump.py`,
+exactly as a consumer repo receives them, and `task lint:skills` runs the pair
+directly. It compares `HEAD` against `merge-base(origin/main, HEAD)` and fails any
+skill whose files changed while `metadata.version` did not move. The `-Quick` lane
+inherits it, so a skill edit that forgets the bump can no longer reach a commit.
+
+The **Consistency** lane also compares the manifest key table
+(`skills/issue-tracking/references/manifest-schema.md`) against the keys
+`issue-tracker-init.ps1` actually emits, via
+`scripts/workspace/check-manifest-keys.ps1`; a key in one and not the other is a
+FAIL in both directions. `SKILL.md` is deliberately not compared — it delegates
+the table by reference.
 
 ## Severity semantics
 

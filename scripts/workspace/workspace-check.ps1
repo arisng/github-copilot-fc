@@ -6,8 +6,9 @@
     Runs the repo's lint checks in one command. Three modes:
 
     -Quick : fast checks only - markdown lint (full scan vs debt baseline),
-             the cross-file consistency/schema engine, and the PowerShell
-             lint. Wired to .githooks/pre-commit and `task lint`.
+             the cross-file consistency/schema engine, the PowerShell lint, and
+             the skill version-bump gate. Wired to .githooks/pre-commit and
+             `task lint`.
 
     -SkipAdvisoryWaza : full suite minus the advisory waza check (~21 s,
              never blocks). Wired to .githooks/pre-push so pushes stay fast;
@@ -42,27 +43,34 @@
        rules (command-position .exe invocations; $env:TEMP in *.Tests.ps1) -
        the Windows-only spellings that passed the local lane while failing
        ubuntu-latest (retro 2026-11-21).
-    4. waza pin parity - a stamped local waza release must equal the exact
+    4. Skill version bump - scripts/check_skill_version_bump.py (installed by
+       skills/skill-lint-setup, so the factory runs the standard it publishes)
+       over HEAD vs merge-base(origin/main, HEAD): any change under
+       skills/<name>/ must move that skill's metadata.version. The defect it
+       closes (retro 2026-11-30): two consecutive skill commits rewrote a
+       skill body and left 2.1.0 in place, because the rule shipped as
+       installable product and was never wired into this repo's own gate.
+    5. waza pin parity - a stamped local waza release must equal the exact
        pin in .github/workflows/ci.yml: preflight classification is
        version-sensitive (0.39.0 passed an eval 0.40.1 rejects), so drift
        between lanes silently changes the verdict. A 'dev' build (go
        install at the pin - what CI itself runs) passes.
-    5. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
+    6. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
        backlog; reported as WARN, never blocking: waza gate/run CI gating stays
        deferred per instructions/waza-eval.instructions.md). A missing or
        crashing waza CLI fails the check.
-    6. Supply chain - scripts/workspace/check-supply-chain.py: flags
+    7. Supply chain - scripts/workspace/check-supply-chain.py: flags
        shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags,
        and link domains outside scripts/workspace/known-domains.txt
        (warn-first; --strict is the future ratchet target).
-    7. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
+    8. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
        schema/inventory validation against waza's embedded authoritative schema
        (no execution - waza gate/run stays deferred). Schema/configuration
        errors FAIL; resource.file fixture debt WARNs.
-    8. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
+    9. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
        skills/*/tests (regression tests for skill scripts). Wired here so a red
        suite blocks the push instead of sitting unwired behind `task test`.
-    9. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
+    10. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
        (*.Tests.ps1). A FAIL detail names the failing test paths, because a
        count alone hid that the failures were one suite (retro 2026-11-21).
 
@@ -540,6 +548,60 @@ function Invoke-SkillTests {
     return @{ Status = 'PASS'; Detail = "skill tests pass - $summary" }
 }
 
+function Test-SkillVersionBump {
+    [CmdletBinding()]
+    param()
+
+    # Dogfoods the standard this factory ships: a commit that changes
+    # skills/<name>/** must move that skill's metadata.version. The defect
+    # this closes (2026-11-30): e3434bb and ac24f6c both rewrote a skill body
+    # and left 2.1.0 in place, and no gate noticed - the version-bump rule
+    # shipped as installable product but the source repo never ran it.
+    #
+    # Two lanes, because neither alone covers the hook: the index comparison
+    # is the only one that sees a staged-but-uncommitted edit (pre-commit), and
+    # the merge-base comparison is the only one that sees an unpushed range
+    # (pre-push, CI). Both run; either failing fails the check.
+    $bumpScript = Join-Path $repoRoot 'scripts' 'check_skill_version_bump.py'
+    if (-not (Test-Path $bumpScript)) {
+        return @{ Status = 'FAIL'; Detail = 'missing scripts/check_skill_version_bump.py - re-run: python3 skills/skill-lint-setup/scripts/setup_skill_lint.py --repo .' }
+    }
+    if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
+        return @{ Status = 'FAIL'; Detail = 'python3 not found on PATH (required for the skill version-bump gate)' }
+    }
+
+    $lanes = @(@{ Args = @('--staged'); Label = 'staged vs HEAD' })
+    $hasBase = (& git -C $repoRoot rev-parse --verify --quiet 'origin/main^{commit}' 2>$null)
+    if ($hasBase) { $lanes += @{ Args = @('--base', 'origin/main'); Label = 'HEAD vs origin/main' } }
+
+    $failures = [System.Collections.Generic.List[string]]::new()
+    $passNotes = [System.Collections.Generic.List[string]]::new()
+    foreach ($lane in $lanes) {
+        $gateArgs = @($bumpScript, '--root', $repoRoot) + $lane.Args
+        Push-Location $repoRoot
+        try {
+            $out = @(& python3 @gateArgs 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+        if ($code -eq 0) {
+            $skip = ($out | Where-Object { $_ -match '^\[SKIP\]' } | Select-Object -First 1)
+            $passNotes.Add($(if ($skip) { "$($lane.Label): no skill files changed" } else { "$($lane.Label): versions moved" }))
+            continue
+        }
+        $violations = @($out | Where-Object { $_ -match '^\[FAIL\]' } | Select-Object -First 3) -join ' | '
+        if (-not $violations) { $violations = ($out | Select-Object -Last 2) -join ' | ' }
+        $failures.Add("$($lane.Label): $violations")
+    }
+
+    if ($failures.Count -gt 0) {
+        return @{ Status = 'FAIL'; Detail = "$($failures -join ' ;; ') - bump metadata.version in the changed skills/SKILL.md" }
+    }
+    return @{ Status = 'PASS'; Detail = ($passNotes -join '; ') }
+}
+
 function Test-PowerShellLint {
     [CmdletBinding()]
     param()
@@ -571,7 +633,8 @@ function Test-PowerShellLint {
 $checks = @(
     @{ Name = 'Markdown lint'; Action = { Test-MarkdownLint } },
     @{ Name = 'Consistency'; Action = { Test-Consistency } },
-    @{ Name = 'PowerShell lint'; Action = { Test-PowerShellLint } }
+    @{ Name = 'PowerShell lint'; Action = { Test-PowerShellLint } },
+    @{ Name = 'Skill version bump'; Action = { Test-SkillVersionBump } }
 )
 if (-not $Quick) {
     $checks += @{ Name = 'waza pin parity'; Action = { Test-WazaPin } }
@@ -606,7 +669,7 @@ if ($failures.Count -gt 0) {
     # table error and a stale catalog ran this 300 s suite twice (~598 s) to be
     # told things `-Quick` reports in 8.7 s. Naming the covering gate at the
     # moment of failure is the one place the hint is worth its tokens.
-    $quickCovered = @($failures | Where-Object { $_ -in @('Markdown lint', 'Consistency', 'PowerShell lint') })
+    $quickCovered = @($failures | Where-Object { $_ -in @('Markdown lint', 'Consistency', 'PowerShell lint', 'Skill version bump') })
     if ($quickCovered.Count -gt 0 -and -not $Quick) {
         Write-Host "  hint: $($quickCovered -join ', ') also run in '-Quick' (~9 s) - iterate there before re-running the full suite" -ForegroundColor Yellow
     }

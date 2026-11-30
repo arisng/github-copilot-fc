@@ -464,6 +464,33 @@ else {
     }
 }
 
+# --- Documented manifest keys vs the writer's emitted keys (retro 2026-11-30) --
+# The defect class: a manifest key ships in code but never reaches the documented
+# table (or the reverse), so a consumer cannot discover a supported field or
+# configures one that does nothing. e3434bb added `themeRealms` to the writer and
+# the table but left SKILL.md silent, and nothing compared any of the three.
+# SKILL.md is deliberately not compared - it delegates the key table by
+# reference. Lives in its own script so it is testable on a bare fixture repo.
+$manifestKeyScript = Join-Path $repoRoot 'scripts' 'workspace' 'check-manifest-keys.ps1'
+if (-not (Test-Path -LiteralPath $manifestKeyScript)) {
+    Add-Finding -Level 'FAIL' -Area 'manifest' -Detail 'missing scripts/workspace/check-manifest-keys.ps1'
+}
+else {
+    $psExe = (Get-Process -Id $PID).Path
+    $out = @(& $psExe -NoProfile -File $manifestKeyScript -RepoRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
+    $keyCode = $LASTEXITCODE
+    foreach ($line in $out) {
+        if ($line -match '^\[(PASS|FAIL)\] manifest: (.+)$') {
+            Add-Finding -Level $Matches[1] -Area 'manifest' -Detail $Matches[2]
+        }
+        elseif ($line.Trim() -ne '') {
+            Add-Finding -Level 'FAIL' -Area 'manifest' -Detail $line
+        }
+    }
+    if ($keyCode -ne 0 -and -not ($out | Where-Object { $_ -match '^\[FAIL\]' })) {
+        Add-Finding -Level 'FAIL' -Area 'manifest' -Detail "check-manifest-keys.ps1 exited $keyCode without a finding"
+    }
+}
 # --- Directory naming: kebab-case in authored trees (retro candidate 4) ----
 # Mechanical rule promoted from .github/copilot-instructions.md prose to a
 # deterministic check: directories only, hidden dirs / __pycache__ /
