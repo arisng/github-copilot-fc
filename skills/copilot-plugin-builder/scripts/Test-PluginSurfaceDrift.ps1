@@ -57,7 +57,8 @@ $ExpectedHookEnvVars = @(
     'COPILOT_PLUGIN_ROOT', 'COPILOT_PLUGIN_DATA', 'COPILOT_HOOK_DIR',
     'COPILOT_PROJECT_DIR', 'COPILOT_SESSION_CWD', 'COPILOT_ALLOW_ALL'
 )
-# Skill frontmatter baseline; drift here is a warning, not a failure.
+# Repo-overridable settings the skill documents for per-repository plugin scope.
+$ExpectedRepoSettingsKeys = @('enabledPlugins', 'extraKnownMarketplaces', 'disabledSkills')
 $DocumentedCliVersion = '1.0.118'
 
 function Resolve-Cli {
@@ -191,6 +192,16 @@ Test-ContainsAll -Area 'install source formats' -Haystack $installHelp -Needles 
 $envHelp = Get-CliText -Exe $cli -Arguments @('help', 'environment')
 Test-ContainsAll -Area 'hook env vars' -Haystack $envHelp -Needles $ExpectedHookEnvVars
 
+# --- Repository-scoped plugin settings ---
+$configHelp = Get-CliText -Exe $cli -Arguments @('help', 'config')
+Test-ContainsAll -Area 'repo settings keys' -Haystack $configHelp -Needles $ExpectedRepoSettingsKeys
+if ($configHelp -match 'trusted (repository|folder)') {
+    Add-Result -Level 'PASS' -Area 'repo settings trust' -Detail 'repo settings remain documented as trust-gated'
+}
+else {
+    Add-Result -Level 'WARN' -Area 'repo settings trust' -Detail 'cli help no longer mentions the trusted-repository gate; re-verify before keeping that claim'
+}
+
 # --- Install probes (throwaway COPILOT_HOME) ---
 if (-not $SkipProbes) {
     $originalHome = $env:COPILOT_HOME
@@ -248,6 +259,68 @@ if (-not $SkipProbes) {
         }
         else {
             Add-Result -Level 'FAIL' -Area 'probe mcp schema mismatch' -Detail 'schema mismatch not reported'
+        }
+
+        # Repo-scoped enablement: a repository-local enabledPlugins:true must turn a
+        # globally-disabled plugin on *inside* that repo only. Two constraints learned
+        # from probing: the directory must be trusted, and the plugin must be installed
+        # from a marketplace — repo settings do not affect direct installs (which report
+        # an empty marketplace).
+        $repoDir = Join-Path $probeRoot 'repo-work'
+        $repoSettingsDir = Join-Path $repoDir '.github/copilot'
+        $null = New-Item -ItemType Directory -Force -Path $repoSettingsDir
+        Set-Content -LiteralPath (Join-Path $repoDir 'README.md') -Value '# probe'
+
+        $null = & git -C $repoDir init -q 2>&1
+        $null = & git -C $repoDir add README.md 2>&1
+        $null = & git -C $repoDir -c user.email=probe@example.invalid -c user.name=probe commit -qm init 2>&1
+
+        $probeMarket = Join-Path $probeRoot 'probe-market'
+        $probeMarketPlugin = Join-Path $probeMarket 'plugins/scope-plugin'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $probeMarketPlugin 'skills/probe'), (Join-Path $probeMarket '.github/plugin')
+        Set-Content -LiteralPath (Join-Path $probeMarketPlugin 'plugin.json') -Value (
+            '{ "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": "scope-plugin", "version": "1.0.0" }')
+        Set-Content -LiteralPath (Join-Path $probeMarketPlugin 'skills/probe/SKILL.md') -Value (
+            "---`nname: probe`ndescription: probe skill for repo scope check`n---`n`n# Probe")
+        Set-Content -LiteralPath (Join-Path $probeMarket '.github/plugin/marketplace.json') -Value (
+            '{ "name": "probe-market", "owner": { "name": "probe" }, "plugins": [ { "name": "scope-plugin", "version": "1.0.0", "source": "./plugins/scope-plugin" } ] }')
+
+        $null = Get-CliText -Exe $cli -Arguments @('plugin', 'marketplace', 'add', $probeMarket)
+        $null = Get-CliText -Exe $cli -Arguments @('plugin', 'install', 'scope-plugin@probe-market')
+        $null = Get-CliText -Exe $cli -Arguments @('plugin', 'disable', 'scope-plugin@probe-market')
+
+        Set-Content -LiteralPath (Join-Path $repoSettingsDir 'settings.json') -Value (
+            '{ "enabledPlugins": { "scope-plugin@probe-market": true } }')
+
+        $priorAllowAll = $env:COPILOT_ALLOW_ALL
+        $priorCwd = Get-Location
+        try {
+            $env:COPILOT_ALLOW_ALL = 'true'
+            Push-Location $repoDir
+            $inRepo = Get-CliText -Exe $cli -Arguments @('plugin', 'list', '--json')
+            Pop-Location
+            $outside = Join-Path $probeRoot 'outside'
+            $null = New-Item -ItemType Directory -Force -Path $outside
+            Push-Location $outside
+            $outOfRepo = Get-CliText -Exe $cli -Arguments @('plugin', 'list', '--json')
+            Pop-Location
+        }
+        finally {
+            Set-Location $priorCwd
+            if ($null -eq $priorAllowAll) { Remove-Item Env:COPILOT_ALLOW_ALL -ErrorAction SilentlyContinue }
+            else { $env:COPILOT_ALLOW_ALL = $priorAllowAll }
+        }
+
+        $inRepoEnabled = $inRepo -match '"name":\s*"scope-plugin"[\s\S]*?"enabled":\s*true'
+        $outDisabled = $outOfRepo -match '"name":\s*"scope-plugin"[\s\S]*?"enabled":\s*false'
+        if ($inRepoEnabled -and $outDisabled) {
+            Add-Result -Level 'PASS' -Area 'probe repo-scoped enable' -Detail 'enabled inside the repo, disabled outside (trusted)'
+        }
+        elseif ($inRepoEnabled) {
+            Add-Result -Level 'FAIL' -Area 'probe repo-scoped enable' -Detail 'repo enable leaked outside the repository'
+        }
+        else {
+            Add-Result -Level 'FAIL' -Area 'probe repo-scoped enable' -Detail 'repo enabledPlugins:true did not enable the plugin (check the trust gate)'
         }
     }
     catch {

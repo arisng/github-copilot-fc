@@ -1,8 +1,8 @@
 ---
 name: copilot-plugin-builder
-description: "Author, scaffold, test, and distribute GitHub Copilot plugins — portable Agent Plugins 1.0 packages (skills, MCP servers) plus Copilot agents, commands, rules, and hooks for the CLI, VS Code, the Copilot app, and the SDK. Use when creating or editing a plugin or its plugin.json, testing locally, distributing or installing via marketplace or Git, migrating a legacy plugin to Agent Plugins 1.0, syncing versions, or building plugins with @github/copilot-sdk. Not for Copilot CLI extensions (tools/commands/canvas via @github/copilot-sdk/extension) — use copilot-extension-builder instead."
+description: "Author, scaffold, test, and distribute GitHub Copilot plugins — portable Agent Plugins 1.0 packages (skills, MCP servers) plus Copilot agents, commands, rules, and hooks for the CLI, VS Code, the Copilot app, and the SDK. Use when creating or editing a plugin or its plugin.json, testing locally, distributing or installing via marketplace or Git, scoping plugin enablement per repository to keep context lean, migrating a legacy plugin to Agent Plugins 1.0, syncing versions, or building plugins with @github/copilot-sdk. Not for Copilot CLI extensions (tools/commands/canvas via @github/copilot-sdk/extension) — use copilot-extension-builder instead."
 metadata:
-  version: 0.4.0
+  version: 0.5.0
   author: arisng
   lastVerified: 2026-12-02
   verifiedCliVersion: 1.0.118
@@ -351,6 +351,8 @@ Other CLI surface as of 1.0.118 (aliases in parentheses): `copilot plugin instal
 
 In VS Code, marketplaces are configured with `chat.plugins.marketplaces` (shorthand `owner/repo`, `.git` URL, SCP-style remote, or `file:` URI; pin with `#<ref>` or a full 40-character commit SHA). Organizations govern plugins with `enabledPlugins`, `extraKnownMarketplaces`, and `strictKnownMarketplaces` in `managed-settings.json` across VS Code, CLI, the Copilot app, and Copilot cloud agent.
 
+For per-repository enablement (and the resulting context savings), see [Distribution Scope: User vs. Repository](#distribution-scope-user-vs-repository).
+
 ### Maintain the Catalog
 
 Nothing generates `marketplace.json` — it is a hand-maintained index of the repo's plugin directories. On any plugin addition, removal, rename, or description edit, land the catalog edit in the same commit, holding these invariants:
@@ -375,6 +377,57 @@ When bumping a plugin's version, **always update both files atomically**:
 2. `marketplace.json` → `plugins[name=X].version` (when your entries carry `version`, it must mirror plugin.json)
 
 When present, these MUST match. Drift causes users to miss updates or install unexpected versions. See `references/marketplace-guide.md` → "Bump Procedure" for the full checklist including verification and commit steps.
+
+## Distribution Scope: User vs. Repository
+
+Installing a plugin is a **machine** action; enabling it is a **scope** action. A user-level install plus a repo-level enable is how you keep the context cost of a plugin family out of projects that do not need it — every enabled plugin's skills and tool descriptions compete for the window.
+
+**Settings layers** (verified precedence, later wins):
+
+| Scope | File | Purpose | Commit? |
+|-------|------|---------|---------|
+| User | `~/.copilot/settings.json` | Global defaults for all repos | — |
+| Repository | `.github/copilot/settings.json` | Shared, team-wide | **Yes** |
+| Local | `.github/copilot/settings.local.json` | Personal overrides | **No** — gitignore it |
+
+Precedence: built-in defaults → MDM → user → repository → local → env vars → CLI flags. `.claude/settings.json` and `.claude/settings.local.json` are read too, for `enabledPlugins`, `extraKnownMarketplaces`, `hooks`, `disableAllHooks`, and `companyAnnouncements`.
+
+**Opt-in (recommended for context hygiene)** — install once, leave off globally, enable per repo:
+
+```json
+// ~/.copilot/settings.json
+{ "enabledPlugins": { "dotnet-blazor@dotnet-agent-skills": false } }
+
+// my-blazor-app/.github/copilot/settings.json
+{ "enabledPlugins": { "dotnet-blazor@dotnet-agent-skills": true } }
+```
+
+**Opt-out** — keep global defaults, silence noise per repo. Use `settings.local.json` so it stays personal rather than a team decision.
+
+**Repo-carried plugins.** A repository can declare both the marketplace and the plugin, so a teammate needs no setup:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "dotnet-agent-skills": { "source": { "source": "github", "repo": "dotnet/skills" } }
+  },
+  "enabledPlugins": { "dotnet-blazor@dotnet-agent-skills": true }
+}
+```
+
+On the first session in that repo the CLI clones the marketplace, installs the plugin if missing, and enables it **only in that repository**. Verified end-to-end on a fresh `COPILOT_HOME`: after one session the plugin is on disk with `enabled: true` inside the repo and `enabled: false` outside it.
+
+### Scope gotchas (all empirically confirmed)
+
+- **Trust gates repo settings.** They load only in a trusted folder. An untrusted directory silently ignores `enabledPlugins`, so a repo-scoped disable appears not to work. Check trust before debugging the JSON.
+- **Repo settings only affect marketplace installs.** A plugin installed from a **direct** source (`owner/repo`, URL, local path) reports an empty `marketplace` and repo `enabledPlugins` never touches it — not under its bare name, not under `name@marketplace`. Share it through a marketplace, or repo scope silently does nothing.
+- **`extraKnownMarketplaces.source` must be an object** — `{"source": {"source": "github", "repo": "owner/repo"}}`. A bare string, or a `file` object, fails validation with `Repository settings discovery was incomplete: … Invalid input`, and the rest of the file is dropped.
+- **A repo-managed plugin cannot be toggled locally.** If the current repo's `enabledPlugins` decides a plugin, `copilot plugin enable|disable` refuses instead of persisting a global value that would have no effect.
+- **`disabledSkills`** is finer-grained than a plugin toggle and accepts `plugin:skill`, so one plugin can stay on for a single skill.
+- **Scriptability is poor for records.** `copilot config --repo enabledPlugins.name@market` fails (dotted sub-keys unsupported for record settings), and passing the whole record demands a sub-key. Hand-edit `enabledPlugins`.
+- `settings.local.json` is **not** auto-created or auto-gitignored — add the ignore entry yourself.
+
+`scripts/Test-PluginSurfaceDrift.ps1` replays the repo-scope probe (trusted directory, marketplace install, enable inside, assert disabled outside), so these claims fail loudly if a client change breaks them.
 
 ## Submission Review
 
