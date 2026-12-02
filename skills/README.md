@@ -96,7 +96,7 @@ skills/
 | `copilot-cli-subsession` | 0.6.4 | Spawn a new isolated Copilot CLI sub-session from a main Copilot CLI or VS Code session. Use when you need to programmatically create, resume, or chain… |
 | `copilot-context-engineering` | 0.3.0 | **DISCIPLINE SKILL** — refine a repo's `.github` customization files (agents, skills, instructions, prompts, constitution) after a merge: each lesson… |
 | `copilot-extension-builder` | 0.2.1 | Build custom Copilot extensions — tools, slash commands, and canvas UI surfaces — as Node.js/JavaScript modules using @github/copilot-sdk/extension.… |
-| `copilot-plugin-builder` | 0.3.1 | Author, scaffold, test, and distribute GitHub Copilot plugins — portable Agent Plugins 1.0 packages (skills, MCP servers) plus Copilot agents, commands,… |
+| `copilot-plugin-builder` | 0.4.0 | Author, scaffold, test, and distribute GitHub Copilot plugins — portable Agent Plugins 1.0 packages (skills, MCP servers) plus Copilot agents, commands,… |
 | `copilot-sdk-dotnet` | 1.2.0 | Build applications with GitHub Copilot CLI SDKs for .NET. Use for direct CopilotClient integration or Microsoft Agent Framework. Covers sessions, streaming,… |
 | `copilot-session-telemetry` | 0.4.0 | Audit the real-session efficiency of an agent skill's execution episode in a Copilot session against four goals - minimize LLM token usage, minimize execution… |
 | `csharp-file-based-apps` | 0.2.0 | Write and run C# programs without a .csproj or solution file using .NET 10+ file-based apps, including multi-file apps with `#:include` (.NET 11+). Use when… |

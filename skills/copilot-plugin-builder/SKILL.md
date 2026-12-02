@@ -2,7 +2,10 @@
 name: copilot-plugin-builder
 description: "Author, scaffold, test, and distribute GitHub Copilot plugins — portable Agent Plugins 1.0 packages (skills, MCP servers) plus Copilot agents, commands, rules, and hooks for the CLI, VS Code, the Copilot app, and the SDK. Use when creating or editing a plugin or its plugin.json, testing locally, distributing or installing via marketplace or Git, migrating a legacy plugin to Agent Plugins 1.0, syncing versions, or building plugins with @github/copilot-sdk. Not for Copilot CLI extensions (tools/commands/canvas via @github/copilot-sdk/extension) — use copilot-extension-builder instead."
 metadata:
-  version: 0.3.1
+  version: 0.4.0
+  author: arisng
+  lastVerified: 2026-12-02
+  verifiedCliVersion: 1.0.118
 ---
 
 # Copilot Plugin Builder
@@ -10,6 +13,45 @@ metadata:
 Author GitHub Copilot plugins — packages of skills, agents, hooks, and MCP servers that install into Copilot CLI, VS Code (Agents Window), the GitHub Copilot desktop app, and the Copilot SDK.
 
 Agent Plugins 1.0 went generally available on 2026-08-12 across VS Code, Copilot CLI, the Copilot SDK, and the Copilot app, on all Copilot plans. Build one package; compatible clients load the portable parts.
+
+**Verify before you write.** The standard and each client move independently, and the gap is real: the published **1.1.0 spec is a Working Draft**, and Copilot CLI **1.0.118 accepts the 1.1.0 `$schema` but implements only 1.0.0 semantics** — it reports `displayName` as `unknown field (ignored)` and ignores a portable root `hooks.json`. Probe the installed client instead of trusting the newest schema URL; see [Grounding & Freshness](#grounding--freshness).
+
+## Grounding & Freshness
+
+Three grounding layers, in trust order. Re-run the probes (they are the empirically confirmed baseline, `2026-12-02`) whenever a plugin misbehaves or a client updates.
+
+| Layer | Source | What it settles |
+|-------|--------|-----------------|
+| Normative | [Agent Plugins spec 1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/main/spec/1.0.0.md) (Published), [1.1.0](https://github.com/agentplugins/agent-plugins-spec/blob/main/spec/1.1.0.md) (Working Draft) | Manifest closure, containment, `mcp.json`/`hooks.json` rules, failure isolation. Spec text beats the JSON Schema when they conflict |
+| Client docs | [VS Code authoring reference](https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference), [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) | Per-surface component locations, managed-settings policy, install precedence |
+| Empirical | `copilot version` plus a throwaway-`COPILOT_HOME` install probe | What the installed binary actually does — **the tie-breaker** |
+
+Drift rules that follow from the layers: a **doc claim newer than the installed client is not a requirement** — write the portable form the spec allows, but state the client's actual behavior; a **schema URL the client rejects is fatal** (see the table below), so never upgrade `$schema` without a probe.
+
+### Empirical baseline — Copilot CLI 1.0.118
+
+Confirmed by installing probe plugins into a temporary `COPILOT_HOME` (Windows, `bash` from PATH). Reuse these probes verbatim to re-verify after a CLI update.
+
+**Run the gate instead of re-deriving it:**
+
+```powershell
+pwsh -NoProfile -File scripts/Test-PluginSurfaceDrift.ps1              # surface + install probes
+pwsh -NoProfile -File scripts/Test-PluginSurfaceDrift.ps1 -SkipProbes  # fast, offline-safe
+```
+
+It compares the installed CLI against this skill's documented surface (plugin/marketplace subcommands, install source formats, hook env vars), runs the 1.0.0-manifest, unsupported-schema, and MCP-schema-mismatch probes in a throwaway `COPILOT_HOME`, and exits non-zero on drift. Treat its output — not a hand-rolled check — as the freshness verdict.
+
+| Probe | Observed | Consequence for authors |
+|-------|----------|-------------------------|
+| `plugin.json` with `$schema` …/1.1.0 + `displayName` | Installs; warns `unknown field "displayName" (ignored)` | Write 1.0.0 fields only; `displayName` is inert in CLI 1.0.118 |
+| `$schema` …/2.0.0 | `Plugin rejected: unsupported Agent Plugins version "2.0.0"` — still listed, contributes nothing | Pin exactly 1.0.0 (or 1.1.0 only after probing the target client) |
+| Root `hooks.json` with `$schema` …/1.1.0/hooks.schema.json | **Never fires** | Portable hooks are 1.1.0-only; use `com.github.copilot/hooks/hooks.json` |
+| `com.github.copilot/hooks/hooks.json` (`preToolUse`) | Fires — but only with a **trusted** cwd (`COPILOT_ALLOW_ALL=true` in `-p` mode) | Hooks are trust-gated; an untrusted dir silently runs none |
+| `mcp.json` at 1.1.0 while `plugin.json` is 1.0.0 | `targets Agent Plugins 1.1.0 but plugin.json targets 1.0.0` — MCP disabled | Keep both `$schema` values on **the same version** |
+| `skills/Bad_Name/SKILL.md` (`name: bad-name`), `skills/nest/deeper/SKILL.md` | Both load (`bad-name`, `deepskill`) | CLI is **more permissive than the spec** (no name↔dir check, recurses past one level); never rely on that — other clients skip or reject |
+| `skills/<dir>/` with no `SKILL.md` | Not loaded | A directory alone is not a skill |
+| `copilot plugin install <local-path>` | `Direct plugin installs … are deprecated. Only plugin@marketplace installs will be supported` | Marketplace is the supported channel; treat direct install as dev-only |
+| Path-sourced marketplace plugin | `Enabled "x@y". It is loaded live from <dir>, so edits take effect on the next session — nothing was copied` | Marketplace dev loop needs **no reinstall**; direct installs are cached and do |
 
 ## Plugin Architecture
 
@@ -30,15 +72,30 @@ Always use **Agent Plugins 1.0** unless the user has a specific reason for the l
 |-----------|------------------------------|----------|
 | Skills | `skills/<name>/SKILL.md` | Yes — Agent Skills spec |
 | MCP servers | `mcp.json` | Yes — MCP spec |
+| Hooks | `hooks.json` (+ `hooks/`) | **1.1.0 only** — 1.0.0 has no portable hooks; CLI 1.0.118 does not load a root `hooks.json` |
 | Agents | `com.github.copilot/agents/*.agent.md` | No — Copilot namespace |
 | Commands | `com.github.copilot/commands/` | No |
 | Rules | `com.github.copilot/rules/` | No |
-| Hooks | `com.github.copilot/hooks/hooks.json` | No |
+| Hooks (Copilot) | `com.github.copilot/hooks/hooks.json` | No |
 | LSP servers | `com.github.copilot/lsp.json` | No |
 | Automation templates | `automations/*.automation.md` (VS Code) | No |
 | Canvases / other extensions | loaded by CLI and Copilot app | No |
 
 Clients ignore namespaces they don't implement (for example `com.example.client/`), so Copilot-specific components never block portability.
+
+### Spec conformance vs. client laxity
+
+The spec is deliberately stricter than any single client. Conform to the **spec**, because the lazier client will not be the one that loads your plugin:
+
+| Rule (spec) | Copilot CLI 1.0.118 behavior |
+|-------------|------------------------------|
+| `skills/` discovery is **non-recursive**; each immediate subdirectory needs a `SKILL.md` | Recurses anyway (a 2-level nesting loaded) |
+| Plugin `name`: 1–64 chars, `a-z0-9-.`, starts/ends alphanumeric, no `--` or `..` | Warns and continues on unknown fields; does not enforce dir↔name |
+| Skill `name` should match its directory | Not checked — mismatch still loads |
+| Fixed component locations cannot be overridden (1.0.0) | Enforced |
+| Unknown top-level manifest field → report and ignore | Matches (`displayName` warning) |
+| Unsupported `$schema` → reject plugin | Matches (whole plugin contributes nothing) |
+| `mcp.json` `$schema` must match `plugin.json` | Matches (mismatch disables MCP) |
 
 ## Repo Layout: One Plugin or Many
 
@@ -151,7 +208,7 @@ description: When and why to use this skill
 Be concise. Use imperative form. Include only what the model doesn't already know.
 ```
 
-Skills must be immediate subdirectories of `skills/`, and the directory name must match the frontmatter `name` (plain kebab-case, no namespace prefix — invalid names are silently skipped). Follow skill-creator patterns for scripts/, references/, assets/.
+Skills must be immediate subdirectories of `skills/`, each containing `SKILL.md` (plain kebab-case `name`, no namespace prefix). The spec requires that layout and checks nothing about the name; Copilot CLI happens to load a mismatched or extra-nested skill anyway, but VS Code and other clients may not — **always** make `directory name == frontmatter name` and keep nesting exactly one level. Follow skill-creator patterns for scripts/, references/, assets/.
 
 #### Custom Agents
 
@@ -175,7 +232,7 @@ Or programmatically via the SDK — see `references/sdk-examples.md`.
 
 #### Hooks
 
-Hooks are client-specific and fire at lifecycle points. In Agent Plugins 1.0, create `com.github.copilot/hooks/hooks.json` (legacy format: `hooks.json` at the plugin root):
+Hooks are client-specific and fire at lifecycle points. **In Agent Plugins 1.0 there is no portable hooks component** — the 1.0.0 spec defines only skills and MCP servers, and Copilot CLI 1.0.118 was empirically confirmed to ignore a portable root `hooks.json`. Author hooks in the Copilot namespace (legacy format: `hooks.json` at the plugin root):
 
 ```json
 {
@@ -185,13 +242,17 @@ Hooks are client-specific and fire at lifecycle points. In Agent Plugins 1.0, cr
       { "type": "command", "command": "./scripts/init.sh", "timeoutSec": 10 }
     ],
     "preToolUse": [
-      { "type": "command", "command": "./scripts/validate.sh", "timeoutSec": 5 }
+      { "type": "command", "powershell": "./scripts/validate.ps1", "matcher": "^(?:powershell)$", "timeoutSec": 5 }
     ]
   }
 }
 ```
 
-Supported events: `agentStop`, `errorOccurred`, `notification`, `permissionRequest`, `postToolUse`, `postToolUseFailure`, `preCompact`, `preToolUse`, `sessionEnd`, `sessionStart`, `subagentStart`, `subagentStop`, `userPromptSubmitted`, `userPromptTransformed`. Use `timeoutSec` (default 30; `timeout` is an alias). For payloads, matchers, payload formats (camelCase vs PascalCase/VS Code-compatible), and SDK hook registration, see `references/hook-lifecycle.md`.
+Copilot CLI (and VS Code) events, camelCase: `agentStop`, `errorOccurred`, `notification`, `permissionRequest`, `postToolUse`, `postToolUseFailure`, `preCompact`, `preToolUse`, `preMcpToolCall`, `sessionEnd`, `sessionStart`, `subagentStart`, `subagentStop`, `userPromptSubmitted`, `userPromptTransformed`. Use `timeoutSec` (default 30; `timeout` is an alias). Prefer `bash` + `powershell` pairs over a single `command` so the hook is cross-platform; `command` is copied to both.
+
+**Hooks are trust-gated.** Empirically, a plugin hook fires only when the session's working directory is trusted — in `-p` mode that means `COPILOT_ALLOW_ALL=true`, or `--allow-all`; a plain `--allow-all-tools` run executes no hooks at all, silently. "My hook never ran" is usually a trust problem, not a hook-file problem. Test with a trusted directory and check the env vars the runtime supplies to hooks (`COPILOT_PLUGIN_ROOT`, `COPILOT_PLUGIN_DATA`, `COPILOT_HOOK_DIR`, `COPILOT_PROJECT_DIR`, `COPILOT_SESSION_CWD`, `COPILOT_CLI=1`).
+
+If the user targets **1.1.0** (hooks became portable: root `hooks.json` with `$schema` …/1.1.0/hooks.schema.json, `{command, args}` handlers, PascalCase events `SessionStart`/`UserPromptSubmit`/`PreToolUse`/`PostToolUse`/`Stop`, JSON-decision stdout), verify their client actually loads it before shipping — see [Grounding & Freshness](#grounding--freshness). For payloads, matchers, payload formats (camelCase vs PascalCase/VS Code-compatible), and SDK hook registration, see `references/hook-lifecycle.md`.
 
 #### Automation templates (VS Code)
 
@@ -215,7 +276,15 @@ External tool providers. Create `mcp.json` at plugin root:
 }
 ```
 
-Transports: `stdio`, `streamable-http`, `sse` (deprecated). Variables: `${PLUGIN_ROOT}` (package root), `${PLUGIN_DATA}` (writable state that persists across updates). For `stdio`, Copilot CLI also provides these as environment variables.
+Transports: `stdio`, `streamable-http`, `sse` (deprecated). Variables: `${PLUGIN_ROOT}` (package root), `${PLUGIN_DATA}` (writable state that persists across updates). For `stdio`, Copilot CLI also provides these as environment variables (`PLUGIN_ROOT`, `PLUGIN_DATA`, plus the `COPILOT_PLUGIN_ROOT`/`COPILOT_PLUGIN_DATA` and `CLAUDE_PLUGIN_ROOT`/`CLAUDE_PLUGIN_DATA` aliases).
+
+Rules the spec enforces and installers actually apply:
+
+- `mcp.json`'s `$schema` must target **the same Agent Plugins version as `plugin.json`**. A mismatch is not fatal to the plugin, but MCP is disabled for it (empirically confirmed: `targets Agent Plugins 1.1.0 but plugin.json targets 1.0.0`).
+- `command` is a single executable token, never a shell string. A bundled executable must use a plugin-relative `./path`, and placeholders are **not** expanded in `command` (only in `args`, `env` values, and `cwd`).
+- `cwd` must be `./…`, `${PLUGIN_ROOT}[/…]`, or `${PLUGIN_DATA}[/…]`, and must not escape after resolution.
+- A server's `env` must not define `PLUGIN_ROOT` or `PLUGIN_DATA` — the client reserves them, and such an entry invalidates that server.
+- A bad server entry, or an unsupported transport, skips **that server only**; other components keep loading.
 
 ### Phase 4: Install and Test
 
@@ -224,13 +293,21 @@ Test in every runtime the plugin targets. Hooks and MCP servers execute local co
 **Copilot CLI:**
 
 ```bash
-copilot plugin install ./my-plugin   # local install
+copilot plugin install ./my-plugin   # local install (dev only — see below)
 copilot plugin list                  # verify loaded
+copilot plugin list --json           # machine-readable: name, version, enabled, marketplace
 ```
 
 Then in an interactive session: `/plugin list`, `/skills list`, `/agent`.
 
-Components are cached — re-run `copilot plugin install ./my-plugin` after edits. Uninstall by the `name` field from `plugin.json`, not the directory path.
+Two empirically confirmed gotchas:
+
+- **Direct installs are deprecated.** `copilot plugin install <owner/repo|URL|path>` prints `Direct plugin installs … are deprecated. Only plugin@marketplace installs will be supported in a future release.` Use them for development, not for shipping.
+- **Caching differs by channel.** A direct install is *copied* into `~/.copilot/installed-plugins/_direct/<source>/` and cached — re-run `copilot plugin install <path>` after every edit. A **path-sourced marketplace** plugin is *loaded live* from its real directory, so edits apply on `/restart` or in a new session with no reinstall. Prefer a local marketplace for the dev loop.
+
+Uninstall by the `name` field from `plugin.json`, not the directory path. `copilot plugin enable/disable <name>` works for direct installs too (CLI 1.0.118), though the docs claim otherwise. `copilot plugin update <name>` with `--all` updates everything.
+
+**Hooks need trust.** A plugin hook only fires when the session working directory is trusted. In non-interactive mode use `COPILOT_ALLOW_ALL=true` (or `--allow-all`); `--allow-all-tools` alone runs **no** hooks. Verify a hook actually fired (write a marker file) rather than assuming silence means success.
 
 **VS Code / Agents Window:**
 
@@ -266,6 +343,11 @@ copilot plugin marketplace add OWNER/REPO      # or a local path / .git URL
 copilot plugin marketplace browse my-marketplace
 copilot plugin install my-plugin@my-marketplace
 ```
+
+Other CLI surface as of 1.0.118 (aliases in parentheses): `copilot plugin install` (`add`), `uninstall` (`remove`, `rm`), `list [--json]`, `update NAME [--all]`, `enable`, `disable`; `copilot plugin marketplace` (`marketplaces`) `add|remove NAME [--force]|list [--json]|browse NAME|update [NAME]` (`refresh`). Only `awesome-copilot` is built in; `copilot-plugins` (`github/copilot-plugins`) is now an ordinary marketplace users must add. The old cross-kind flags (`--kind`, `--scope`, `--mcp`, `--skill`) were removed — use the split commands `copilot mcp`, `copilot skill`, `copilot instruction`, `copilot lsp`.
+
+> [!IMPORTANT]
+> A marketplace's registration key is the `name` inside its `marketplace.json`, not the repo name. `marketplace add` has no option to set a local alias, so pick a stable `name` before publishing — renaming it breaks every `plugin@marketplace` identifier already in user settings.
 
 In VS Code, marketplaces are configured with `chat.plugins.marketplaces` (shorthand `owner/repo`, `.git` URL, SCP-style remote, or `file:` URI; pin with `#<ref>` or a full 40-character commit SHA). Organizations govern plugins with `enabledPlugins`, `extraKnownMarketplaces`, and `strictKnownMarketplaces` in `managed-settings.json` across VS Code, CLI, the Copilot app, and Copilot cloud agent.
 
@@ -332,13 +414,21 @@ For SDK examples in all languages, custom tools, streaming, plugin loading, and 
 
 ## Authoritative Sources
 
-- [Agent Plugins specification](https://agent-plugins.org/) — portable format, schemas, governance
+Trust order for any claim below: spec → client docs → empirical probe (see [Grounding & Freshness](#grounding--freshness)).
+
+- [Agent Plugins 1.0.0 specification](https://github.com/agentplugins/agent-plugins-spec/blob/main/spec/1.0.0.md) — **Published**; normative for manifest closure, containment, `mcp.json`, failure isolation
+- [Agent Plugins 1.1.0 specification](https://github.com/agentplugins/agent-plugins-spec/blob/main/spec/1.1.0.md) — **Working Draft**; adds portable hooks, `assets/` icons, `displayName`, `privacyPolicyUrl`/`termsOfServiceUrl` — not implemented by CLI 1.0.118
+- [Agent Plugins site](https://agent-plugins.org/) and [schemas](https://agent-plugins.org/schemas) — canonical `$schema` identifiers
 - [Agent plugins in VS Code](https://code.visualstudio.com/docs/agent-customization/agent-plugins) — discovery, install, marketplaces, settings, troubleshooting
 - [Agent plugin authoring reference](https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference) — manifest fields, formats, hooks, automations, cross-tool compatibility
-- [Agent Plugins 1.0 changelog (2026-08-12)](https://github.blog/changelog/2026-08-12-agent-plugins-1-0-in-vs-code-copilot-cli-and-the-copilot-app/) — GA scope, migration, enterprise settings
-- [Finding and installing plugins (Copilot CLI)](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing) — CLI install/marketplace commands
+- [GitHub Copilot CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) — CLI commands, legacy manifest fields, file locations, precedence
+- [Plugin and marketplace reference](https://docs.github.com/en/copilot/reference/plugin-and-marketplace-reference) — shared terms and per-surface boundaries
 - [Creating a plugin (Copilot CLI)](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-creating) — format selection, structure, test loop
 - [GitHub Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) — hook events, payloads, command-hook format
+- [Agent Plugins 1.0 changelog (2026-08-12)](https://github.blog/changelog/2026-08-12-agent-plugins-1-0-in-vs-code-copilot-cli-and-the-copilot-app/) — GA scope, migration, enterprise settings
+- [Finding and installing plugins (Copilot CLI)](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing) — CLI install/marketplace commands
+
+Empirical grounding for this skill: `copilot version` → **1.0.118**, probes verified **2026-12-02**. After a CLI update, re-run `copilot plugin [SUBCOMMAND] --help` and the throwaway-`COPILOT_HOME` probes above before trusting any behavior claim here.
 
 ## References
 
@@ -348,3 +438,4 @@ For SDK examples in all languages, custom tools, streaming, plugin loading, and 
 - [references/marketplace-guide.md](references/marketplace-guide.md) — Marketplace schema, catalog maintenance, versioning, and distribution
 - [references/submission-review.md](references/submission-review.md) — PASS/FAIL checklist to run before a plugin ships
 - [references/plugin-readme-template.md](references/plugin-readme-template.md) — Consumer-facing README template (Installation, Quick start, Components, License)
+- [scripts/Test-PluginSurfaceDrift.ps1](scripts/Test-PluginSurfaceDrift.ps1) — Drift gate: installed CLI and real install behavior vs. this skill's claims

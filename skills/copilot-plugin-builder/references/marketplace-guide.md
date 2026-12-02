@@ -356,19 +356,24 @@ Only plugin versions change — no catalog structural change, so `metadata.versi
 
 | Marketplace Type | Auto-Update | Details |
 |------------------|-------------|---------|
-| **Built-in first-party** (`copilot-plugins`, `awesome-copilot`) | ✅ Enabled by default | Plugins auto-update at session start in trusted working directories. Disable with `autoUpdate: false` or `COPILOT_AUTO_UPDATE=false`. Skipped in CI by default. |
-| **User-registered** | ❌ Disabled by default | Opt in via `extraKnownMarketplaces` with `"autoUpdate": true` in user settings. Only applies to interactive and `-p` sessions — SDK/server sessions don't auto-update. |
+| **Built-in first-party** (`awesome-copilot` only) | ✅ Enabled by default | Plugins auto-update at session start in trusted working directories. Disable with `autoUpdate: false` or `COPILOT_AUTO_UPDATE=false`. Skipped in CI by default. |
+| **User-registered** (including `github/copilot-plugins`) | ❌ Disabled by default | Opt in via `extraKnownMarketplaces` with `"autoUpdate": true` in user settings. Only applies to interactive and `-p` sessions — SDK/server sessions don't auto-update. |
 | **Repository-level setting** | ⚠️ Ignored for `autoUpdate` | A repo-level `autoUpdate` is accepted but ignored — it can't enable or redirect auto-update for a marketplace. |
-| **Managed (MDM/server) settings** | Overrides user | A managed entry without `autoUpdate: true` removes the user's opt-in. |
+| **Managed (MDM/server) settings** | Overrides user | A managed entry without `autoUpdate: true` removes the user's opt-in. A managed entry also replaces the whole same-named user entry. |
+
+Same-name collisions resolve in this order: built-in first-party, then managed, then the user's own entry.
 
 ## Built-in Marketplaces
 
-| Marketplace | Repository |
-|-------------|------------|
-| `copilot-plugins` | [github/copilot-plugins](https://github.com/github/copilot-plugins) |
-| `awesome-copilot` | [github/awesome-copilot](https://github.com/github/awesome-copilot) |
+Only **`awesome-copilot`** is built in ([github/awesome-copilot](https://github.com/github/awesome-copilot)) — `copilot plugin marketplace list` prints it under "Included with GitHub Copilot". It cannot be removed.
 
-Both are registered by default in VS Code, Copilot CLI, and the Copilot app.
+`github/copilot-plugins` is **no longer a default**. It is an ordinary marketplace users register themselves:
+
+```bash
+copilot plugin marketplace add github/copilot-plugins
+```
+
+Installs made from it before the change get a one-time migration that adds it to `extraKnownMarketplaces` with `autoUpdate: true`; a fresh install must add it manually.
 
 ## Marketplaces Beyond the CLI
 
@@ -436,6 +441,8 @@ copilot plugin install ./my-plugin
 
 ## Distributing Your Plugin
 
+**Marketplace install is the supported channel.** Direct Git/path installs are deprecated in CLI 1.0.118 and will be dropped, so treat them only as a development loop.
+
 1. **Add your plugin to a marketplace repo** (or create your own)
 2. **Users register the marketplace:**
 
@@ -450,16 +457,36 @@ copilot plugin install ./my-plugin
    copilot plugin install my-plugin@my-marketplace
    ```
 
+Smoke-test the whole path in a throwaway `COPILOT_HOME` before publishing — `marketplace add` → `browse` → `install` → `list`, asserting the components appear. A local marketplace can be registered by path, which makes a complete install smoke test runnable offline:
+
+```bash
+COPILOT_HOME=/tmp/smoke copilot plugin marketplace add /path/to/marketplace-repo
+COPILOT_HOME=/tmp/smoke copilot plugin install my-plugin@my-marketplace
+COPILOT_HOME=/tmp/smoke copilot plugin list
+```
+
+A path-sourced marketplace plugin is loaded live from its directory (edits apply on `/restart`, nothing is copied), while a direct install is copied into `~/.copilot/installed-plugins/_direct/` and must be reinstalled after each edit.
+
 ## Plugin Management Commands
+
+Verified against `copilot plugin --help` on CLI 1.0.118 (aliases in parentheses):
 
 | Command | Description |
 |---------|-------------|
-| `copilot plugin install SPECIFICATION` | Install a plugin |
-| `copilot plugin uninstall NAME` | Remove a plugin |
-| `copilot plugin list [--json]` | List installed plugins |
-| `copilot plugin update NAME [--all]` | Update plugin(s) |
-| `copilot plugin enable NAME` | Enable a disabled plugin |
-| `copilot plugin disable NAME` | Disable without uninstall |
+| `copilot plugin install SPECIFICATION` (`add`) | Install a plugin: `plugin@marketplace`, `OWNER/REPO`, `OWNER/REPO:PATH`, or a URL; also `./path` and `/abs/path` locally |
+| `copilot plugin uninstall NAME` (`remove`, `rm`) | Remove a plugin |
+| `copilot plugin list [--json]` | List installed plugins; `--json` emits a flat array of `{ name, marketplace?, version?, enabled, source, installedFrom? }` |
+| `copilot plugin update NAME` (`--all`) | Update one plugin, or all with `--all` |
+| `copilot plugin enable NAME` | Enable a disabled plugin (marketplace **and** direct installs) |
+| `copilot plugin disable NAME` | Disable without uninstalling |
+
+Also verified:
+
+- `copilot plugins` (plural) is a legacy alias for `copilot plugin`.
+- **Direct installs are deprecated**: `owner/repo`, URL, and local-path installs print a deprecation warning that only `plugin@marketplace` will be supported.
+- `--from-github <resource@revision>` (with `--descriptor-digest` / `--bundle-digest`, `--schema-version`) installs a verified Skill or plugin from a GitHub install link, showing files for review before installing.
+- Cross-kind flags (`--kind`, `--scope`, `--mcp`, `--skill`) were **removed**; use `copilot mcp`, `copilot skill`, `copilot instruction`, `copilot lsp`.
+- `--config-dir` is deprecated in favour of `COPILOT_HOME`.
 
 ## In-Session Commands
 
@@ -467,5 +494,9 @@ copilot plugin install ./my-plugin
 |---------|-------------|
 | `/plugin list` | View installed plugins |
 | `/plugin install PLUGIN@MARKETPLACE` | Install from session |
+| `/plugin update <plugin>` / `/plugin enable` / `/plugin disable` / `/plugin uninstall` | Manage from session |
+| `/plugin marketplace list \| browse NAME \| add SOURCE \| update [NAME] \| remove NAME [--force]` | Marketplace management |
 | `/agent` | Check loaded agents |
 | `/skills list` | View loaded skills |
+
+`/plugin` and the Agent Customizations editor keep **separate inventories** — manage a plugin from the interface it was installed through. Managed rows show a `Managed` badge and refuse conflicting toggles.

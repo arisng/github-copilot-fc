@@ -13,22 +13,26 @@ the plugin does not ship.
 
 ## Installation
 
-Marketplace flow (recommended):
+Marketplace flow (the supported channel):
 
 ```bash
-/plugin marketplace add arisng/github-copilot-fc
+/plugin marketplace add <marketplace-repo>
 /plugin install <plugin-name>@<marketplace-name>
 ```
 
-Equivalent from a shell: `copilot plugin install <plugin-name>@<marketplace-name>`.
+Equivalent from a shell:
 
-Local bundle alternative (no marketplace registration):
+```bash
+copilot plugin marketplace add <marketplace-repo>
+copilot plugin install <plugin-name>@<marketplace-name>
+```
+
+Local development alternative (not for distribution — direct installs are deprecated and
+are copied into `~/.copilot/installed-plugins/_direct/`, so reinstall after every edit):
 
 ```bash
 copilot plugin install <path>
 ```
-
-For example: `copilot plugin install dist/plugins/<runtime>/<plugin-name>`.
 
 ## Quick start
 
@@ -38,7 +42,7 @@ For example: `copilot plugin install dist/plugins/<runtime>/<plugin-name>`.
 
 ## How it works
 
-<Short paragraph: which components load, what they call, and any prerequisites (runtime, credentials, files). Bullets welcome for multi-step flows.>
+<Short paragraph: which components load, what they call, and any prerequisites (runtime, credentials, files). Bullets welcome for multi-step flows. State the trust requirement if the plugin ships hooks — hooks only run in a trusted working directory.>
 
 ## Components
 
@@ -68,10 +72,10 @@ One table per component type shipped; delete the rest.
 
 MIT — see [LICENSE](../../LICENSE) in the repository.
 
-<!-- Release bundles: dist/plugins/<runtime>/<plugin-name>/ has no ../../LICENSE two
-     levels up. Ship a LICENSE file inside the bundle or keep the plain "MIT" statement. -->
+<!-- A release bundle has no ../../LICENSE two levels up. Ship a LICENSE inside the
+     bundle, or keep a plain "MIT" statement without the relative link. -->
 ````
 
-Slots used above: `<plugin-name>`, `<marketplace-name>`, `<runtime>`, `<path>`,
+Slots used above: `<marketplace-repo>`, `<marketplace-name>`, `<plugin-name>`, `<path>`,
 `<skill-name>`, `<command-name>`, `<agent-name>`, `<script>`, `<event>`,
 `<server-name>` — replace every one; the submission review fails on leftover `<...>`.
