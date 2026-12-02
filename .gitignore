@@ -15,3 +15,6 @@ todos.db
 **/scripts/tmp/
 tools/inventory-drift-report.json
 tools/inventory-drift-report.md
+
+# Personal Copilot CLI overrides for this repo (repo settings are shared; this file is not).
+.github/copilot/settings.local.json

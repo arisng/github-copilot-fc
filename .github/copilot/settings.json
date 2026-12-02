@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "aspire@aspire-skills": false,
+    "dotnet@dotnet-agent-skills": false,
+    "dotnet-aspnetcore@dotnet-agent-skills": false,
+    "dotnet-blazor@dotnet-agent-skills": false,
+    "dotnet11@dotnet-agent-skills": false,
+    "dotnet-test@dotnet-agent-skills": false,
+    "dotnet-data@dotnet-agent-skills": false,
+    "dotnet-diag@dotnet-agent-skills": false,
+    "dotnet-upgrade@dotnet-agent-skills": false,
+    "agentblazor-skills@agentblazor": false
+  }
+}
