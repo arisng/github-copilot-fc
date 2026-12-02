@@ -9,6 +9,8 @@
     "dotnet-data@dotnet-agent-skills": false,
     "dotnet-diag@dotnet-agent-skills": false,
     "dotnet-upgrade@dotnet-agent-skills": false,
-    "agentblazor-skills@agentblazor": false
+    "agentblazor-skills@agentblazor": false,
+    "skillcon-domain@dprocess": false,
+    "workflow-blueprints@dprocess": false
   }
 }
