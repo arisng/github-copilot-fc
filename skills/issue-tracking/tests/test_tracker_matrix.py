@@ -115,6 +115,10 @@ def make_repo(tmp_path: Path, tracker: str) -> Path:
             "\n"
             "Body.\n"
             "\n"
+            "## Acceptance Criteria\n"
+            "\n"
+            "- [ ] Two's outcome holds\n"
+            "\n"
             "## Notes\n"
             "\n"
             "Notes.\n",
@@ -331,13 +335,14 @@ def test_epic_containment_is_convention_not_a_gate(
     )
     (repo / ".issues" / "0003-task.md").write_text(
         "---\nid: \"0003\"\ntitle: \"Task\"\nstatus: open\npriority: P2\n"
-        "type: task\ntheme: 0001\ncreated: 2026-01-01\n---\n\n## Summary\n\nB.\n\n## Notes\n\nN.\n",
+        "type: task\ntheme: 0001\ncreated: 2026-01-01\n---\n\n## Summary\n\nB.\n\n"
+        "## Acceptance Criteria\n\n- [ ] B holds\n\n## Notes\n\nN.\n",
         encoding="utf-8",
     )
     (repo / ".issues" / "0004-epic.md").write_text(
         "---\nid: \"0004\"\ntitle: \"Epic\"\nstatus: open\npriority: P2\n"
         "type: epic\ntheme: 0001\nparent: 0003\ncreated: 2026-01-01\n---\n\n"
-        "## Summary\n\nB.\n\n## Notes\n\nN.\n",
+        "## Summary\n\nB.\n\n## Acceptance Criteria\n\n- [ ] B holds\n\n## Notes\n\nN.\n",
         encoding="utf-8",
     )
     code, first = probe(pwsh_exe, skill, repo, "issue-tree.ps1")
@@ -358,7 +363,8 @@ def test_missing_manifest_falls_back_for_tree_but_not_for_id_or_sync(
     )
     (repo / ".issues" / "0002-two.md").write_text(
         "---\nid: \"0002\"\ntitle: \"Two\"\nstatus: open\npriority: P2\n"
-        "type: task\ntheme: 0001\ncreated: 2026-01-01\n---\n\n## Summary\n\nB.\n\n## Notes\n\nN.\n",
+        "type: task\ntheme: 0001\ncreated: 2026-01-01\n---\n\n## Summary\n\nB.\n\n"
+        "## Acceptance Criteria\n\n- [ ] B holds\n\n## Notes\n\nN.\n",
         encoding="utf-8",
     )
     assert probe(pwsh_exe, skill, repo, "issue-tree.ps1")[0] == 0

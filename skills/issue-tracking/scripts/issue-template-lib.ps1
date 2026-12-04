@@ -52,7 +52,25 @@ $issueLinkFields = @('theme', 'parent', 'order')
 $issueTemplateMetaKeys = @('name', 'about', 'description', 'title', 'labels', 'assignees')
 $issueTemplateStampKeys = @('type', 'status', 'priority')
 $issueTemplateFieldKeys = @('requiredFields', 'optionalFields')
-$issueTemplateKeys = @($issueTemplateMetaKeys) + @($issueTemplateStampKeys) + @($issueTemplateFieldKeys)
+$issueTemplateSectionKeys = @('checklistSections')
+$issueTemplateKeys = @($issueTemplateMetaKeys) + @($issueTemplateStampKeys) + @($issueTemplateFieldKeys) + @($issueTemplateSectionKeys)
+
+# A checklist item is a markdown task-list line with content: '- [ ] text' or
+# '- [x] text'. An empty box is not a written criterion, so it does not count.
+$issueChecklistItemPattern = '^\s*[-*+][ \t]+\[[ xX]\][ \t]+(.+)$'
+
+function Test-IssueChecklistText {
+    # A copied template placeholder ('<observable outcome>', 'TBD', '...') is not
+    # a written acceptance criterion: it names no outcome a reviewer could check.
+    param([string]$Text)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
+    $rest = $Text
+    $rest = $rest -replace '<[^>]*>', ' '
+    $rest = $rest -replace '(?i)\b(TBD|TODO|FIXME)\b', ' '
+    $rest = $rest -replace '\.\.\.|…', ' '
+    $rest = $rest -replace '[^0-9A-Za-z\u00C0-\uFFFF]', ''
+    return ($rest.Length -gt 0)
+}
 
 function Test-IssueRepoRelativePath {
     # Repo-relative only: no rooted paths, no '..' segments (same rule the
@@ -166,6 +184,7 @@ function Read-IssueDocument {
     $result = [pscustomobject]@{
         Frontmatter = $null
         Headings    = @()
+        Checklists  = @()
         Error       = $null
     }
     if (-not (Test-Path -LiteralPath $Path)) {
@@ -209,6 +228,11 @@ function Read-IssueDocument {
     }
     $result.Frontmatter = $fm
     $headings = New-Object System.Collections.Generic.List[string]
+    # Section-level checklist detection: a template opts a section in by listing
+    # it in `checklistSections`, and the gate then requires at least one written
+    # task-list item under that heading in every issue filed from it.
+    $checklists = New-Object System.Collections.Generic.List[object]
+    $current = $null
     $inFence = $false
     foreach ($line in ($lines | Select-Object -Skip $bodyStart)) {
         if ($line -match '^\s*```') {
@@ -218,9 +242,16 @@ function Read-IssueDocument {
         if ($inFence) { continue }
         if ($line -match '^##[ \t]+(.+?)[ \t]*$') {
             $headings.Add($Matches[1])
+            $current = [pscustomobject]@{ Name = $Matches[1]; HasChecklist = $false }
+            $checklists.Add($current)
+            continue
+        }
+        if ($null -ne $current -and $line -match $issueChecklistItemPattern) {
+            if (Test-IssueChecklistText -Text $Matches[1]) { $current.HasChecklist = $true }
         }
     }
     $result.Headings = $headings.ToArray()
+    $result.Checklists = $checklists.ToArray()
     return $result
 }
 
@@ -326,6 +357,16 @@ function ConvertTo-IssueTemplate {
         $errors += "$Label`: template body must declare at least one required section ('## ' heading)"
     }
 
+    $checklistSections = @(ConvertTo-StringList -Value $(if ($fm.ContainsKey('checklistSections')) { $fm['checklistSections'] } else { '' }))
+    $sectionNames = @{}
+    foreach ($section in $sections) { $sectionNames[$section.Trim().ToLowerInvariant()] = $section }
+    foreach ($entry in $checklistSections) {
+        $key = $entry.Trim().ToLowerInvariant()
+        if (-not $sectionNames.ContainsKey($key)) {
+            $errors += "$Label`: checklistSections names '$entry' but the template body declares no such section (required sections: $($sections -join ', '))"
+        }
+    }
+
     if ($errors.Count -gt 0) {
         return @{ Template = $null; Errors = $errors }
     }
@@ -343,6 +384,7 @@ function ConvertTo-IssueTemplate {
         RequiredFields = $requiredFields
         OptionalFields = $optionalFields
         Sections       = $sections
+        ChecklistSections = $checklistSections
     }
     return @{ Template = $template; Errors = @() }
 }
@@ -437,7 +479,8 @@ function Test-IssueTemplateConformance {
     param(
         $Frontmatter,
         [string[]]$Headings,
-        $Template
+        $Template,
+        $Checklists = $null
     )
     $errors = @()
     $allowed = @{}
@@ -461,6 +504,23 @@ function Test-IssueTemplateConformance {
     foreach ($section in $Template.Sections) {
         if (-not $headingSet.ContainsKey($section.Trim().ToLowerInvariant())) {
             $errors += "missing required section '$section' (template '$($Template.Type)') - template file: $($Template.Label)"
+        }
+    }
+    # Checklist sections: a heading that exists but carries no written task-list
+    # item is an unstated criterion, not an accepted one. Only checked when the
+    # caller supplied the parsed section contents.
+    if ($null -ne $Checklists -and $null -ne $Template.ChecklistSections) {
+        $withItems = @{}
+        foreach ($entry in @($Checklists)) {
+            if ($null -eq $entry) { continue }
+            if ($entry.HasChecklist) { $withItems[$entry.Name.Trim().ToLowerInvariant()] = $true }
+        }
+        foreach ($section in @($Template.ChecklistSections)) {
+            $key = $section.Trim().ToLowerInvariant()
+            if (-not $headingSet.ContainsKey($key)) { continue }  # already reported above
+            if (-not $withItems.ContainsKey($key)) {
+                $errors += "section '$section' needs at least one written checklist item ('- [ ] ...') (template '$($Template.Type)')"
+            }
         }
     }
     return $errors
