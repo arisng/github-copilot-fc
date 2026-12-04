@@ -77,7 +77,10 @@ def issue_doc(
         front.append(f"theme: {theme}")
     if parent is not None:
         front.append(f"parent: {parent}")
-    front += ["---", "", "## Summary", "", "Body.", "", "## Notes", "", "Notes.", ""]
+    front += ["---", "", "## Summary", "", "Body.", ""]
+    if type != "theme":
+        front += ["## Acceptance Criteria", "", "- [ ] Body holds", ""]
+    front += ["## Notes", "", "Notes.", ""]
     return "\n".join(front)
 
 

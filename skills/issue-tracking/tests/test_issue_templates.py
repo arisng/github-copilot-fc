@@ -55,6 +55,10 @@ created: 2026-01-02
 
 Task body.
 
+## Acceptance Criteria
+
+- [ ] The task's observable outcome holds
+
 ## Notes
 
 Fixture notes.
@@ -196,6 +200,117 @@ def test_gate_rejects_nonconforming_issues(
         assert out.returncode == 1, out.stdout + out.stderr
         assert f"{prefix}   .issues/0002-sample-task.md: {needle}" in out.stdout, out.stdout
     assert not (env.repo / ".issues" / "tree.md").exists(), "a refused store must not write"
+
+
+def test_default_templates_require_acceptance_criteria(env: SimpleNamespace) -> None:
+    # AC enforcement is part of the shipped contract: every non-theme type
+    # demands a written checklist item, and the theme (a grouping, not work)
+    # does not.
+    for type_name in ("task", "bug", "feature"):
+        shown = env.run("issue-template.ps1", "-Show", type_name)
+        assert shown.returncode == 0, shown.stdout + shown.stderr
+        assert "checklistSections: Acceptance Criteria" in shown.stdout
+        assert "## Acceptance Criteria" in shown.stdout
+    theme = env.run("issue-template.ps1", "-Show", "theme")
+    assert theme.returncode == 0, theme.stdout + theme.stderr
+    assert "## Acceptance Criteria" not in theme.stdout
+
+
+@pytest.mark.parametrize(
+    ("body", "needle"),
+    [
+        # Heading present, no items: an unstated criterion is not an accepted one.
+        (
+            TASK_FILE.replace("- [ ] The task's observable outcome holds\n", ""),
+            "section 'Acceptance Criteria' needs at least one written checklist item",
+        ),
+        # An item whose text is only a template placeholder names no outcome.
+        (
+            TASK_FILE.replace(
+                "- [ ] The task's observable outcome holds", "- [ ] <observable outcome>"
+            ),
+            "section 'Acceptance Criteria' needs at least one written checklist item",
+        ),
+        (
+            TASK_FILE.replace(
+                "- [ ] The task's observable outcome holds", "- [ ] TBD"
+            ),
+            "section 'Acceptance Criteria' needs at least one written checklist item",
+        ),
+        # Fenced examples are not real criteria.
+        (
+            TASK_FILE.replace(
+                "- [ ] The task's observable outcome holds",
+                "```\n- [ ] The task's observable outcome holds\n```",
+            ),
+            "section 'Acceptance Criteria' needs at least one written checklist item",
+        ),
+    ],
+    ids=["empty-section", "placeholder", "tbd", "fenced-item"],
+)
+def test_acceptance_criteria_need_a_written_item(
+    env: SimpleNamespace, body: str, needle: str
+) -> None:
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(body, encoding="utf-8")
+    for args in ((), ("-Check",)):
+        out = env.run("issue-tree.ps1", *args)
+        assert out.returncode == 1, out.stdout + out.stderr
+        assert f"TEMPLATE   .issues/0002-sample-task.md: {needle}" in out.stdout, out.stdout
+
+
+def test_checked_off_item_still_counts_as_written(env: SimpleNamespace) -> None:
+    # A completed criterion is still a criterion: '-' + [x] is accepted, and the
+    # gate must not re-interpret "checked" as "absent".
+    body = TASK_FILE.replace(
+        "- [ ] The task's observable outcome holds", "- [x] The task's observable outcome holds"
+    )
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(body, encoding="utf-8")
+    gen = env.run("issue-tree.ps1")
+    assert gen.returncode == 0, gen.stdout + gen.stderr
+
+
+def test_consumer_override_opts_its_own_sections_into_the_checklist_rule(
+    env: SimpleNamespace,
+) -> None:
+    # checklistSections is per-template: a consumer template that names a
+    # different section is held to that one, and a template naming no section
+    # keeps the heading-only behaviour.
+    consumer = CONSUMER_TASK.replace(
+        "optionalFields: component",
+        "optionalFields: component\nchecklistSections: Impact",
+    )
+    env.write_template("custom-task.md", consumer)
+    env.manifest(
+        issueTemplatesDir=".github/ISSUE_TEMPLATE",
+        issueTemplateOverrides={"task": "custom-task.md"},
+    )
+    assert env.run("issue-template.ps1", "-Validate").returncode == 0
+    no_items = TASK_FILE.replace(
+        "created: 2026-01-02", "created: 2026-01-02\nseverity: high"
+    ).replace("## Summary", "## Impact").replace(
+        "- [ ] The task's observable outcome holds", ""
+    )
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(no_items, encoding="utf-8")
+    out = env.run("issue-tree.ps1", "-Check")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "section 'Impact' needs at least one written checklist item" in out.stdout
+
+
+def test_checklist_section_must_name_a_real_section(env: SimpleNamespace) -> None:
+    env.write_template(
+        "custom-task.md",
+        CONSUMER_TASK.replace(
+            "optionalFields: component",
+            "optionalFields: component\nchecklistSections: Nonexistent",
+        ),
+    )
+    env.manifest(
+        issueTemplatesDir=".github/ISSUE_TEMPLATE",
+        issueTemplateOverrides={"task": "custom-task.md"},
+    )
+    out = env.run("issue-template.ps1", "-Validate")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "checklistSections names 'Nonexistent' but the template body declares no such section" in out.stdout
 
 
 def test_registered_override_replaces_the_default_for_its_type(env: SimpleNamespace) -> None:

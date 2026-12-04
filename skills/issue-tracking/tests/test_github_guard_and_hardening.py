@@ -82,6 +82,10 @@ created: 2026-01-02
 
 Sample issue body.
 
+## Acceptance Criteria
+
+- [ ] Sample issue outcome holds
+
 ## Notes
 
 Fixture notes.

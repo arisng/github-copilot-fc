@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.4.0
+  version: 2.5.0
   author: arisng
 ---
 
@@ -115,6 +115,16 @@ registering its own template in the manifest:
   "issueTemplateOverrides": { "bug": "bug-report.md" }
 }
 ```
+
+**Acceptance criteria are gated.** Every non-grouping default template
+(`task`, `bug`, `feature`, plus the opt-in `chore`/`epic`) declares
+`checklistSections: Acceptance Criteria`, so an issue filed from it must carry
+`## Acceptance Criteria` **with at least one written checklist item** — the
+heading alone, an empty box, a fenced example, or a bare placeholder
+(`<outcome>`, `TBD`) fails the gate. `theme` is exempt: it groups work and
+states intent, it is not work to be accepted. A consumer override opts its own
+section in with `checklistSections: <Section>`, or omits the key for
+heading-only behaviour.
 
 ### A theme is an issue
 
@@ -246,6 +256,12 @@ is the source of truth; there is no local store to validate:
 - Adjust `status`/`priority` in place and append findings to `## Notes`; flag any
   third-party package claim that lacks the repo's cited-probe rule (`.issues/README.md`,
   when present) instead of repeating it.
+- **Triage the acceptance criteria, not just the summary.** An issue whose
+  `## Acceptance Criteria` items were never written, or were copied as a
+  placeholder, is not actionable: rewrite each item as an observable outcome on
+  the spot (a behavior, a passing test, a resolved link) and drop or split items
+  that cannot be observed. `issue-tree.ps1 -Check` fails with the exact file and
+  section until at least one written item exists, so this is a gate, not advice.
 - Apply non-destructive edits directly; propose close/drop/archive and new-id decisions
   to the user first.
 

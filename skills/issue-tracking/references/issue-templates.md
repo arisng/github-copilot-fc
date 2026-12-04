@@ -123,11 +123,16 @@ status: open
 priority: P2
 requiredFields: severity
 optionalFields: component
+checklistSections: Acceptance Criteria
 ---
 
 ## Summary
 
 Observed vs expected behavior.
+
+## Acceptance Criteria
+
+- [ ] The reported reproduction no longer occurs
 
 ## Notes
 
@@ -148,6 +153,7 @@ Triage findings, evidence checks, and decisions (append-only).
 | `priority` | no | default `priority:` stamped on new issues (must be a valid priority) |
 | `requiredFields` | no | comma list of **extra** issue frontmatter fields this template requires |
 | `optionalFields` | no | comma list of **extra** issue frontmatter fields this template permits |
+| `checklistSections` | no | comma list of body sections that must carry **at least one written checklist item** (`- [ ] ...`) in every issue filed from the template; each entry must name a section the template body declares |
 
 Any other frontmatter key makes the template invalid (typo protection).
 `requiredFields`/`optionalFields` entries must be field names
@@ -162,8 +168,36 @@ section**: each issue filed from the template must keep that heading (matched
 trimmed, case-insensitive). Headings inside fenced code blocks do not count.
 Extra headings in issues are allowed — prose is only checked for what the
 template requires. A template must declare at least one section; the skill
-defaults declare `## Summary` and `## Notes` (`## Notes` is where the triage
-loop appends findings — keep it in consumer templates too).
+defaults declare `## Summary`, `## Acceptance Criteria` and `## Notes`
+(`## Notes` is where the triage loop appends findings — keep it in consumer
+templates too).
+
+### Acceptance criteria are gated, not requested
+
+An issue is only actionable when "done" is observable, so the shipped
+non-grouping templates (`task`, `bug`, `feature`, and the opt-in `chore`,
+`epic`) name `## Acceptance Criteria` in `checklistSections`. A section listed
+there must contain **at least one written checklist item** in every issue filed
+from that template:
+
+- a written item is a markdown task-list line whose text is more than a
+  placeholder — `- [ ] Retry stops after 5 attempts` or `- [x] ...` both count;
+- an empty box, a fenced example, a bare placeholder (`<outcome>`, `TBD`,
+  `TODO`, `...`) does **not** count — an unstated criterion is not an accepted
+  one;
+- the heading alone is not enough: heading presence is checked by the section
+  rule, item presence by this rule.
+
+`theme` is deliberately exempt: it groups work and states intent, so it has no
+AC section. A consumer override opts a different section in with
+`checklistSections: <Section>` (or omits the key to keep heading-only
+behaviour), and `-Validate` refuses a `checklistSections` entry that names no
+section in the template body.
+
+Adoption note: this is a **breaking** template change. An existing store must
+add a `## Acceptance Criteria` section with a real item to every non-theme
+issue, or register overrides whose bodies carry the legacy shape. The gate
+message names the file and the missing item.
 
 ## What the gate enforces
 
@@ -180,10 +214,11 @@ anything else):
    exists and validates (a broken registration fails the whole gate), and every
    configured type resolves to a template.
 3. Template conformance: no unknown frontmatter field, every template
-   `requiredFields` entry present, every required section present. A legacy
-   `type: theme` record has no template in a default-taxonomy repo, so it is
-   held to the core contract only — unknown fields still fail, body sections do
-   not.
+   `requiredFields` entry present, every required section present, and every
+   `checklistSections` section carrying at least one written checklist item. A
+   legacy `type: theme` record has no template in a default-taxonomy repo, so it
+   is held to the core contract only — unknown fields still fail, body sections
+   do not.
 
 Template errors print as `TEMPLATE` lines and exit 1 (`THEME` lines remain the
 core/relations errors):
@@ -191,6 +226,7 @@ core/relations errors):
 ```text
 TEMPLATE   .issues/0002-fix-widget.md: unknown frontmatter field 'severity' (template 'bug' does not declare it)
 TEMPLATE   .issues/0002-fix-widget.md: missing required section 'Notes' (template 'bug')
+TEMPLATE   .issues/0002-fix-widget.md: section 'Acceptance Criteria' needs at least one written checklist item ('- [ ] ...') (template 'bug')
 ```
 
 ## Registering consumer overrides (on demand)
@@ -249,14 +285,18 @@ pwsh <skill-folder>/scripts/issue-template.ps1 -Show <type>
 ```
 
 prints the resolved template; copy it to `NNNN-slug.md`, fill `id`, `title`,
-`created`, the link fields (`theme`/`parent`/`order`), and adjust the stamps
-(`status`/`priority` default from the template). Never hand-shape a file —
-the gate checks it against the same template.
+`created`, the link fields (`theme`/`parent`/`order`), adjust the stamps
+(`status`/`priority` default from the template), and replace the placeholder
+checklist item under `## Acceptance Criteria` with the real criteria. Never
+hand-shape a file — the gate checks it against the same template.
 
 ## Adopting templates in an existing store
 
-The defaults require `## Summary` and `## Notes` in every issue body and
-reject undeclared frontmatter fields. To adopt in a store filed before
-templates existed, either add the missing headings and drop undeclared
-fields, or register consumer overrides whose body/field lists match the
-legacy shape (every template still requires at least one section).
+The defaults require `## Summary`, `## Acceptance Criteria` (with at least one
+written checklist item on non-theme issues) and `## Notes` in every issue body,
+and reject undeclared frontmatter fields. To adopt in a store filed before
+templates existed, either add the missing headings and a real acceptance
+criterion and drop undeclared fields, or register consumer overrides whose
+body/field lists match the legacy shape (every template still requires at
+least one section, and a legacy override that omits `checklistSections` keeps
+heading-only behaviour).

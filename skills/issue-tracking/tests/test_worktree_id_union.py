@@ -50,8 +50,10 @@ def issue_file(*, id: str, title: str, type_: str = "task", theme: str | None = 
         lines.append(f"labels: [{labels}]")
     if theme is not None:
         lines.append(f"theme: {theme}")
-    lines += ["created: 2026-01-01", "---", "", "## Summary", "", "B.", "",
-              "## Notes", "", "N.", ""]
+    lines += ["created: 2026-01-01", "---", "", "## Summary", "", "B.", ""]
+    if type_ != "theme":
+        lines += ["## Acceptance Criteria", "", "- [ ] B holds", ""]
+    lines += ["## Notes", "", "N.", ""]
     return "\n".join(lines)
 
 

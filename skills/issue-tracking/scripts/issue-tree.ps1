@@ -463,7 +463,7 @@ foreach ($file in $files) {
         $templateSet.Templates.ContainsKey([string]$fm['type'])) {
         $fileTemplate = $templateSet.Templates[[string]$fm['type']]
         $conformanceErrors = Test-IssueTemplateConformance -Frontmatter $fm `
-            -Headings $doc.Headings -Template $fileTemplate
+            -Headings $doc.Headings -Template $fileTemplate -Checklists $doc.Checklists
         foreach ($templateError in $conformanceErrors) {
             $fail = $true
             "TEMPLATE   $issuesLabel/$($file.Name): $templateError"
