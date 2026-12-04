@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.5.0
+  version: 2.6.0
   author: arisng
 ---
 
@@ -205,7 +205,9 @@ pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1 -Inventory
   worktree checkout of the clone**, skipping ids reserved by outstanding allocator
   leases — advisory; the allocator is the source of truth). Add `-Brief` to print
   only `SUMMARY|themes=N|issues=N` + `NEXT_ID|NNNN` when the ids/counts are all the
-  run needs. Validation runs first: core/relations errors print as
+  run needs, or `-Changed` to print only rows for files with uncommitted changes
+  under the store (staged, unstaged or untracked) plus a `CHANGED|N` line — the
+  one-run scope view for a session mid-edit. Validation runs first: core/relations errors print as
   `THEME .issues/<file>: <reason>`, template conformance errors as
   `TEMPLATE .issues/<file>: <reason>`, and the run exits 1; fix them before doing
   anything else.
@@ -214,6 +216,13 @@ pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1 -Inventory
 - Conventions live in `.issues/README.md` when the repo ships one — status/priority/type
   enums, theme rules, the cited-probe rule for package claims (the script enforces the
   enums either way). File shape is enforced by the templates (step 0.5), not by prose.
+- **Store shape is validated, not assumed.** The enumeration reads only
+  `NNNN-slug.md`, so any other file at the store root is invisible to every gate.
+  It is a `THEME` error naming the file: rename it with an id from
+  `issue-new-id.ps1`, or move it to the archive. `README.md` and the generated tree
+  file are the allowed root files; `archived/` accepts any shape. Scoped to a
+  manifest-declared store — without `.github/issue-tracker.json` there is no naming
+  contract to enforce.
 
 **Github mode** (`tracker: github` + `treeSource: github`) — the committed `treeFile`
 is the source of truth; there is no local store to validate:
@@ -332,6 +341,8 @@ github mode derives the header instead).
 ```powershell
 pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1         # regenerate the tree file
 pwsh ~/.agents/skills/issue-tracking/scripts/render-issue-tree.ps1  # hydrate the human view .issues/tree.html
+pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1 -Fix         # regenerate + stage (pre-commit auto-refresh)
+pwsh ~/.agents/skills/issue-tracking/scripts/render-issue-tree.ps1 -Fix  # same for the HTML view
 pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1 -Check         # gate (wire into your repo's issue lint)
 pwsh ~/.agents/skills/issue-tracking/scripts/render-issue-tree.ps1 -Check  # same gate, HTML half
 ```
@@ -407,11 +418,14 @@ so every generated `.issues/tree.html` states which template built it.
   upgrade moved the template. Patch = re-run `render-issue-tree.ps1`, which re-embeds the
   new version (the pre-commit wiring below does this automatically).
 
-**Auto-refresh wiring (pre-commit):** when a commit stages store files, regenerate
-first — `issue-tree.ps1` then `render-issue-tree.ps1`, both validation-first (an
-invalid store is refused *before* anything is written) — then `git add` the two
-artifacts and run both `-Check`s. An issue mutation can then never land with a
-stale tree or view, while corrupt data still fails the commit.
+**Auto-refresh wiring (pre-commit):** when a commit stages store files, run
+`issue-tree.ps1 -Fix` then `render-issue-tree.ps1 -Fix` — each regenerates
+(validation-first: an invalid store is refused *before* anything is written) and
+stages its own artifact, exiting 1 when staging fails so a stale tree can never
+commit — then run both `-Check`s. The policy lives in the scripts, not the hooks
+(retro 2026-12-01: WebApi's hook had it hand-rolled, WebClient's had it missing
+and refused every issue commit; both now call `-Fix`). An issue mutation can then
+never land with a stale tree or view, while corrupt data still fails the commit.
 
 **Render membership follows the git index**, not the working directory: untracked
 issue files are held out of the tree (with a notice naming them) and staged files

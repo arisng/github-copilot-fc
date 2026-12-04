@@ -553,3 +553,84 @@ def test_writer_rejects_rooted_templates_dir(env: SimpleNamespace) -> None:
                   "-IssueTemplatesDir", "../outside")
     assert out.returncode == 1, out.stdout + out.stderr
     assert "issueTemplatesDir '../outside' must be repo-relative" in out.stdout
+
+def test_store_shape_gate_names_files_the_tree_cannot_see(env: SimpleNamespace) -> None:
+    """A file the enumeration skips is invisible to the tree, not merely untidy.
+
+    issue-tree.ps1 only reads NNNN-slug.md; before this gate a stray note sat in
+    the store while tree.md, the HTML view and the theme gate all reported OK.
+    ADR-0003: refuse rather than emit a plausible-looking tree.
+    """
+    (env.repo / ".issues" / "my-random-note.md").write_text("# a note\n", encoding="utf-8")
+    for args in ((), ("-Check",)):
+        out = env.run("issue-tree.ps1", *args)
+        assert out.returncode == 1, out.stdout + out.stderr
+        assert "THEME   .issues/my-random-note.md: not NNNN-slug.md" in out.stdout, out.stdout
+    assert not (env.repo / ".issues" / "tree.md").exists(), "a refused store must not write"
+
+
+def test_store_shape_gate_accepts_the_store_readme(env: SimpleNamespace) -> None:
+    """README.md is store documentation, not an issue: it must not trip the gate."""
+    (env.repo / ".issues" / "README.md").write_text("# store\n", encoding="utf-8")
+    out = env.run("issue-tree.ps1")
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_store_shape_gate_is_scoped_to_a_manifest_declared_store(
+    tmp_path: Path, pwsh_exe: str
+) -> None:
+    """Without a tracker manifest there is no naming contract to enforce.
+
+    The skill is installed into repos that keep pre-manifest note piles in
+    .issues/ (the factory itself does); gating those would break a consumer the
+    rule is meant to help.
+    """
+    skill = tmp_path / "skill"
+    shutil.copytree(SKILL_DIR, skill)
+    repo = tmp_path / "repo"
+    (repo / ".issues").mkdir(parents=True)
+    (repo / ".issues" / "251210_legacy-note.md").write_text("# note\n", encoding="utf-8")
+    out = run_script(pwsh_exe, skill / "scripts" / "issue-tree.ps1", (), repo)
+    assert "not NNNN-slug.md" not in out.stdout, out.stdout
+
+
+def test_fix_stages_the_tree_artifact(env: SimpleNamespace) -> None:
+    """-Fix is the pre-commit auto-refresh mode: regenerate, then stage itself."""
+    subprocess.run(["git", "init", "-q"], cwd=env.repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "add", "--", ".issues", ".github"],
+        cwd=env.repo, check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"],
+        cwd=env.repo, check=True, capture_output=True,
+    )
+    out = env.run("issue-tree.ps1", "-Fix")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "staged .issues/tree.md" in out.stdout, out.stdout
+
+
+def test_fix_rejects_combination_with_check(env: SimpleNamespace) -> None:
+    out = env.run("issue-tree.ps1", "-Fix", "-Check")
+    assert out.returncode == 1
+    assert "pass it alone" in out.stdout
+
+
+def test_inventory_changed_returns_only_touched_rows(env: SimpleNamespace) -> None:
+    """-Inventory -Changed is the one-run scope view for a session mid-edit."""
+    subprocess.run(["git", "init", "-q"], cwd=env.repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "add", "--", ".issues", ".github"],
+        cwd=env.repo, check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"],
+        cwd=env.repo, check=True, capture_output=True,
+    )
+    with (env.repo / ".issues" / "0002-sample-task.md").open("a", encoding="utf-8") as handle:
+        handle.write("\n<!-- touched -->\n")
+    out = env.run("issue-tree.ps1", "-Inventory", "-Changed")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "0002-sample-task.md" in out.stdout
+    assert "0001-sample-theme.md" not in out.stdout
+    assert "CHANGED|1" in out.stdout

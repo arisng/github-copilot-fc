@@ -89,15 +89,30 @@
 param(
     [switch]$Check,
     [switch]$Inventory,
-    [switch]$Brief
+    [switch]$Brief,
+    [switch]$Fix,
+    [switch]$Changed
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path -Path $PSScriptRoot -ChildPath 'issue-id-lib.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'issue-template-lib.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'git-index-lib.ps1')
 
 if ($Brief -and -not $Inventory) {
     "issue-tree: -Brief applies to -Inventory only (run -Inventory -Brief)"
+    exit 1
+}
+if ($Changed -and -not $Inventory) {
+    "issue-tree: -Changed applies to -Inventory only (run -Inventory -Changed)"
+    exit 1
+}
+if ($Brief -and $Changed) {
+    "issue-tree: pass either -Brief or -Changed with -Inventory, not both"
+    exit 1
+}
+if ($Fix -and ($Check -or $Inventory)) {
+    "issue-tree: -Fix regenerates and stages; pass it alone (not with -Check or -Inventory)"
     exit 1
 }
 
@@ -112,7 +127,9 @@ $manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
 $tracker = 'local-markdown'
 $treeSource = 'local-markdown'
 $githubMode = $false
+$hasTrackerManifest = $false
 if (Test-Path -LiteralPath $manifestPath) {
+    $hasTrackerManifest = $true
     $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $names = @($manifest.PSObject.Properties.Name)
     if ($names -contains 'tracker' -and
@@ -399,7 +416,26 @@ function Get-ChildLines {
 $records = @()
 $byId = @{}
 
-$files = Get-ChildItem -LiteralPath $issuesDir -File -Filter '*.md' |
+# Store shape: the enumeration below only sees NNNN-slug.md, so any other file
+# at the store root is silently invisible to the tree, the HTML view and every
+# rule that reads a record. ADR-0003's principle ("refuse rather than emit a
+# plausible-looking tree") applies to a file the tree cannot see at all: name it
+# here instead of skipping it. README.md and the generated tree file are the
+# allowed root files; archived/ accepts any shape by design.
+#
+# Scoped to a manifest-declared store: without .github/issue-tracker.json there
+# is no tracker to be inconsistent with, so the shape rule would break a
+# consumer it is meant to help.
+$storeRoot = @(Get-ChildItem -LiteralPath $issuesDir -File -Filter '*.md')
+$storeAllowed = @('README.md', (Split-Path -Leaf $treePath))
+foreach ($stray in $(if ($hasTrackerManifest) { $storeRoot } else { @() })) {
+    if ($storeAllowed -contains $stray.Name) { continue }
+    if ($stray.Name -match '^\d{4}-.+\.md$') { continue }
+    $fail = $true
+    "THEME   $issuesLabel/$($stray.Name): not NNNN-slug.md - the tree cannot see this file (rename it with an id from issue-new-id.ps1, or move it to $archiveDir/)"
+}
+
+$files = $storeRoot |
     Where-Object { $_.Name -match '^\d{4}-' } |
     Sort-Object Name
 
@@ -646,9 +682,33 @@ if ($Check -and $Inventory) {
 
 # --- 4. Inventory: the store as machine rows ---------------------------------
 if ($Inventory) {
+    $changedLeaves = $null
+    $changedCount = 0
+    if ($Changed) {
+        # Uncommitted changes under the store: staged, unstaged and untracked
+        # all count (git status --porcelain vs HEAD), which is exactly the set a
+        # session has touched since the last commit.
+        $changedLeaves = @{}
+        if (Get-Command git -ErrorAction SilentlyContinue) {
+            $prefix = (($issuesDir -replace '\\', '/').TrimEnd('/')) + '/'
+            foreach ($line in @(git status --porcelain -- $issuesDir 2>$null)) {
+                if ([string]::IsNullOrWhiteSpace($line) -or $line.Length -lt 4) { continue }
+                $path = $line.Substring(3).Trim().Trim('"')
+                if ($path -match '^(.*) -> (.*)$') { $path = $Matches[2] }
+                $leaf = ($path -replace '\\', '/')
+                if (-not $leaf.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                $changedLeaves[$leaf.Substring($prefix.Length)] = $true
+            }
+        }
+        if ($changedLeaves.Count -eq 0) {
+            "issue-tree: no uncommitted changes under $issuesDir"
+        }
+    }
     if (-not $Brief) {
         'id|type|status|priority|theme|parent|order|file|labels|title'
         foreach ($record in $records) {
+            if ($null -ne $changedLeaves -and -not $changedLeaves.ContainsKey($record.File)) { continue }
+            $changedCount++
             $themeField = '-'
             if (-not [string]::IsNullOrWhiteSpace($record.ResolvedTheme)) {
                 $themeField = $record.ResolvedTheme
@@ -699,6 +759,12 @@ if ($Inventory) {
     if ($Brief) {
         $themeCount = @($records | Where-Object { $_.IsThemeRoot }).Count
         "SUMMARY|themes=$themeCount|issues=$(@($records).Count - $themeCount)"
+    }
+    if ($Changed) {
+        "CHANGED|$changedCount"
+        if ($changedCount -eq 0 -and $changedLeaves.Count -gt 0) {
+            "issue-tree: $($changedLeaves.Count) changed file(s) under $issuesDir matched no active issue row"
+        }
     }
     ''
     "NEXT_ID|$nextId"
@@ -867,5 +933,7 @@ if ($Check) {
 }
 
 [System.IO.File]::WriteAllText($absTree, $generated, [System.Text.UTF8Encoding]::new($false))
-"issue-tree: OK ($($themes.Count) themes, $($children.Count) issues, wrote $treeLabel)"
+$stageNote = ''
+if ($Fix) { $stageNote = Stage-Artifact -Path $treePath -Label 'issue-tree' }
+"issue-tree: OK ($($themes.Count) themes, $($children.Count) issues, wrote $treeLabel$stageNote)"
 exit 0
