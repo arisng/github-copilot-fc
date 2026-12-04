@@ -28,6 +28,9 @@
 
     Modes:
       default   write the HTML file
+      -Fix      write the HTML file, then stage it in the git index - the
+                pre-commit auto-refresh mode every consumer repo's hook calls
+                (same skip/failure rules as issue-tree.ps1 -Fix)
       -Check    fail (exit 1) when the HTML file is missing, built by another
                 template version (drift), or stale (repo issue lint, pre-commit
                 gate)
@@ -44,11 +47,16 @@
 #>
 param(
     [switch]$Check,
+    [switch]$Fix,
     [string]$Out
 )
 
 $ErrorActionPreference = 'Stop'
-
+. (Join-Path -Path $PSScriptRoot -ChildPath 'git-index-lib.ps1')
+if ($Fix -and $Check) {
+    "render-tree: -Fix writes and stages; pass it alone (not with -Check)"
+    exit 1
+}
 $manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
 $treePath = '.issues/tree.md'
 $tracker = 'local-markdown'
@@ -364,5 +372,7 @@ if (-not (Test-Path -LiteralPath $outDir)) {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 }
 [System.IO.File]::WriteAllText($fullOut, $html, [System.Text.UTF8Encoding]::new($false))
-"render-tree: OK ($($themes.Count) themes, $rowTotal issues, template v$templateVersion, wrote $OutLabel)"
+$stageNote = ''
+if ($Fix) { $stageNote = Stage-Artifact -Path $Out -Label 'render-tree' }
+"render-tree: OK ($($themes.Count) themes, $rowTotal issues, template v$templateVersion, wrote $OutLabel$stageNote)"
 exit 0
