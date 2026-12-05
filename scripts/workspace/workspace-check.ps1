@@ -6,9 +6,9 @@
     Runs the repo's lint checks in one command. Three modes:
 
     -Quick : fast checks only - markdown lint (full scan vs debt baseline),
-             the cross-file consistency/schema engine, the PowerShell lint, and
-             the skill version-bump gate. Wired to .githooks/pre-commit and
-             `task lint`.
+             the cross-file consistency/schema engine, the PowerShell lint,
+             the skill version-bump gate, and the supply-chain reference scan.
+             Wired to .githooks/pre-commit and `task lint`.
 
     -SkipAdvisoryWaza : full suite minus the advisory waza check (~21 s,
              never blocks). Wired to .githooks/pre-push so pushes stay fast;
@@ -19,8 +19,8 @@
              shrink the ratchet after fixing debt); the diff shows every entry.
 
     (full) : everything -Quick runs, plus waza pin parity, the waza advisory
-             report, the supply-chain scan, offline eval preflight, and both
-             skill test suites (pytest + Pester). Wired to `task check` and
+             report, offline eval preflight, and both skill test suites
+             (pytest + Pester). Wired to `task check` and
              .github/workflows/ci.yml. Every result line carries the check's
              elapsed seconds.
 
@@ -50,19 +50,23 @@
        closes (retro 2026-11-30): two consecutive skill commits rewrote a
        skill body and left 2.1.0 in place, because the rule shipped as
        installable product and was never wired into this repo's own gate.
-    5. waza pin parity - a stamped local waza release must equal the exact
+    5. Supply chain - scripts/workspace/check-supply-chain.py: flags
+       shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags,
+       and link domains outside scripts/workspace/known-domains.txt
+       (warn-first; --strict is the future ratchet target, --update-allowlist
+       regenerates the list). Runs in -Quick too: it costs well under a second
+       and it is one of the gates that can fail on a doc, so leaving it to the
+       full suite made the "iterate on -Quick" instruction false (retro
+       2026-12-05: two full-suite runs to surface a domain warning).
+    6. waza pin parity - a stamped local waza release must equal the exact
        pin in .github/workflows/ci.yml: preflight classification is
        version-sensitive (0.39.0 passed an eval 0.40.1 rejects), so drift
        between lanes silently changes the verdict. A 'dev' build (go
        install at the pin - what CI itself runs) passes.
-    6. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
+    7. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
        backlog; reported as WARN, never blocking: waza gate/run CI gating stays
        deferred per instructions/waza-eval.instructions.md). A missing or
        crashing waza CLI fails the check.
-    7. Supply chain - scripts/workspace/check-supply-chain.py: flags
-       shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags,
-       and link domains outside scripts/workspace/known-domains.txt
-       (warn-first; --strict is the future ratchet target).
     8. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
        schema/inventory validation against waza's embedded authoritative schema
        (no execution - waza gate/run stays deferred). Schema/configuration
@@ -634,7 +638,10 @@ $checks = @(
     @{ Name = 'Markdown lint'; Action = { Test-MarkdownLint } },
     @{ Name = 'Consistency'; Action = { Test-Consistency } },
     @{ Name = 'PowerShell lint'; Action = { Test-PowerShellLint } },
-    @{ Name = 'Skill version bump'; Action = { Test-SkillVersionBump } }
+    @{ Name = 'Skill version bump'; Action = { Test-SkillVersionBump } },
+    # 0.3 s and warn-first: a doc defect it alone can see must surface in the
+    # cheap gate, not after two 300 s full runs (retro 2026-12-05).
+    @{ Name = 'Supply chain'; Action = { Test-SupplyChain } }
 )
 if (-not $Quick) {
     $checks += @{ Name = 'waza pin parity'; Action = { Test-WazaPin } }
@@ -643,7 +650,6 @@ if (-not $Quick) {
         $checks += @{ Name = 'waza check (advisory)'; Action = { Invoke-WazaCheck } }
     }
     $checks += @(
-        @{ Name = 'Supply chain'; Action = { Test-SupplyChain } },
         @{ Name = 'Eval preflight'; Action = { Test-EvalPreflight } },
         @{ Name = 'Skill tests'; Action = { Invoke-SkillTests } },
         @{ Name = 'Skill tests (Pester)'; Action = { Test-SkillPester } }

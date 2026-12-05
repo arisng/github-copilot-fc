@@ -15,6 +15,12 @@ Modes:
   (default)              report [WARN]/[PASS] lines; exit 0 (exit 1 = tooling error)
   --strict               additionally exit 1 when any warning exists (ratchet target)
   --update-allowlist     regenerate known-domains.txt from the current tree
+  --root DIR             scan DIR instead of this script's repository (tests)
+
+--root exists so the selftest can scan a throwaway tree. Without it the suite
+asserted on the whole repo, so any prose in any tracked file that happened to
+name a banned string could fail a test about an unrelated fixture (retro
+2026-12-05).
 
 No third-party dependencies (stdlib only).
 """
@@ -31,12 +37,16 @@ REPO = Path(__file__).resolve().parents[2]
 ALLOWLIST = Path(__file__).resolve().parent / "known-domains.txt"
 
 EXTS = (".md", ".json", ".html", ".htm", ".yml", ".yaml", ".sh", ".ps1")
+# Case-insensitive: a case-sensitive entry silently excluded nothing, which is
+# how the repo-wide scan kept reading the selftest's own fixtures (retro
+# 2026-12-05). The selftest now passes --root, but the flag stays as the
+# backstop for anyone who runs the scanner over the whole tree.
 DENY = re.compile(
     r"(^|/)(node_modules|\.archived|\.build|\.playwright-cli|\.ralph-sessions|"
     r"\.issues|workshops)(/|$)|^scripts/test/\.artifacts/"
     r"|^evals/[^/]+/(fixtures|results)/"
-    # The supply-chain selftest embeds violation strings as fixtures by design.
-    r"|^scripts/test/workspace-check-supply-chain\.tests\.ps1$"
+    r"|^scripts/test/workspace-check-supply-chain\.tests\.ps1$",
+    re.I,
 )
 PIPE = re.compile(r"\b(?:curl|wget)\b[^\n|]{0,240}?\|\s*(?:sudo\s+)?(?:ba|z|fi|c)?sh\b")
 # Require an FQDN or IPv4 after the scheme: exempts nginx upstream names
@@ -52,13 +62,24 @@ SCRIPT_TAG = re.compile(r"<script\b[^>]*>", re.I)
 SCRIPT_SRC = re.compile(r"\bsrc\s*=\s*[\"'](https?://[^\"']+)[\"']", re.I)
 DOMAIN = re.compile(r"https://([a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,})(?::\d+)?", re.I)
 VALID_DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$")
-# Inline code carries command material, not content links: a git config
-# section name (credential.https://github.com.helper=...) is data nobody
-# clicks, so code spans leave the domain scan (retro 2026-11-24).
+# Inline code and fenced blocks carry command material, not content links: a git
+# config section name (credential.https://github.com.helper=...) is data nobody
+# clicks, so code leaves the domain scan (retro 2026-11-24; fences added retro
+# 2026-12-05 - a documented push command in a fenced block warned like prose).
 CODE_SPAN = re.compile(r"`[^`\n]*`")
+CODE_FENCE = re.compile(r"(?ms)^[ \t]*(?:```|~~~)[^\n]*\n.*?^[ \t]*(?:```|~~~)[ \t]*$")
 
 
-def discover() -> list[str]:
+def discover(root: Path) -> list[str]:
+    # Nothing is tracked in a throwaway --root, so the walk covers it directly
+    # and the DENY list carries the exclusions git would otherwise report.
+    if root != REPO:
+        return sorted(
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*")
+            if p.is_file() and p.suffix in EXTS
+            and not DENY.search(p.relative_to(root).as_posix())
+        )
     try:
         raw = subprocess.run(
             ["git", "ls-files", "-co", "--exclude-standard", "-z"],
@@ -90,14 +111,22 @@ def main() -> int:
                         help="exit 1 when any warning exists (future ratchet mode)")
     parser.add_argument("--update-allowlist", action="store_true",
                         help="regenerate known-domains.txt from the current tree")
+    parser.add_argument("--root", metavar="DIR",
+                        help="scan DIR instead of the repo this script lives in "
+                             "(the selftest uses a throwaway tree)")
     args = parser.parse_args()
 
-    files = discover()
+    root = REPO if not args.root else Path(args.root).resolve()
+    if not root.is_dir():
+        print(f"[FAIL] tooling: --root {root} is not a directory")
+        return 2
+
+    files = discover(root)
     findings: list[tuple[str, str, int, str]] = []  # kind, file, line, detail
     domains: set[str] = set()
 
     for rel in files:
-        path = REPO / rel
+        path = root / rel
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -113,7 +142,7 @@ def main() -> int:
             if SCRIPT_SRC.search(tag_text) and "integrity=" not in tag_text.lower():
                 lineno = text.count("\n", 0, tag.start()) + 1
                 findings.append(("script", rel, lineno, tag_text.strip()[:100]))
-        for match in DOMAIN.finditer(CODE_SPAN.sub("", text)):
+        for match in DOMAIN.finditer(CODE_SPAN.sub("", CODE_FENCE.sub("", text))):
             host = match.group(1).lower()
             if VALID_DOMAIN.match(host):
                 domains.add(host)
@@ -140,7 +169,7 @@ def main() -> int:
         print(f"[WARN] {kind} {where}: {detail}")
 
     if not findings:
-        print(f"[PASS] supply-chain: {len(files)} file(s) scanned, no findings")
+        print(f"[PASS] supply-chain: {len(files)} file(s) scanned in {root}, no findings")
         return 0
 
     summary = ", ".join(f"{n} {k}" for k, n in sorted(counts.items()))
