@@ -230,12 +230,19 @@ else {
 $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $skillStore = Join-Path (Join-Path (Join-Path $homeDir '.agents') 'skills') '.'
 $needed = @('daily-report')
-$absent = @($needed | Where-Object { -not (Test-Path -LiteralPath (Join-Path $skillStore "$_\SKILL.md")) })
+# The skill is satisfied either way it can legitimately live: repo-level in the
+# checkout the gate validates, or user-level in the shared store. A repo that
+# vendored it must not be told to install a second copy - that is the
+# one-owner rule failing in the checker itself.
+$absent = @($needed | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $root ".github/skills/$_\SKILL.md")) -and
+        -not (Test-Path -LiteralPath (Join-Path $skillStore "$_\SKILL.md"))
+    })
 if ($absent.Count -eq 0) {
-    Add-Check 'skills' 'pass' "shared skills resolve in $skillStore"
+    Add-Check 'skills' 'pass' 'shared skills resolve (repo-level .github/skills or the user store)'
 }
 else {
-    Add-Check 'skills' 'warn' "not installed yet in ${skillStore}: $($absent -join ', ') - run: npx skills add arisng/github-copilot-fc -s $($absent[0]) -g -y"
+    Add-Check 'skills' 'warn' "not installed yet repo-level (.github/skills) or in ${skillStore}: $($absent -join ', ') - run: npx skills add arisng/github-copilot-fc -s $($absent[0]) -g -y"
 }
 
 # --- 7. seed drift --------------------------------------------------------

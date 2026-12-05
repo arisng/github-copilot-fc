@@ -1,9 +1,10 @@
-# Per-machine absolute paths — never commit (the daily-report manifest describes
-# one machine; the checkout holding it is the tower).
+# Per-machine absolute paths — never commit (see daily-report skill manifest rules)
 reports/daily/daily-report.manifest.json
-# Exported session transcripts are local artifacts
-reports/daily/*/sessions/
-# Python bytecode from the hibernating skill-lint gate (the bump gate imports
-# its sibling, so __pycache__ appears on the first run in a repo with skills).
+# The coverage receipt is a local audit artifact (it records this checkout's
+# session cwd paths). Transcripts beside it ARE committed - a report's
+# sessions/<yymmdd>/*.html must travel so a clone can cite them.
+reports/daily/*/sessions/*/coverage.json
+# Python bytecode from the skill-lint gate (the bump gate imports its sibling,
+# so __pycache__ appears on the first run in a repo with skills).
 __pycache__/
 *.pyc
