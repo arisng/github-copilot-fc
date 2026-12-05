@@ -16,7 +16,7 @@ Key facts:
 
 | Path | Contents |
 |---|---|
-| `skills/` | ~50 public skills, one folder each (`skills/<name>/SKILL.md`); `skills/.archived/` holds retired skills |
+| `skills/` | Public skills, one folder each (`skills/<name>/SKILL.md`); `skills/.archived/` holds retired skills |
 | `agents/` | Agent definitions (`agents/nexus.agent.md`); `.archived/` holds retired agents |
 | `instructions/` | Custom instruction files (`meta.instructions.md`, `waza-eval.instructions.md`, `powershell.instructions.md`, `csharp-14.instructions.md`, `aspnetcore-10.instructions.md`); `.archived/` holds retired ones |
 | `hooks/` | Authored hook folders (`hooks/<name>/<name>.json` + `scripts/`) plus `hooks/README.md` |
@@ -42,7 +42,7 @@ Key facts:
 
 ### 2. Authoring public individual skills
 
-`skills/` holds ~50 skills. Conventions are documented in `skills/README.md`:
+`skills/` holds the public skills. Conventions are documented in `skills/README.md`:
 
 - The `description` is a **router**: partition on the real discriminator with explicit `USE FOR:` and `DO NOT USE FOR:` clauses. Sibling skills must claim each other's exclusions (for example `diataxis` vs `diataxis-categorizer`).
 - `metadata.version` (semver) is **required** by `schemas/skill.schema.json`; descriptions are 10–1024 chars and the frontmatter rejects unknown top-level keys.
@@ -115,22 +115,27 @@ pwsh -NoProfile -File scripts/workspace/workspace-check.ps1        # full suite
 pwsh -NoProfile -File scripts/workspace/workspace-check.ps1 -Quick # pre-commit subset
 ```
 
-**Iterate on `-Quick` (~9 s), not the full suite (~250 s).** Both gates that can fail on a doc,
-schema, or script defect — markdown and consistency — are in `-Quick`. A full-suite failure
+**Iterate on `-Quick` (~10 s), not the full suite (~300 s).** Every gate that can fail on a doc,
+schema, or script defect — markdown, consistency, PowerShell lint, and supply chain — is in
+`-Quick`. A full-suite failure
 whose check is `-Quick`-covered prints that hint; running the full suite to rediscover an
-MD056 costs ~28× the cheaper gate.
+MD056 costs ~30× the cheaper gate.
 
 Full-suite checks, in order:
 
 1. **Markdown lint** — full-repo markdownlint-cli2 scan compared with the frozen-debt baseline `scripts/workspace/markdown-debt-baseline.txt`: legacy debt passes at its recorded per-file count, and any new file or count increase FAILs (regenerate the baseline with `workspace-check.ps1 -UpdateMarkdownBaseline` only to accept a reviewed change).
 2. **Consistency** — `scripts/workspace/check-consistency.ps1`: jsonschema validation via `validate-manifests.py` (plugin/skill/marketplace schemas + instruction frontmatter), cross-file rules (skill dir ↔ name, 500-line body budget, agent name uniqueness, EMBED marker resolution, no `-beta` identity in source), the `interpreter` rule (no authored markdown may invoke a script through bare `python` — the mandate is `python3`), skills-catalog freshness, issues index freshness, and marketplace parity via the shipped verifier when a marketplace index exists.
 3. **PowerShell lint** — `scripts/workspace/check-powershell.ps1` over every `.ps1`: parse errors, the parameter-clobber pattern (a parameter assigned before its first read), and cross-platform portability (`.exe` suffixes, `$env:TEMP` in tests).
-4. **Pin parity** — `workspace-check.ps1` compares locally installed CLIs against the version the docs claim and CI pins: `waza` (preflight classification is version-sensitive) and `d2` (every claim in `skills/d2` — `--pad` default, bundled engines, grid/`tala` geometry — changes between releases, so docs that say "verified against d2 vX" must match the installed build).
-5. **waza check** — advisory skill-quality report; never blocking.
-6. **Supply chain** — `scripts/workspace/check-supply-chain.py`: flags shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags, and link domains outside `scripts/workspace/known-domains.txt` (warn-first; `--strict` is the future ratchet target, `--update-allowlist` regenerates the list).
-7. **Eval preflight** — `waza preflight` over every `evals/*/eval.yaml` (offline only).
+4. **Skill version bump** — `scripts/check_skill_version_bump.py` over HEAD vs `merge-base(origin/main, HEAD)`: any change under `skills/<name>/` must move that skill's `metadata.version`.
+5. **Supply chain** — `scripts/workspace/check-supply-chain.py`: flags shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags, and link domains outside `scripts/workspace/known-domains.txt` (warn-first; `--strict` is the future ratchet target, `--update-allowlist` regenerates the list). In `-Quick` because it costs under a second and can fail on a doc alone.
+6. **Pin parity** — `workspace-check.ps1` compares locally installed CLIs against the version the docs claim and CI pins: `waza` (preflight classification is version-sensitive) and `d2` (every claim in `skills/d2` — `--pad` default, bundled engines, grid/`tala` geometry — changes between releases, so docs that say "verified against d2 vX" must match the installed build).
+7. **waza check** — advisory skill-quality report; never blocking.
+8. **Eval preflight** — `waza preflight` over every `evals/*/eval.yaml` (offline only).
+9. **Skill tests** — `python3 -m pytest skills -q`.
+10. **Skill tests (Pester)** — `Invoke-Pester` over `skills/` and `scripts/` (`*.Tests.ps1`).
 
-`-Quick` runs steps 1–3 (markdown, consistency, PowerShell lint). Exit is non-zero on any FAIL.
+`-Quick` runs checks 1–5 (markdown, consistency, PowerShell lint, version bump, supply chain). Exit is
+non-zero on any FAIL.
 **Parse-check a directory before iterating.** `check-powershell.ps1` takes `-Path`, parses in well under a second, and reports the line and token:
 
 ```powershell
@@ -138,6 +143,14 @@ pwsh -NoProfile -File scripts/workspace/check-powershell.ps1 -Path skills/<name>
 ```
 
 Run it after editing `.ps1` files and before re-running the suite. The full suite spends minutes on test suites that a one-line parse typo (a stray `}`, a collapsed `$x = 1if (...)`) fails 80 seconds later; the scoped parse check catches the same errors in under one second.
+
+**Pre-check a skill description before iterating.** `validate-manifests.py` runs the same schema in the consistency engine (2.5 s, ~90 lines of output), but the frontmatter validator answers the one question you are iterating on — is this description within 1,024 chars — in 0.12 s with one line per skill:
+
+```powershell
+python3 scripts/validate_skill_frontmatter.py --skills-dir skills
+```
+
+Add `--schema schemas/skill.schema.json` when running from outside the repo root.
 
 ### Taskfile
 
