@@ -59,6 +59,14 @@ $issueTemplateKeys = @($issueTemplateMetaKeys) + @($issueTemplateStampKeys) + @(
 # '- [x] text'. An empty box is not a written criterion, so it does not count.
 $issueChecklistItemPattern = '^\s*[-*+][ \t]+\[[ xX]\][ \t]+(.+)$'
 
+# Acceptance criteria are owed by work that is still live: `open`,
+# `in-progress` and `blocked` issues must carry a written criterion, while
+# `done`/`dropped` records are exempt (their outcome is already settled, and
+# inventing criteria after the fact produces fiction rather than evidence).
+# A manifest may replace this set with `checklistStatuses`; any other status
+# value, and a missing status, stays enforced (fail closed).
+$issueChecklistStatuses = @('open', 'in-progress', 'blocked')
+
 function Test-IssueChecklistText {
     # A copied template placeholder ('<observable outcome>', 'TBD', '...') is not
     # a written acceptance criterion: it names no outcome a reviewer could check.
@@ -144,6 +152,58 @@ function Get-IssueTypeTaxonomy {
         $errors += "$Label must include '$issueThemeType' - a theme is an issue (references/ADR-0001-a-theme-is-an-issue.md)"
     }
     return @{ Types = $clean; IsDefault = $false; Errors = $errors }
+}
+
+function Get-IssueChecklistStatuses {
+    # Resolves the acceptance-criteria status scope: the skill default
+    # (open/in-progress/blocked), replaced wholesale by the manifest's
+    # `checklistStatuses` array when present. Returns
+    # @{ Statuses = string[]; Errors = string[] }.
+    # Every entry must be a known status: an unknown value would silently
+    # narrow the gate (a typo would disable enforcement for the statuses the
+    # author meant to require), so it fails closed here instead.
+    param(
+        $Overrides,
+        [string]$Label = 'checklistStatuses'
+    )
+    $errors = @()
+    if ($null -eq $Overrides) {
+        return @{ Statuses = @($issueChecklistStatuses); Errors = @() }
+    }
+    $values = @()
+    if ($Overrides -is [string]) {
+        $values = @(ConvertTo-StringList -Value $Overrides)
+    }
+    else {
+        foreach ($entry in @($Overrides)) {
+            if ($null -eq $entry) { continue }
+            foreach ($part in (ConvertTo-StringList -Value ([string]$entry))) { $values += $part }
+        }
+    }
+    if ($values.Count -eq 0) {
+        $errors += "$Label must list at least one status (omit the key for the default: $($issueChecklistStatuses -join ', '))"
+        return @{ Statuses = @(); Errors = $errors }
+    }
+    $seen = @{}
+    $clean = @()
+    foreach ($raw in $values) {
+        $name = ([string]$raw).Trim().ToLowerInvariant()
+        if ($name -eq '') {
+            $errors += "$Label contains an empty status"
+            continue
+        }
+        if ($issueValidStatus -notcontains $name) {
+            $errors += "$Label entry '$raw' is not a known status (one of: $($issueValidStatus -join ', '))"
+            continue
+        }
+        if ($seen.ContainsKey($name)) {
+            $errors += "$Label lists '$name' twice"
+            continue
+        }
+        $seen[$name] = $true
+        $clean += $name
+    }
+    return @{ Statuses = $clean; Errors = $errors }
 }
 
 function Test-IssueThemeType {
@@ -476,11 +536,18 @@ function Test-IssueTemplateConformance {
     # Validates one issue's parsed frontmatter and body headings against its
     # template. Returns bare reasons; the caller prints them with the file
     # name and template identity.
+    #
+    # -Status / -ChecklistStatuses scope the acceptance-criteria rules: a record
+    # whose status is not in the enforced set may omit the checklist sections
+    # and their items, while every other rule (unknown fields, template fields,
+    # plain required sections) still applies. A missing status is enforced.
     param(
         $Frontmatter,
         [string[]]$Headings,
         $Template,
-        $Checklists = $null
+        $Checklists = $null,
+        [string]$Status = '',
+        [string[]]$ChecklistStatuses = $null
     )
     $errors = @()
     $allowed = @{}
@@ -501,15 +568,35 @@ function Test-IssueTemplateConformance {
     foreach ($heading in $Headings) {
         $headingSet[$heading.Trim().ToLowerInvariant()] = $true
     }
+    # Status scope: which statuses owe acceptance criteria. An empty set means
+    # "enforce everywhere", so a caller that omits the argument keeps the
+    # strict behaviour instead of silently disabling the rule.
+    $enforcedStatuses = @($issueChecklistStatuses)
+    if ($null -ne $ChecklistStatuses -and @($ChecklistStatuses).Count -gt 0) {
+        $enforcedStatuses = @($ChecklistStatuses)
+    }
+    $statusKey = $Status.Trim().ToLowerInvariant()
+    $checklistEnforced = ($statusKey -eq '') -or ($enforcedStatuses -contains $statusKey)
+    $checklistKeys = @{}
+    if ($null -ne $Template.ChecklistSections) {
+        foreach ($entry in @($Template.ChecklistSections)) {
+            if ($null -eq $entry) { continue }
+            $checklistKeys[$entry.Trim().ToLowerInvariant()] = $true
+        }
+    }
     foreach ($section in $Template.Sections) {
-        if (-not $headingSet.ContainsKey($section.Trim().ToLowerInvariant())) {
+        $sectionKey = $section.Trim().ToLowerInvariant()
+        if (-not $headingSet.ContainsKey($sectionKey)) {
+            # An exempt status is not held to a checklist section at all: the
+            # absence is the intended shape, not a missing required section.
+            if (-not $checklistEnforced -and $checklistKeys.ContainsKey($sectionKey)) { continue }
             $errors += "missing required section '$section' (template '$($Template.Type)') - template file: $($Template.Label)"
         }
     }
     # Checklist sections: a heading that exists but carries no written task-list
     # item is an unstated criterion, not an accepted one. Only checked when the
     # caller supplied the parsed section contents.
-    if ($null -ne $Checklists -and $null -ne $Template.ChecklistSections) {
+    if ($checklistEnforced -and $null -ne $Checklists -and $null -ne $Template.ChecklistSections) {
         $withItems = @{}
         foreach ($entry in @($Checklists)) {
             if ($null -eq $entry) { continue }

@@ -18,7 +18,8 @@ What to do, why it matters, and the outcome expected.
 
 At least one checkable condition that must hold before this task is done. Write
 observable outcomes, not effort: a reviewer ticks each box or cites the failing
-evidence. Placeholders ('<outcome>', TBD) are refused by the gate.
+evidence. Placeholders ('<outcome>', TBD) are refused by the gate while the
+issue is open, in progress, or blocked; done and dropped issues are exempt.
 
 - [ ] A specific, observable outcome of this task
 

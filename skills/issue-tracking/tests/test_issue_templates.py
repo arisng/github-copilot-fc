@@ -269,6 +269,123 @@ def test_checked_off_item_still_counts_as_written(env: SimpleNamespace) -> None:
     assert gen.returncode == 0, gen.stdout + gen.stderr
 
 
+LEGACY_TASK = """---
+id: "0002"
+title: "Legacy task"
+status: open
+priority: P2
+type: task
+theme: 0001
+created: 2026-01-02
+---
+
+## Summary
+
+Filed before templates existed.
+
+## Notes
+
+Triage findings.
+"""
+
+
+def _settle(env: SimpleNamespace, status: str) -> None:
+    """Write LEGACY_TASK at `status`, keeping the theme's own status consistent.
+
+    A store with one child reaches 100% completion, so the theme must be
+    settled too - otherwise the theme rule fails and masks the AC assertion.
+    """
+    body = LEGACY_TASK.replace("status: open", f"status: {status}", 1)
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(body, encoding="utf-8")
+    theme_path = env.repo / ".issues" / "0001-sample-theme.md"
+    theme = theme_path.read_text(encoding="utf-8")
+    # Any settled child (done or dropped) leaves the theme at 100%, so the
+    # theme must be 'done' either way or its own rule fails.
+    theme_path.write_text(theme.replace("status: open", "status: done", 1), encoding="utf-8")
+
+
+@pytest.mark.parametrize("status", ["in-progress", "blocked", "open"])
+def test_criteria_are_gated_while_the_issue_is_live(env: SimpleNamespace, status: str) -> None:
+    # A live issue (open, in-progress, blocked) still owes an observable
+    # outcome: moving work forward is not a reason to stop stating "done".
+    body = LEGACY_TASK.replace("status: open", f"status: {status}")
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(body, encoding="utf-8")
+    out = env.run("issue-tree.ps1", "-Check")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert (
+        "TEMPLATE   .issues/0002-sample-task.md: missing required section 'Acceptance Criteria'"
+        in out.stdout
+    )
+
+
+@pytest.mark.parametrize("status", ["done", "dropped"])
+def test_settled_issues_are_exempt_from_the_criteria_gate(
+    env: SimpleNamespace, status: str
+) -> None:
+    # The upgrade must not force a backfill of finished or abandoned work:
+    # inventing a criterion after the outcome is settled produces fiction.
+    _settle(env, status)
+    gen = env.run("issue-tree.ps1")
+    assert gen.returncode == 0, gen.stdout + gen.stderr
+    chk = env.run("issue-tree.ps1", "-Check")
+    assert chk.returncode == 0, chk.stdout + chk.stderr
+
+
+def test_exempt_status_is_not_held_to_the_checklist_section(env: SimpleNamespace) -> None:
+    # A settled issue that carried a stale heading with no items stays valid:
+    # the exemption covers both halves of the rule, not only the heading.
+    _settle(env, "done")
+    path = env.repo / ".issues" / "0002-sample-task.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "## Notes", "## Acceptance Criteria\n\n- [ ] TBD\n\n## Notes"
+        ),
+        encoding="utf-8",
+    )
+    gen = env.run("issue-tree.ps1")
+    assert gen.returncode == 0, gen.stdout + gen.stderr
+    chk = env.run("issue-tree.ps1", "-Check")
+    assert chk.returncode == 0, chk.stdout + chk.stderr
+
+
+def test_missing_status_still_fails_closed(env: SimpleNamespace) -> None:
+    body = LEGACY_TASK.replace("status: open\n", "")
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(body, encoding="utf-8")
+    out = env.run("issue-tree.ps1", "-Check")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "missing required frontmatter field 'status'" in out.stdout
+
+
+def test_manifest_can_widen_or_narrow_the_criteria_scope(env: SimpleNamespace) -> None:
+    # checklistStatuses replaces the default scope wholesale; a stricter repo
+    # can require criteria on settled work, and a looser one can drop a state.
+    body = LEGACY_TASK.replace("status: open", "status: done")
+    (env.repo / ".issues" / "0002-sample-task.md").write_text(body, encoding="utf-8")
+    env.manifest(checklistStatuses=["open", "done"])
+    out = env.run("issue-tree.ps1", "-Check")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "missing required section 'Acceptance Criteria'" in out.stdout
+
+
+@pytest.mark.parametrize(
+    ("value", "needle"),
+    [
+        (["nope"], "is not a known status"),
+        (["open", "open"], "lists 'open' twice"),
+        ([], "must list at least one status"),
+    ],
+    ids=["unknown", "duplicate", "empty"],
+)
+def test_bad_checklist_statuses_fail_the_gate(
+    env: SimpleNamespace, value: list, needle: str
+) -> None:
+    env.manifest(checklistStatuses=value)
+    out = env.run("issue-tree.ps1", "-Check")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert needle in out.stdout, out.stdout
+    assert "TEMPLATE   checklistStatuses" in out.stdout, out.stdout
+
+
 def test_consumer_override_opts_its_own_sections_into_the_checklist_rule(
     env: SimpleNamespace,
 ) -> None:
@@ -471,6 +588,43 @@ Still no real Notes section.
 # --- Manifest writer: registration, carry-over, and validation ---------------
 
 INIT = "issue-tracker-init.ps1"
+
+
+def test_writer_emits_checklist_statuses_only_when_they_depart_from_default(
+    env: SimpleNamespace,
+) -> None:
+    manifest_path = env.repo / ".github" / "issue-tracker.json"
+    # A default scope is omitted, keeping a default repo's manifest minimal.
+    first = env.run(INIT, "-Apply", "-Tracker", "local-markdown", "-Force")
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert "checklistStatuses" not in json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    # A narrower scope is written, and a later -Force rewrite carries it over
+    # instead of silently restoring the default.
+    narrow = env.run(
+        INIT, "-Apply", "-Tracker", "local-markdown", "-Force",
+        "-ChecklistStatuses", "open,in-progress",
+    )
+    assert narrow.returncode == 0, narrow.stdout + narrow.stderr
+    assert json.loads(manifest_path.read_text(encoding="utf-8"))["checklistStatuses"] == [
+        "open",
+        "in-progress",
+    ]
+    again = env.run(INIT, "-Apply", "-Tracker", "local-markdown", "-Force")
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert json.loads(manifest_path.read_text(encoding="utf-8"))["checklistStatuses"] == [
+        "open",
+        "in-progress",
+    ]
+
+
+def test_writer_rejects_an_unknown_checklist_status(env: SimpleNamespace) -> None:
+    out = env.run(
+        INIT, "-Apply", "-Tracker", "local-markdown", "-Force",
+        "-ChecklistStatuses", "nope",
+    )
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "checklistStatuses entry 'nope' is not a known status" in out.stdout
 
 
 def test_writer_registers_override_and_carries_it_over(env: SimpleNamespace) -> None:

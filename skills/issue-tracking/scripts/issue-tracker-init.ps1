@@ -37,6 +37,13 @@
                kebab-case, unique, and at most 25 (GitHub's per-owner ceiling).
                Every configured type must resolve to a template (shipped
                default or registered override).
+               -ChecklistStatuses <status,...> sets the acceptance-criteria
+               scope, replacing the shipped default (open, in-progress,
+               blocked); a -Force rewrite carries a persisted list over.
+               Settled statuses (done, dropped) are exempt by default so a
+               legacy store needs no backfill of finished work, and an entry
+               that is not a known status fails rather than silently
+               narrowing the rule.
                For tracker github, -Apply also verifies the owner's `Theme`
                issue type and creates (or re-enables) it when missing: issue
                types are owner-scoped, so one call serves every repo that owner
@@ -71,6 +78,10 @@ param(
     [string]$IssueTemplatesDir,
     [string[]]$IssueTemplateOverride,
     [string[]]$IssueTypes,
+    # Acceptance-criteria scope: which issue statuses must carry a written
+    # criterion. Omit to keep the shipped default
+    # (open,in-progress,blocked); a settled status may be added back in.
+    [string[]]$ChecklistStatuses,
     [string]$Repo,
     [string]$Org,
     [string]$Project,
@@ -455,6 +466,7 @@ foreach ($key in $repoRelativeKeys) {
 $registry = [ordered]@{}
 $carriedTemplatesDir = $null
 $carriedIssueTypes = $null
+$carriedChecklistStatuses = $null
 if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)) {
     $existingManifest = $null
     if ((Test-Path -LiteralPath $manifestRel) -and $Force) {
@@ -474,6 +486,9 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
         if ($existingNames -contains 'issueTypes') {
             $carriedIssueTypes = @($existingManifest.issueTypes)
         }
+        if ($existingNames -contains 'checklistStatuses') {
+            $carriedChecklistStatuses = @($existingManifest.checklistStatuses)
+        }
         if ($existingNames -contains 'issueTemplateOverrides') {
             foreach ($prop in $existingManifest.issueTemplateOverrides.PSObject.Properties) {
                 $registry[[string]$prop.Name] = [string]$prop.Value
@@ -487,6 +502,13 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
     $taxonomy = Get-IssueTypeTaxonomy -Overrides $taxonomyValues
     foreach ($taxonomyError in $taxonomy.Errors) { $errors += $taxonomyError }
     $effectiveTypes = @($taxonomy.Types)
+    # Acceptance-criteria scope: -ChecklistStatuses replaces the default;
+    # otherwise a -Force rewrite carries the persisted list over.
+    $checklistValues = $carriedChecklistStatuses
+    if ($PSBoundParameters.ContainsKey('ChecklistStatuses')) { $checklistValues = @($ChecklistStatuses) }
+    $checklistScope = Get-IssueChecklistStatuses -Overrides $checklistValues
+    foreach ($scopeError in $checklistScope.Errors) { $errors += $scopeError }
+    $effectiveChecklistStatuses = @($checklistScope.Statuses)
 }
 
 if ($Tracker -eq 'local-markdown') {
@@ -626,6 +648,20 @@ if ($Tracker -ne 'azure-devops' -and $null -ne $effectiveTypes -and $effectiveTy
     }
     if (-not $taxonomyIsDefault) {
         Add-JsonStringArrayPair -Key 'issueTypes' -Values $effectiveTypes
+    }
+}
+# Acceptance-criteria scope: written only when it departs from the default, so
+# a default repo keeps a minimal manifest.
+if ($Tracker -eq 'local-markdown' -and $null -ne $effectiveChecklistStatuses -and
+    $effectiveChecklistStatuses.Count -gt 0) {
+    $scopeIsDefault = ($effectiveChecklistStatuses.Count -eq $issueChecklistStatuses.Count)
+    if ($scopeIsDefault) {
+        foreach ($builtIn in $issueChecklistStatuses) {
+            if ($effectiveChecklistStatuses -notcontains $builtIn) { $scopeIsDefault = $false; break }
+        }
+    }
+    if (-not $scopeIsDefault) {
+        Add-JsonStringArrayPair -Key 'checklistStatuses' -Values $effectiveChecklistStatuses
     }
 }
 

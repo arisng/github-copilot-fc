@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.6.0
+  version: 2.7.1
   author: arisng
 ---
 
@@ -58,10 +58,12 @@ Commands below use `<skill-folder>` = the folder holding this SKILL.md.
 The skill ships its own vocabulary and decision record, so a reader never has to
 leave the skill folder: [references/GLOSSARY.md](references/GLOSSARY.md) defines
 the terms, and [references/ADR-0001-a-theme-is-an-issue.md](references/ADR-0001-a-theme-is-an-issue.md),
-[ADR-0002](references/ADR-0002-a-theme-section-is-its-issue-number.md) and
-[ADR-0003](references/ADR-0003-the-tree-refuses-to-guess.md) record why a theme
-is an issue, why a section id is an issue number, and why the tree refuses to
-guess at hierarchy.
+[ADR-0002](references/ADR-0002-a-theme-section-is-its-issue-number.md),
+[ADR-0003](references/ADR-0003-the-tree-refuses-to-guess.md) and
+[ADR-0004](references/ADR-0004-acceptance-criteria-are-gated-by-status.md)
+record why a theme is an issue, why a section id is an issue number, why the
+tree refuses to guess at hierarchy, and why acceptance criteria follow status
+rather than history.
 
 The three trackers are **not** symmetric: only `local-markdown` has templates,
 ids, and the theme-closure gate; only `github` has a tree pipeline (derived
@@ -121,10 +123,16 @@ registering its own template in the manifest:
 `checklistSections: Acceptance Criteria`, so an issue filed from it must carry
 `## Acceptance Criteria` **with at least one written checklist item** — the
 heading alone, an empty box, a fenced example, or a bare placeholder
-(`<outcome>`, `TBD`) fails the gate. `theme` is exempt: it groups work and
-states intent, it is not work to be accepted. A consumer override opts its own
-section in with `checklistSections: <Section>`, or omits the key for
-heading-only behaviour.
+(`<outcome>`, `TBD`) fails the gate. The rule is scoped by the issue's own
+status: `open`, `in-progress` and `blocked` issues are held to it, while
+`done`/`dropped` records are exempt (a settled outcome is not re-stated after
+the fact), and a missing status fails closed. Replace the scope with the
+manifest key `checklistStatuses` when a repo wants stricter or looser
+enforcement. `theme` is exempt: it groups work and states intent, it is not
+work to be accepted. A consumer override opts its own section in with
+`checklistSections: <Section>`, or omits the key for heading-only behaviour.
+> Decision: [ADR 0004](references/ADR-0004-acceptance-criteria-are-gated-by-status.md)
+> — why the requirement is scoped to live statuses and what it costs.
 
 ### A theme is an issue
 
@@ -270,7 +278,9 @@ is the source of truth; there is no local store to validate:
   placeholder, is not actionable: rewrite each item as an observable outcome on
   the spot (a behavior, a passing test, a resolved link) and drop or split items
   that cannot be observed. `issue-tree.ps1 -Check` fails with the exact file and
-  section until at least one written item exists, so this is a gate, not advice.
+  section until at least one written item exists on every `open`, `in-progress`
+  or `blocked` issue, so this is a gate, not advice. Settled issues
+  (`done`/`dropped`) are exempt; reopening one re-arms the rule.
 - Apply non-destructive edits directly; propose close/drop/archive and new-id decisions
   to the user first.
 
