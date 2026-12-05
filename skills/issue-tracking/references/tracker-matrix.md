@@ -43,7 +43,7 @@ five of the seven scripts run without one at all (see
 | Issue templates (`-Validate`) + consumer override registry | yes | **refused** — describes local files | **refused** |
 | Template resolution for filing (`issue-template.ps1 -Show`) | yes | **refused** | **refused** |
 | Template conformance gate (`TEMPLATE` errors) | yes | **n/a** — no local store is parsed | **n/a** |
-| Acceptance-criteria gate (`checklistSections` items) | yes — non-theme types need a written item | **n/a** | **n/a** |
+| Acceptance-criteria gate (`checklistSections` items) | yes — non-theme types need a written item while `open`/`in-progress`/`blocked` | **n/a** | **n/a** |
 | Frontmatter contract (required core fields, `id` = filename, enums) | yes | **n/a** | **n/a** |
 | `created` must be `YYYY-MM-DD` | yes | **n/a** | **n/a** |
 | `order` must be an integer | yes | **n/a** | **n/a** |

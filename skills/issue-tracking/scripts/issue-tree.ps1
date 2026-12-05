@@ -123,6 +123,7 @@ $archiveDir = Join-Path -Path $issuesDir -ChildPath 'archived'
 $issueTemplatesDir = '.github/ISSUE_TEMPLATE'
 $issueTemplateOverrides = $null
 $issueTypesOverride = $null
+$checklistStatusesOverride = $null
 $manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
 $tracker = 'local-markdown'
 $treeSource = 'local-markdown'
@@ -182,6 +183,11 @@ if (Test-Path -LiteralPath $manifestPath) {
     # default type vocabulary wholesale. Absent = the defaults (task/bug/feature).
     if ($names -contains 'issueTypes') {
         $issueTypesOverride = $manifest.issueTypes
+    }
+    # Acceptance-criteria scope (references/issue-templates.md): which statuses
+    # owe a written criterion. Absent = open/in-progress/blocked.
+    if ($names -contains 'checklistStatuses') {
+        $checklistStatusesOverride = $manifest.checklistStatuses
     }
 }
 $issuesLabel = $issuesDir -replace '\\', '/'
@@ -347,10 +353,19 @@ $taxonomy = Get-IssueTypeTaxonomy -Overrides $issueTypesOverride
 $validType = @($taxonomy.Types)
 $templateTypes = @($taxonomy.Types)
 
+# Acceptance-criteria scope (references/issue-templates.md): a broken manifest
+# entry fails the gate rather than silently narrowing the rule.
+$checklistScope = Get-IssueChecklistStatuses -Overrides $checklistStatusesOverride
+$checklistStatuses = @($checklistScope.Statuses)
+
 $fail = $false
 foreach ($taxonomyError in $taxonomy.Errors) {
     $fail = $true
     "TEMPLATE   $taxonomyError"
+}
+foreach ($scopeError in $checklistScope.Errors) {
+    $fail = $true
+    "TEMPLATE   $scopeError"
 }
 
 $fail = $false
@@ -499,7 +514,9 @@ foreach ($file in $files) {
         $templateSet.Templates.ContainsKey([string]$fm['type'])) {
         $fileTemplate = $templateSet.Templates[[string]$fm['type']]
         $conformanceErrors = Test-IssueTemplateConformance -Frontmatter $fm `
-            -Headings $doc.Headings -Template $fileTemplate -Checklists $doc.Checklists
+            -Headings $doc.Headings -Template $fileTemplate -Checklists $doc.Checklists `
+            -Status $(if ($fm.ContainsKey('status')) { [string]$fm['status'] } else { '' }) `
+            -ChecklistStatuses $checklistStatuses
         foreach ($templateError in $conformanceErrors) {
             $fail = $true
             "TEMPLATE   $issuesLabel/$($file.Name): $templateError"

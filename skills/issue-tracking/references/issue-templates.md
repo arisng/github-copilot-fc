@@ -178,7 +178,8 @@ An issue is only actionable when "done" is observable, so the shipped
 non-grouping templates (`task`, `bug`, `feature`, and the opt-in `chore`,
 `epic`) name `## Acceptance Criteria` in `checklistSections`. A section listed
 there must contain **at least one written checklist item** in every issue filed
-from that template:
+from that template **whose status is still live** — `open`, `in-progress`, or
+`blocked`:
 
 - a written item is a markdown task-list line whose text is more than a
   placeholder — `- [ ] Retry stops after 5 attempts` or `- [x] ...` both count;
@@ -194,10 +195,40 @@ AC section. A consumer override opts a different section in with
 behaviour), and `-Validate` refuses a `checklistSections` entry that names no
 section in the template body.
 
-Adoption note: this is a **breaking** template change. An existing store must
-add a `## Acceptance Criteria` section with a real item to every non-theme
-issue, or register overrides whose bodies carry the legacy shape. The gate
-message names the file and the missing item.
+### Status scope (the default: live work only)
+
+> Decision: [ADR 0004](ADR-0004-acceptance-criteria-are-gated-by-status.md).
+
+The rule is scoped by the issue's own `status`, not by when it was filed:
+
+| status | AC section required | written item required |
+|---|---|---|
+| `open` | yes | yes |
+| `in-progress` | yes | yes |
+| `blocked` | yes | yes |
+| `done` | no | no |
+| `dropped` | no | no |
+| missing / unknown | yes (fail closed) | yes (fail closed) |
+
+The two halves move together: an exempt status is excused from the heading
+**and** the item rule, so a settled issue that still carries a stale
+`## Acceptance Criteria` heading with only `TBD` boxes stays valid. Every other
+template rule — unknown frontmatter fields, `requiredFields`, plain sections
+such as `## Summary`/`## Notes` — still applies to every status.
+
+A manifest may replace the scope with `checklistStatuses` (array of statuses,
+default `["open", "in-progress", "blocked"]`; see
+[manifest-schema.md](manifest-schema.md)). An entry that is not a known status
+fails the gate rather than silently narrowing or emptying the rule.
+
+Adoption note: this replaces the earlier "every issue in the store" behaviour
+with a **live-work** rule, so an existing store needs a real acceptance
+criterion only on issues that are still `open`, `in-progress`, or `blocked`;
+closed and dropped work is not backfilled (retro-fitted criteria describe an
+outcome that was never actually checked). Triage is the natural moment to add
+the first one — the gate message names the file and the missing item, so the
+next commit that stages the store can be blocked either by a triage pass or by
+`checklistStatuses` narrowing the scope until that pass is done.
 
 ## What the gate enforces
 
@@ -214,8 +245,10 @@ anything else):
    exists and validates (a broken registration fails the whole gate), and every
    configured type resolves to a template.
 3. Template conformance: no unknown frontmatter field, every template
-   `requiredFields` entry present, every required section present, and every
-   `checklistSections` section carrying at least one written checklist item. A
+   `requiredFields` entry present, every required section present, and — for a
+   record whose status is in the enforced scope (`open`, `in-progress`,
+   `blocked` by default) — every `checklistSections` section carrying at least
+   one written checklist item. A
    legacy `type: theme` record has no template in a default-taxonomy repo, so it
    is held to the core contract only — unknown fields still fail, body sections
    do not.
@@ -293,10 +326,12 @@ hand-shape a file — the gate checks it against the same template.
 ## Adopting templates in an existing store
 
 The defaults require `## Summary`, `## Acceptance Criteria` (with at least one
-written checklist item on non-theme issues) and `## Notes` in every issue body,
-and reject undeclared frontmatter fields. To adopt in a store filed before
-templates existed, either add the missing headings and a real acceptance
-criterion and drop undeclared fields, or register consumer overrides whose
-body/field lists match the legacy shape (every template still requires at
-least one section, and a legacy override that omits `checklistSections` keeps
-heading-only behaviour).
+written checklist item while the issue is `open`, `in-progress`, or `blocked`)
+and `## Notes` in every issue body, and reject undeclared frontmatter fields. To
+adopt in a store filed before templates existed, add the missing headings to the
+issues you are still working and drop undeclared fields; settled
+(`done`/`dropped`) records need no backfill, and a later status change to
+`open` re-arms the rule for that issue. Alternatively register consumer
+overrides whose body/field lists match the legacy shape (every template still
+requires at least one section, and a legacy override that omits
+`checklistSections` keeps heading-only behaviour).
