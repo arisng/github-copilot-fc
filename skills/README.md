@@ -118,13 +118,14 @@ skills/
 | `issue-md-writer` | 2.2.0 | Create and draft markdown-based issue documents (bug reports, feature plans, RFCs, ADRs, tasks, retrospectives) in the top-level `.issues/` folder. Use this… |
 | `issue-relevance-check` | 0.1.0 | Slash command to evaluate whether an issue or pull request is still relevant, actionable, and worth keeping open |
 | `issue-tracking` | 2.7.1 | Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a workstream grouping native sub-issues that carries its own intent and discussion.… |
-| `join-copilot-fc` | 1.1.1 | Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the… |
+| `join-copilot-fc` | 1.1.3 | Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the… |
 | `machina-authoring` | 0.4.0 | Author valid, high-scoring state machines in Machina machine JSON format (spec v3.0.0 / v2.0.0 / v1.0.0). USE WHEN: writing or generating a machine definition… |
 | `machina-driving` | 0.5.2 | Drive a Machina state machine to a deterministic outcome on behalf of an AI agent. USE WHEN: a task is governed by a state machine (a machine definition JSON… |
 | `mermaid-creator` | 1.0.0 | Create Mermaid diagrams (activity, deployment, sequence, architecture) from text descriptions or source code. Use when asked to "create a diagram", "generate… |
 | `mssql-cli` | 1.0.0 | Query SQL Server databases from the command line using mssql-cli (or sqlcmd). Use when the user provides a SQL Server connection string and needs to execute… |
 | `playwright-cli` | 1.1.0 | Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with… |
 | `postrboard-design` | 1.0.0 | Apply the Postrboard design language — a refined, airy, code-native aesthetic used across postrboard.com and burkeholland.github.io — when designing or… |
+| `refine-copilot-fc` | 1.0.0 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
 | `skill-eval` | 0.3.0 | Optimize existing AI agent skills with a dual-loop workflow for activation tuning and execution quality. Use when improving a skill after initial creation,… |
 | `skill-lint-setup` | 0.5.0 | Standardize skill-frontmatter validation as local CI in any repo containing Copilot skills: install a JSON Schema (SKILL.md description 10-1024 chars, kebab… |
 | `speckit-task-grounding` | 1.0.0 | Task grounding validation framework for ensuring development tasks are properly specified in planning artifacts before implementation. Use when validating… |

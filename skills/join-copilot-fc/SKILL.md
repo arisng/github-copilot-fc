@@ -1,8 +1,8 @@
 ---
 name: join-copilot-fc
-description: "Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the join-copilot-fc flow: locate the repo skill, strip repo-specific references, add metadata.version, commit and push inside the factory, then remove the skill from the source repo and repoint its references. Use when the user asks to 'promote this repo skill', 'extract the repo-level skill', 'move a skill into github-copilot-fc', 'make this repo skill public/user-level', 'install this repo skill globally', or says 'join-copilot-fc'. Not for updating or version-bumping an already-extracted skill, authoring a brand-new skill, or publishing skills that did not originate in a repo."
+description: "Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the join-copilot-fc flow: locate the repo skill, strip repo-specific references, add metadata.version, commit and push inside the factory, then remove the skill from the source repo and repoint its references. Use when the user asks to 'promote this repo skill', 'extract the repo-level skill', 'move a skill into github-copilot-fc', 'make this repo skill public/user-level', 'install this repo skill globally', or says 'join-copilot-fc'. Not for updating, version-bumping, or fixing an already-published skill (use refine-copilot-fc), authoring a brand-new skill, or publishing skills that did not originate in a repo."
 metadata:
-  version: 1.1.1
+  version: 1.1.3
   author: arisng
 ---
 
@@ -58,13 +58,13 @@ check disagrees — do not enumerate candidate folders first.
      author: arisng
    ```
 
-3. Lint what you changed: `npx --yes markdownlint-cli2 skills/<name>/**/*.md`. TOC
-   fragments must match heading anchors exactly (punctuation drops, spaces become `-`).
+3. Lint what you changed: `npx --yes markdownlint-cli2 skills/<name>/**/*.md`.
 4. Commit with the factory's style — `agent(skill): add <name> skill`. The
    pre-commit hook runs `workspace-check` in quick mode and prints the fix for
    whatever failed.
-5. Push `origin main`. The pre-push hook runs `workspace-check` (markdownlint on changed
-   `.md`, TOC freshness, skill pytest). Fix failures and re-push — the push landing is
+5. Push `origin main`. The pre-push hook runs `workspace-check` (the full suite:
+   markdown lint, consistency, supply chain, pytest and Pester). Fix failures and
+   re-push — the push landing is
    the publish gate.
 6. Install what you pushed: `npx skills add arisng/github-copilot-fc -g -s <name> -y`
    the first time, `npx skills update <name> -g -y` on a refresh. This clone ships
@@ -103,3 +103,6 @@ check disagrees — do not enumerate candidate folders first.
 5. **After a failed pre-commit hook, re-read `git status` before staging the
    correction.** The failed attempt's files are still staged and ride into the
    next commit under the wrong message.
+6. **Publishing is the last step of this flow.** Once a skill is public, later
+   corrections go through `refine-copilot-fc` (author mode when a factory clone is
+   on this machine, consumer mode otherwise) — not through this pipeline again.
