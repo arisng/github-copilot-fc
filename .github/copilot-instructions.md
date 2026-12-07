@@ -121,18 +121,23 @@ schema, or script defect — markdown, consistency, PowerShell lint, and supply 
 whose check is `-Quick`-covered prints that hint; running the full suite to rediscover an
 MD056 costs ~30× the cheaper gate.
 
-Full-suite checks, in order:
+Full-suite checks, in order — the authoritative catalogue is the `.DESCRIPTION`
+header of `scripts/workspace/workspace-check.ps1`; the mode boundary is the
+matrix in [docs/ci-gates/reference.md](../docs/ci-gates/reference.md):
 
-1. **Markdown lint** — full-repo markdownlint-cli2 scan compared with the frozen-debt baseline `scripts/workspace/markdown-debt-baseline.txt`: legacy debt passes at its recorded per-file count, and any new file or count increase FAILs (regenerate the baseline with `workspace-check.ps1 -UpdateMarkdownBaseline` only to accept a reviewed change).
-2. **Consistency** — `scripts/workspace/check-consistency.ps1`: jsonschema validation via `validate-manifests.py` (plugin/skill/marketplace schemas + instruction frontmatter), cross-file rules (skill dir ↔ name, 500-line body budget, agent name uniqueness, EMBED marker resolution, no `-beta` identity in source), the `interpreter` rule (no authored markdown may invoke a script through bare `python` — the mandate is `python3`), skills-catalog freshness, issues index freshness, and marketplace parity via the shipped verifier when a marketplace index exists.
-3. **PowerShell lint** — `scripts/workspace/check-powershell.ps1` over every `.ps1`: parse errors, the parameter-clobber pattern (a parameter assigned before its first read), and cross-platform portability (`.exe` suffixes, `$env:TEMP` in tests).
-4. **Skill version bump** — `scripts/check_skill_version_bump.py` over HEAD vs `merge-base(origin/main, HEAD)`: any change under `skills/<name>/` must move that skill's `metadata.version`.
-5. **Supply chain** — `scripts/workspace/check-supply-chain.py`: flags shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags, and link domains outside `scripts/workspace/known-domains.txt` (warn-first; `--strict` is the future ratchet target, `--update-allowlist` regenerates the list). In `-Quick` because it costs under a second and can fail on a doc alone.
-6. **Pin parity** — `workspace-check.ps1` compares locally installed CLIs against the version the docs claim and CI pins: `waza` (preflight classification is version-sensitive) and `d2` (every claim in `skills/d2` — `--pad` default, bundled engines, grid/`tala` geometry — changes between releases, so docs that say "verified against d2 vX" must match the installed build).
+1. **Markdown lint** — full-repo scan vs the frozen-debt baseline
+   `scripts/workspace/markdown-debt-baseline.txt`; a new file or a raised count FAILs.
+2. **Consistency** — `scripts/workspace/check-consistency.ps1`: schemas, cross-file
+   rules, the `interpreter` rule, catalog and issue-index freshness.
+3. **PowerShell lint** — `scripts/workspace/check-powershell.ps1` over every `.ps1`.
+4. **Skill version bump** — `scripts/check_skill_version_bump.py` over HEAD vs
+   `merge-base(origin/main, HEAD)`.
+5. **Supply chain** — `scripts/workspace/check-supply-chain.py` (warn-first; `--strict` is the future ratchet target).
+6. **Pin parity** — installed `waza` and `d2` vs the version the docs claim and CI pins.
 7. **waza check** — advisory skill-quality report; never blocking.
 8. **Eval preflight** — `waza preflight` over every `evals/*/eval.yaml` (offline only).
-9. **Skill tests** — `python3 -m pytest skills -q`.
-10. **Skill tests (Pester)** — `Invoke-Pester` over `skills/` and `scripts/` (`*.Tests.ps1`).
+9. **Skill tests** — `python3 -m pytest skills -q`, in the hermetic environment `skills/conftest.py` installs.
+10. **Skill tests (Pester)** — `Invoke-Pester` over `skills/` and `scripts/`.
 
 `-Quick` runs checks 1–5 (markdown, consistency, PowerShell lint, version bump, supply chain). Exit is
 non-zero on any FAIL.
@@ -164,19 +169,27 @@ task issues:index    # regenerate .issues/index.md
 task skills:catalog  # regenerate the skills catalog in skills/README.md
 ```
 
+### Commit messages
+
+The subject must be `<type>(<scope>): <summary>` with an approved type. The
+approved types are `agent`, `build`, `chore`, `copilot`, `devtool`, `docs`,
+`feat`, `refactor`, `style` — there is no `fix`, and a skill is fixed with
+`agent(skill)`. The exact scope each type allows is in
+`.github/git-scope-constitution.md`.
+
 ### Git hooks
 
-`core.hooksPath` is `.githooks` — **never repoint it**. Wire each fresh clone or worktree once with `task hooks:install`. Three hooks run, cheapest first:
+`core.hooksPath` is `.githooks` — **never repoint it**. Wire each fresh clone or worktree once with `task hooks:install`. Git runs them in its own order, cheapest last:
 
 | Hook | Runs | Cost |
 |---|---|---|
-| `commit-msg` | `scripts/workspace/check-commit-message.ps1` — validates `type(scope)` against the constitution | <1 s |
 | `pre-commit` | `workspace-check.ps1 -Quick` | ~8 s |
+| `commit-msg` | `scripts/workspace/check-commit-message.ps1` — validates `type(scope)` against the constitution | <1 s |
 | `pre-push` | `workspace-check.ps1 -SkipAdvisoryWaza` | 3–6 min (~255 s pytest + ~60 s Pester dominate) |
 
 `.github/workflows/ci.yml` runs the complete `task check` on every push/PR. All three hooks skip cleanly when `pwsh` is missing so a clone without PowerShell is never bricked.
 
-**Checking before you commit:** run `task lint` (the pre-commit subset, ~8 s). Do not run the full `task check` by hand as a pre-flight — the pre-push hook runs the same suite on the tree you are about to push, so a manual full run is duplicated work. Run `task check` by hand only to debug a pre-push failure, or when you want the advisory waza check the push deliberately skips.
+**Checking before you commit:** run `task lint` (the pre-commit subset, ~8 s). Never pre-run the test suites — the pre-push hook runs `pytest` and `Pester` on the tree you are pushing, so a manual `pytest skills` or `task check` duplicates the most expensive part of the gate (measured 429 s across one push, 2026-12-07). Run a single skill's suite while iterating on that skill (`python3 -m pytest skills/<name>/tests -q`); run the full suite by hand only to debug a pre-push failure, or when you want the advisory waza check the push deliberately skips.
 
 **Cross-platform test changes:** fixtures that read differently on Linux (paths, sqlite, git identity) get one more local lane — `task check:linux` runs the Pester suites in a Docker ubuntu container, the ubuntu-latest parity the Windows gate cannot give (needs Docker; the first run pulls the image).
 

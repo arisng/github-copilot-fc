@@ -61,8 +61,10 @@ function Add-Finding {
 
 function Get-VisibleChildDirectory {
     param([string]$Path)
+    # Dot-directories are hidden trees; `__pycache__` is a Python artifact that
+    # appears the moment skill tests run, and it is not a skill folder.
     Get-ChildItem -Path $Path -Directory -Force -ErrorAction Stop |
-        Where-Object { $_.Name -notlike '.*' }
+        Where-Object { $_.Name -notlike '.*' -and $_.Name -ne '__pycache__' }
 }
 
 # --- Schema + frontmatter engine (python3 is a hard gate dependency) --------
