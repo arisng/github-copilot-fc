@@ -90,9 +90,15 @@ the table by reference.
 
 `commit-msg` validates the subject against `.github/git-scope-constitution.md`:
 the type must be approved and non-deprecated, and the scope must be one that
-type lists. Git-generated messages (merge, revert, fixup!) pass through. It
-costs under a second, which is why it sits first — a wrong `type(scope)` is the
-cheapest failure to catch and the only one the other two hooks never saw.
+type lists. Git-generated messages (merge, revert, fixup!) pass through.
+
+Git runs `pre-commit` **before** `commit-msg`, so a wrong `type(scope)` is
+rejected last — after the ~8 s Quick suite has already passed. Catch it earlier
+by writing the subject first, or check it directly in under a second:
+
+```powershell
+pwsh -NoProfile -File scripts/workspace/check-commit-message.ps1 -MessagePath <file>
+```
 
 Hooks are wired by `core.hooksPath=.githooks`, set once per clone via
 `task hooks:install`. `core.hooksPath` is never repointed.
@@ -125,7 +131,15 @@ Facts that bound what each lane guarantees:
 - A direct push to a non-`main` branch with no PR, from an unwired clone, runs
   no gate at all.
 - CI's verdict is advisory while `main` lacks branch protection: a red run
-  records a failed check but does not reject a merge or a push.
+  records a failed check but does not reject a merge or a push. The
+  `ci-failure-issue` workflow is the compensating control — it files (and later
+  closes) a `ci`-labelled issue when `main` goes red, because branch protection
+  would block the direct-push workflow this repo uses.
+- Skill tests run hermetic: `skills/conftest.py` clears `GH_TOKEN`/`GITHUB_TOKEN`,
+  points `GH_CONFIG_DIR` at an empty directory, and puts a refusing `gh` on
+  `PATH`. A test that reaches for the network therefore fails locally exactly
+  as it does in CI, instead of passing on an authenticated developer machine.
+  `SKILL_TESTS_ALLOW_GH=1` opts out for a deliberate live run.
 
 ## Not gated anywhere
 
