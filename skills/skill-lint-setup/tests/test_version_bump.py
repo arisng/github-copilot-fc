@@ -372,6 +372,23 @@ def test_unknown_base_ref_exits_2(tmp_path: Path) -> None:
     assert "not a resolvable commit" in out
 
 
+def test_base_with_no_common_ancestor_names_the_rewrite(tmp_path: Path) -> None:
+    # A rewrite that drops the base parent leaves two unrelated histories.
+    # git 2.55 prints NOTHING on either stream here (verified), so a bare
+    # stderr quote yielded an empty reason; the message must fall back to a
+    # named condition and point at the rewrite.
+    repo = make_repo(tmp_path)
+    git(repo, "checkout", "-q", "--orphan", "rewritten")
+    write_skill(repo, body="rewritten history")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t",
+        "commit", "-q", "-m", "rewritten tip")
+    code, out = run_bump(repo, "--base", "master")
+    assert code == 2, out
+    assert "no common ancestor" in out
+    assert "rewrite" in out
+
+
 # --- integration: inert / config states -------------------------------------
 
 def test_non_git_directory_skips(tmp_path: Path) -> None:

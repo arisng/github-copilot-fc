@@ -234,8 +234,17 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         mb_r = _git(top, "merge-base", args.base, "HEAD")
         if mb_r.returncode != 0:
-            print(f"[FAIL] --base {args.base}: merge-base failed: "
-                  f"{mb_r.stderr.strip()}")
+            # git 2.55 prints nothing at all here (both streams empty), so a
+            # bare stderr quote showed an empty reason. Name the condition: it
+            # almost always means a rewrite severed the range from its base.
+            reason = (mb_r.stderr.strip() or mb_r.stdout.strip()
+                      or "no common ancestor")
+            print(
+                f"[FAIL] --base {args.base}: {reason}. HEAD shares no ancestor "
+                f"with {args.base} - a history rewrite may have severed the "
+                "base (verify the rewritten chain's first commit still parents "
+                "onto the original base)."
+            )
             return 2
         old_ref = mb_r.stdout.strip()
     elif head.returncode != 0:

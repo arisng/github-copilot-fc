@@ -16,7 +16,7 @@ description: >-
   scripts/validate_skill_frontmatter.py directly), or any Copilot hook/postToolUse
   automation (out of scope by design).
 metadata:
-  version: 0.5.0
+  version: 0.5.2
   status: candidate
 ---
 
