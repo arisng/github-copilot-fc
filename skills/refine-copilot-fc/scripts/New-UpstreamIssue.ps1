@@ -161,11 +161,6 @@ function Invoke-Gh {
     return [pscustomobject]@{ Code = $code; Output = $output }
 }
 
-if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-    Write-Output 'ERROR|gh CLI not found on PATH - install the GitHub CLI and run gh auth login'
-    exit 1
-}
-
 $criteria = Split-Criteria -Values $Acceptance
 $written = @($criteria | Where-Object { Test-WrittenCriterion -Text $_ })
 if ($written.Count -eq 0) {
@@ -179,7 +174,23 @@ if ([string]::IsNullOrWhiteSpace($normalizedTarget)) {
     exit 1
 }
 
+# --- Theme parent: the local refusal comes before any network call ------------
+# Kept above the gh lookups (and the gh presence check) so an offline or
+# unauthenticated run is refused for the reason the author can fix locally,
+# not for a credential error.
+$parentNumber = 0
+if ($Type -ne 'theme' -and $Theme -le 0 -and -not $AllowUnparented) {
+    Write-Output 'ERROR|a non-theme issue needs a theme parent (-Theme <n>) - every upstream issue must resolve to a theme; pass -AllowUnparented only if you intend a warned exception'
+    Write-Output "HINT|find the theme with: gh issue list --repo $Repo --state open --json number,title,issueType"
+    exit 1
+}
+
 # --- Type vocabulary: verify against the owner account, map to real casing ----
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+    Write-Output 'ERROR|gh CLI not found on PATH - install the GitHub CLI and run gh auth login'
+    exit 1
+}
+
 $typeResult = Invoke-Gh -Arguments @('api', "repos/$Repo/issue-types")
 if ($typeResult.Code -ne 0) {
     Write-Output "ERROR|cannot read issue types for $Repo (gh api): $($typeResult.Output -join ' ')"
@@ -228,14 +239,8 @@ else {
     Write-Output "WARN|dedupe lookup failed (gh issue list): $($listResult.Output -join ' ')"
 }
 
-# --- Theme parent ------------------------------------------------------------
-$parentNumber = 0
+# --- Theme parent: verify the parent carries the Theme type -------------------
 if ($Type -ne 'theme') {
-    if ($Theme -le 0 -and -not $AllowUnparented) {
-        Write-Output 'ERROR|a non-theme issue needs a theme parent (-Theme <n>) - every upstream issue must resolve to a theme; pass -AllowUnparented only if you intend a warned exception'
-        Write-Output "HINT|find the theme with: gh issue list --repo $Repo --state open --json number,title,issueType"
-        exit 1
-    }
     if ($Theme -gt 0) {
         $parentView = Invoke-Gh -Arguments @('issue', 'view', "$Theme", '--repo', $Repo, '--json', 'number,title,issueType')
         if ($parentView.Code -ne 0) {

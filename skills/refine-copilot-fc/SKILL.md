@@ -2,7 +2,7 @@
 name: refine-copilot-fc
 description: "Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh install); consumer mode files a convention-compliant issue on arisng/github-copilot-fc (issue type, theme parent, priority label, written acceptance criteria). USE FOR: a published skill that failed or lacked a step; refining an installed skill; reporting feedback upstream. DO NOT USE FOR: promoting a repo-level skill (join-copilot-fc); authoring a new skill; backlog triage (triage-backlog); issue stores (issue-tracking); skill scoring (waza-cli)."
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   author: arisng
   status: candidate
 ---
