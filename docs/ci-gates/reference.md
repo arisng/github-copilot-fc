@@ -30,7 +30,7 @@ the push deliberately skips.
 | Mode | Switch | Invoked by | Checks run |
 |---|---|---|---|
 | Quick | `-Quick` | `task lint`, `.githooks/pre-commit` | Markdown lint, Consistency, PowerShell lint, Skill version bump |
-| Push | `-SkipAdvisoryWaza` | `.githooks/pre-push` (prints a banner first, then runs) | full suite minus advisory `waza check` |
+| Push | `-SkipAdvisoryWaza` | `.githooks/pre-push` (prints a banner first, then runs) | full suite minus advisory `waza check`; **3–6 min**, pytest and Pester dominate |
 | Full | (none) | `task check` (and `task` with no args), CI | full suite |
 
 ## Boundary matrix
@@ -139,14 +139,15 @@ Deliberately unwired, by standing policy:
 
 ## Observed durations
 
-One Windows development machine, 2026-11-21, warm caches. Informational only —
-not a contract:
+One Windows development machine, warm caches. Informational only — not a
+contract. The second row is the current measurement (2026-12-06) and supersedes
+the first (2026-11-21); the growth is the skill test suites, which dominate.
 
 | Mode | Wall clock |
 |---|---|
 | Quick | ~7 s |
-| Push | ~79 s |
-| Full | ~103 s (advisory `waza check` ~25 s, pytest ~47 s, Pester ~25 s) |
+| Push | **3–6 min** — measured 278 s and 329 s on 2026-12-06 (pytest ~255 s + Pester ~60 s dominate) |
+| Full | ~103 s (2026-11-21 baseline; superseded by the Push row above — the same test suites run in both) |
 
 ## Related references
 

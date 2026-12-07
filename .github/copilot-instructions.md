@@ -6,7 +6,7 @@ This repository (`arisng/github-copilot-fc`, origin of this clone) is a **GitHub
 
 Key facts:
 
-- The gate is the lint suite in `scripts/workspace/`, run through `task check`, the git hooks, and the `ci` GitHub Actions workflow (`.github/workflows/ci.yml` — the backstop for clones that never ran `task hooks:install`). **`git push` runs that suite via `.githooks/pre-push` — expect ~90 s of quiet before output appears; slow is the gate working, not a hang or failure.**
+- The gate is the lint suite in `scripts/workspace/`, run through `task check`, the git hooks, and the `ci` GitHub Actions workflow (`.github/workflows/ci.yml` — the backstop for clones that never ran `task hooks:install`). **`git push` runs that suite via `.githooks/pre-push` — expect 3–6 min of quiet before output appears (pytest ~255 s and Pester ~60 s dominate); slow is the gate working, not a hang or failure.**
 - Severity policy everywhere: **WARN = ratchet-pending** (legacy backlog, does not block) and **FAIL = structural rule that is green today**. Never introduce a new FAIL, and do not add new WARNs either — the ratchet is shrink-only.
 - Skills are distributed with the Skills CLI: `npx skills add arisng/github-copilot-fc`.
 - Artifacts are authored in their source folders (`agents/`, `instructions/`, `hooks/`, `skills/`, `canvas/`) and discovered from `.github/` or copied deliberately.
@@ -172,7 +172,7 @@ task skills:catalog  # regenerate the skills catalog in skills/README.md
 |---|---|---|
 | `commit-msg` | `scripts/workspace/check-commit-message.ps1` — validates `type(scope)` against the constitution | <1 s |
 | `pre-commit` | `workspace-check.ps1 -Quick` | ~8 s |
-| `pre-push` | `workspace-check.ps1 -SkipAdvisoryWaza` | ~90-180 s |
+| `pre-push` | `workspace-check.ps1 -SkipAdvisoryWaza` | 3–6 min (~255 s pytest + ~60 s Pester dominate) |
 
 `.github/workflows/ci.yml` runs the complete `task check` on every push/PR. All three hooks skip cleanly when `pwsh` is missing so a clone without PowerShell is never bricked.
 

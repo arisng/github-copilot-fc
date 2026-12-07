@@ -68,7 +68,8 @@ hooks once per clone; after that they run automatically:
 - `.githooks/pre-commit` runs the quick lint mode (equivalent to `task lint`) and blocks the
   commit on lint violations.
 - `.githooks/pre-push` runs the suite minus the advisory `waza check` (a banner
-  prints first; expect ~90 s — slow is the gate, not a hang) and blocks the push on
+  prints first; expect 3–6 min, dominated by the pytest and Pester suites — slow is
+  the gate, not a hang) and blocks the push on
   any failure. `task check` and the `ci` workflow run the complete suite.
 
 Both hooks skip cleanly when `pwsh` is missing from `PATH`, so a clone without PowerShell is
