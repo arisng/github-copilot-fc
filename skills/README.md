@@ -107,7 +107,7 @@ skills/
 | `frontend-skill` | 1.0.0 | Use when the task asks for a visually strong landing page, website, app, prototype, demo, or game UI. This skill enforces restrained composition, image-led… |
 | `gcloud-cli` | 1.0.0 | Execute Google Cloud Platform operations using the gcloud CLI (and gsutil/bq where applicable). Use when the user wants to: authenticate with GCP, manage GCP… |
 | `git-atomic-commit` | 2.4.0 | Group changed files into atomic conventional commits: assign each file a type and scope, plan a build-safe sequence, write type(scope) messages, and execute… |
-| `git-commit-scope-constitution` | 2.1.0 | Build and maintain the repository's commit scope constitution (.github/git-scope-constitution.md): approved scopes per type, naming rules, boundaries,… |
+| `git-commit-scope-constitution` | 2.1.1 | Build and maintain the repository's commit scope constitution (.github/git-scope-constitution.md): approved scopes per type, naming rules, boundaries,… |
 | `git-session-atomic-commits` | 0.3.0 | Session-scoped commit orchestrator: commit only files with evidence of belonging to the current agent session and leave every other dirty worktree change… |
 | `git-worktree-generic` | 1.0.0 | Create, manage, and clean up git worktrees using native git commands only. Works with any language, any repo, any platform — no custom scripts, no framework… |
 | `github-pages-deploy` | 0.1.0 | Deploy a static HTML file or static site directory to GitHub Pages. Use when the user wants a durable GitHub-hosted URL for a static page, diagram, report, or… |

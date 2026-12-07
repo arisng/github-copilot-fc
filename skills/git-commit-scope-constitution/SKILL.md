@@ -2,7 +2,7 @@
 name: git-commit-scope-constitution
 description: 'Build and maintain the repository''s commit scope constitution (.github/git-scope-constitution.md): approved scopes per type, naming rules, boundaries, amendment process. Use when validating or choosing a scope, proposing or amending scopes, discovering scopes from git history or repo structure, or running the weekly scope review.'
 metadata: 
-   version: 2.1.0
+   version: 2.1.1
    author: arisng
 ---
 

@@ -90,6 +90,11 @@ def format_markdown(scopes_by_type: Dict[str, List[str]], repo_path: Path, since
     lines.append(f"**Last Updated:** {datetime.now().strftime('%Y-%m-%d')}")
     lines.append("**Source:** Git commit history analysis")
     lines.append("")
+    lines.append("> **Derived reference, not a rule.** This file records what history")
+    lines.append("> actually used. `.github/git-scope-constitution.md` is the authority on")
+    lines.append("> which types and scopes are *approved*; where the two disagree, the")
+    lines.append("> constitution wins and this file is stale until regenerated.")
+    lines.append("")
     
     # Summary statistics
     total_types = len(scopes_by_type)
