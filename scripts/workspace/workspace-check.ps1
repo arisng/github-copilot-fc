@@ -43,14 +43,30 @@
        rules (command-position .exe invocations; $env:TEMP in *.Tests.ps1) -
        the Windows-only spellings that passed the local lane while failing
        ubuntu-latest (retro 2026-11-21).
-    4. Skill version bump - scripts/check_skill_version_bump.py (installed by
+    4. History integrity - asserts HEAD and its upstream share a merge base.
+       A commit-tree rewrite that drops the base parent leaves two unrelated
+       histories and silently degrades every merge-base check (retro
+       2026-12-06: a repair pass cost a full 278 s gate run to discover that
+       the rewritten chain had no common ancestor). Under 0.2 s.
+    5. Author identity - refuses a local git identity on a reserved test
+       domain (example.com/.test/.invalid, bare t@t). A fixture identity in the
+       clone's own config stamps every commit with an author that does not
+       exist (retro 2026-12-06: the clone carried alice <alice@example.com>
+       and had already pushed commits before a rewrite fixed them). Under
+       0.2 s; only the email domain is judged, never a person's name.
+    6. Gate parity - scripts/workspace/check-gate-parity.py: every in-repo copy
+       of a skill-lint gate script (scripts/, the skill source, the home-repo
+       seed) must be byte-identical, because the installer copies the source
+       verbatim and a hand-edit forks the shipped standard (retro 2026-12-07:
+       scripts/ still carried a pre-fix validate_skill_frontmatter.py).
+    7. Skill version bump - scripts/check_skill_version_bump.py (installed by
        skills/skill-lint-setup, so the factory runs the standard it publishes)
        over HEAD vs merge-base(origin/main, HEAD): any change under
        skills/<name>/ must move that skill's metadata.version. The defect it
        closes (retro 2026-11-30): two consecutive skill commits rewrote a
        skill body and left 2.1.0 in place, because the rule shipped as
        installable product and was never wired into this repo's own gate.
-    5. Supply chain - scripts/workspace/check-supply-chain.py: flags
+    8. Supply chain - scripts/workspace/check-supply-chain.py: flags
        shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags,
        and link domains outside scripts/workspace/known-domains.txt
        (warn-first; --strict is the future ratchet target, --update-allowlist
@@ -58,23 +74,23 @@
        and it is one of the gates that can fail on a doc, so leaving it to the
        full suite made the "iterate on -Quick" instruction false (retro
        2026-12-05: two full-suite runs to surface a domain warning).
-    6. waza pin parity - a stamped local waza release must equal the exact
+    9. waza pin parity - a stamped local waza release must equal the exact
        pin in .github/workflows/ci.yml: preflight classification is
        version-sensitive (0.39.0 passed an eval 0.40.1 rejects), so drift
        between lanes silently changes the verdict. A 'dev' build (go
        install at the pin - what CI itself runs) passes.
-    7. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
+    10. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
        backlog; reported as WARN, never blocking: waza gate/run CI gating stays
        deferred per instructions/waza-eval.instructions.md). A missing or
        crashing waza CLI fails the check.
-    8. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
+    11. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
        schema/inventory validation against waza's embedded authoritative schema
        (no execution - waza gate/run stays deferred). Schema/configuration
        errors FAIL; resource.file fixture debt WARNs.
-    9. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
+    12. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
        skills/*/tests (regression tests for skill scripts). Wired here so a red
        suite blocks the push instead of sitting unwired behind `task test`.
-    10. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
+    13. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
        (*.Tests.ps1). A FAIL detail names the failing test paths, because a
        count alone hid that the failures were one suite (retro 2026-11-21).
 
@@ -552,6 +568,32 @@ function Invoke-SkillTests {
     return @{ Status = 'PASS'; Detail = "skill tests pass - $summary" }
 }
 
+function Test-GateParity {
+    [CmdletBinding()]
+    param()
+
+    # A skill-lint gate lives in three in-repo copies (scripts/, the skill
+    # source, the home-repo seed) because each is a distribution channel, and
+    # the installer copies the source verbatim. A hand-edited copy therefore
+    # silently forks the shipped standard (retro 2026-12-07: scripts/ still
+    # carried a pre-fix validate_skill_frontmatter.py for a week while both
+    # shipped copies were corrected). Byte parity is the invariant.
+    $parityScript = Join-Path $repoRoot 'scripts' 'workspace' 'check-gate-parity.py'
+    if (-not (Test-Path $parityScript)) {
+        return @{ Status = 'FAIL'; Detail = 'missing scripts/workspace/check-gate-parity.py' }
+    }
+    if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
+        return @{ Status = 'FAIL'; Detail = 'python3 not found on PATH (required for the gate-parity check)' }
+    }
+    $out = @(& python3 $parityScript 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -eq 0) {
+        return @{ Status = 'PASS'; Detail = ($out | Select-Object -Last 1) }
+    }
+    $first = @($out | Where-Object { $_ -match '^\[FAIL\]' } | Select-Object -First 2) -join ' | '
+    if (-not $first) { $first = ($out -join ' | ') }
+    return @{ Status = 'FAIL'; Detail = $first }
+}
+
 function Test-SkillVersionBump {
     [CmdletBinding()]
     param()
@@ -606,6 +648,55 @@ function Test-SkillVersionBump {
     return @{ Status = 'PASS'; Detail = ($passNotes -join '; ') }
 }
 
+function Test-AuthorIdentity {
+    [CmdletBinding()]
+    param()
+
+    # A fixture identity leaking into the clone's local config stamps every
+    # later commit with an author that does not exist (retro 2026-12-06: the
+    # clone carried alice <alice@example.com> and had already pushed commits).
+    # Under 0.2 s; runs in -Quick so the first commit cannot carry it.
+    $script = Join-Path $repoRoot 'scripts' 'workspace' 'check-author-identity.ps1'
+    if (-not (Test-Path $script)) {
+        return @{ Status = 'FAIL'; Detail = 'missing scripts/workspace/check-author-identity.ps1' }
+    }
+    $psExe = (Get-Process -Id $PID).Path
+    $out = @(& $psExe -NoProfile -File $script -RepoRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
+    $detail = ($out | Select-Object -Last 1) -replace '^\[(PASS|FAIL)\] author: ', ''
+    if ($LASTEXITCODE -eq 0) {
+        return @{ Status = 'PASS'; Detail = $detail }
+    }
+    return @{ Status = 'FAIL'; Detail = $detail }
+}
+
+function Test-HistoryIntegrity {
+    [CmdletBinding()]
+    param()
+
+    # A history rewrite (commit-tree / update-ref, retro 2026-12-06) silently
+    # severs HEAD from its upstream base when the rebuilt chain forgets to
+    # parent its first commit onto the original base. Every merge-base-based
+    # check then degrades, and the version-bump gate fails with an unreadable
+    # reason. The script names the defect at its source in <0.2 s.
+    $script = Join-Path $repoRoot 'scripts' 'workspace' 'check-history-integrity.ps1'
+    if (-not (Test-Path $script)) {
+        return @{ Status = 'FAIL'; Detail = 'missing scripts/workspace/check-history-integrity.ps1' }
+    }
+    # Outside a git work tree there is no history to inspect; the gate is inert
+    # (not failed), matching how every other check treats a non-git directory.
+    $top = (& git -C $repoRoot rev-parse --show-toplevel 2>$null)
+    if (-not $top) {
+        return @{ Status = 'PASS'; Detail = 'not a git work tree (history gate inert)' }
+    }
+    $psExe = (Get-Process -Id $PID).Path
+    $out = @(& $psExe -NoProfile -File $script -RepoRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
+    $detail = ($out | Select-Object -Last 1) -replace '^\[(PASS|FAIL)\] history: ', ''
+    if ($LASTEXITCODE -eq 0) {
+        return @{ Status = 'PASS'; Detail = $detail }
+    }
+    return @{ Status = 'FAIL'; Detail = $detail }
+}
+
 function Test-PowerShellLint {
     [CmdletBinding()]
     param()
@@ -638,6 +729,9 @@ $checks = @(
     @{ Name = 'Markdown lint'; Action = { Test-MarkdownLint } },
     @{ Name = 'Consistency'; Action = { Test-Consistency } },
     @{ Name = 'PowerShell lint'; Action = { Test-PowerShellLint } },
+    @{ Name = 'History integrity'; Action = { Test-HistoryIntegrity } },
+    @{ Name = 'Author identity'; Action = { Test-AuthorIdentity } },
+    @{ Name = 'Gate parity'; Action = { Test-GateParity } },
     @{ Name = 'Skill version bump'; Action = { Test-SkillVersionBump } },
     # 0.3 s and warn-first: a doc defect it alone can see must surface in the
     # cheap gate, not after two 300 s full runs (retro 2026-12-05).
@@ -675,7 +769,7 @@ if ($failures.Count -gt 0) {
     # table error and a stale catalog ran this 300 s suite twice (~598 s) to be
     # told things `-Quick` reports in 8.7 s. Naming the covering gate at the
     # moment of failure is the one place the hint is worth its tokens.
-    $quickCovered = @($failures | Where-Object { $_ -in @('Markdown lint', 'Consistency', 'PowerShell lint', 'Skill version bump') })
+    $quickCovered = @($failures | Where-Object { $_ -in @('Markdown lint', 'Consistency', 'PowerShell lint', 'History integrity', 'Author identity', 'Gate parity', 'Skill version bump') })
     if ($quickCovered.Count -gt 0 -and -not $Quick) {
         Write-Host "  hint: $($quickCovered -join ', ') also run in '-Quick' (~9 s) - iterate there before re-running the full suite" -ForegroundColor Yellow
     }
