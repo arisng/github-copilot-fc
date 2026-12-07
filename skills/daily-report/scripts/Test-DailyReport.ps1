@@ -29,6 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $failures = @()
+$uncited = @()
 function Fail([string]$Message) { $script:failures += $Message }
 
 # ---- path and naming guardrail ----
@@ -209,7 +210,10 @@ foreach ($r in $refLines) {
                 }
             }
             # A transcript link must name the full UUID in its target, and its
-            # visible label must be that session's 8-char id.
+            # visible label must be that session's 8-char id. The target may be
+            # relative (`sessions/<yymmdd>/<uuid>.html`) or absolute (a
+            # post-processed link for a web surface); both end in the same
+            # `<full-uuid>.html` stem, which is what the check reads.
             foreach ($m in [regex]::Matches($body, '\[([^\]]*)\]\(\s*<?([^)>\s]*)>?\s*\)')) {
                 $label = $m.Groups[1].Value.Trim()
                 $target = $m.Groups[2].Value
@@ -217,8 +221,18 @@ foreach ($r in $refLines) {
                 $stem = $matches[1].ToLowerInvariant()
                 if ($stem -notmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
                     Fail "sessions: transcript link '$target' must name the full session UUID, not '$stem'"
+                    continue
                 }
-                elseif ($label -and $label.ToLowerInvariant() -ne $stem.Substring(0, 8)) {
+                # A relative target must sit in this report's date folder; an
+                # absolute one is a rendering address, not a repo path.
+                $isAbsolute = $target -match '^(?:[a-z][a-z0-9+.-]*:)?//'
+                if (-not $isAbsolute) {
+                    $dir = ((Split-Path (($target -replace '\\', '/') -replace '/+', '/') -Parent) -replace '\\', '/')
+                    if ($dayCode -and $dir -and $dir -ne "sessions/$dayCode") {
+                        Fail "sessions: transcript link '$target' must live in sessions/$dayCode/ beside its report"
+                    }
+                }
+                if ($label -and $label.ToLowerInvariant() -ne $stem.Substring(0, 8)) {
                     Fail "sessions: transcript link label '$label' must be the 8-char id '$($stem.Substring(0, 8))' of $stem"
                 }
             }
@@ -309,7 +323,11 @@ if ($EvidenceJson -and (Test-Path $EvidenceJson)) {
 # ---- session grounding coverage (with -CoverageJson) ----
 # The receipt is a local audit artifact (git-ignored): it records this
 # checkout's session cwd paths. Pass it on the machine that generated the day;
-# a repository gate runs without it.
+# a repository gate runs without it. Coverage proves the EVIDENCE is complete;
+# it is not an export list. Only cited sessions own a transcript, and a cited
+# session is already required to have one above. An in-scope session the report
+# does not cite is a grounding-gap NOTE, never a failure: a session that
+# contributed nothing reportable is correctly absent from the report.
 if ($CoverageJson) {
     if (-not (Test-Path -LiteralPath $CoverageJson)) { Fail "coverage: receipt not found: $CoverageJson" }
     else {
@@ -322,6 +340,7 @@ if ($CoverageJson) {
             elseif (-not $cov.verified) { Fail 'coverage: receipt is unverified — pass every per-repo evidence file to Get-SessionCoverage.ps1 -EvidenceJson' }
             elseif (@($cov.missed).Count -gt 0) { Fail "coverage: in-scope session(s) missing from evidence: $(@($cov.missed) -join ', ')" }
             else {
+                $citedIds = @($mentioned | ForEach-Object { ([string]$_).ToLowerInvariant() } | Where-Object { $_ })
                 foreach ($sid in @($cov.inScopeIds)) {
                     if (-not $sid) { continue }
                     $sidL = ([string]$sid).ToLowerInvariant()
@@ -329,9 +348,13 @@ if ($CoverageJson) {
                         Fail "coverage: in-scope session id '$sidL' is not a full UUID"
                         continue
                     }
-                    if (-not (Test-Path -LiteralPath (Join-Path $sessionsDir "$sidL.html"))) {
-                        Fail "coverage: no transcript export 'sessions/$dayCode/$sidL.html' — run Export-SessionTranscripts.ps1 with -CoverageJson"
+                    # A citation may be the short id or the full UUID; either
+                    # shape cites the same session.
+                    $hit = $false
+                    foreach ($cid in $citedIds) {
+                        if ($cid -eq $sidL -or $sidL.StartsWith($cid) -or $cid.StartsWith($sidL)) { $hit = $true; break }
                     }
+                    if (-not $hit) { $uncited += $sidL }
                 }
             }
         }
@@ -341,6 +364,9 @@ if ($CoverageJson) {
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Output "FAIL: $_" }
     exit 1
+}
+if ($uncited.Count -gt 0) {
+    Write-Output "NOTE: $($uncited.Count) in-scope session(s) not cited by the report (grounded but not reportable): $($uncited -join ', ')"
 }
 Write-Output "PASS: $ReportPath"
 exit 0

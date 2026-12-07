@@ -4,7 +4,7 @@ description: "Generate a one-page daily report for one git user, grounded in a s
 user-invocable: true
 disable-model-invocation: true
 metadata:
-  version: 2.1.0
+  version: 2.2.0
   author: arisng
 ---
 
@@ -262,9 +262,16 @@ refused — two users on one day produce two folders, never one merged file.
 written, run `scripts/Export-SessionTranscripts.ps1 -ReportPath <path>
 -CoverageJson <receipt>`. It reads every session the body cites — a transcript
 link `[<8-char id>](sessions/<yymmdd>/<full-uuid>.html)` or a legacy prose
-``session `xxxxxxxx` `` (`grill session` is never exported) — plus every
-`inScope` session in the coverage receipt, cited or not, so each grounded
-session leaves one artifact.
+``session `xxxxxxxx` `` (`grill session` is never exported). **Only cited
+sessions get a transcript**; the day folder holds exactly what the report
+mentions, and any artifact the body no longer cites is pruned.
+
+Coverage stays a **gap report, not an export list**. An `inScope` session the
+report never cites is printed as a `NOTE` (grounded but not reportable) and
+leaves no file: a session that contributed nothing reportable is correctly
+absent from the report, so it never blocks the gate. Grounding completeness is
+proven by the receipt; it is never proven by writing files the report does not
+link.
 
 **The slug is always the full session UUID**, never the short form the prose
 shows. A session cited by its 8-char id exports to
@@ -274,13 +281,24 @@ today still resolves after a rerun. Only a session this machine cannot resolve
 keeps the short name: its full UUID is exactly what the machine does not hold,
 and its page is the honest "not available" notice.
 
+**Link form — relative by default, absolute when the surface needs it.** A
+relative target resolves against whatever renders the report: correct on a git
+file view or a served folder, wrong inside a web app that renders the report at
+its own route (the browser turns `sessions/261203/<uuid>.html` into
+`/sessions/261203/<uuid>.html` and 404s). Pass `-BaseUrl <url>` to rewrite each
+link to `<BaseUrl>/sessions/<yymmdd>/<full-uuid>.html`, or `-LinkMap <json>`
+(`{"<uuid>"|"<8-char id>": "<url>"}`) for exact per-session addresses; the map
+wins over the base. The rewrite edits the report in place and the receipt
+reports `linksRewritten`. Without either flag the links stay relative, so the
+default never bakes one machine's host into a committed report.
+
 The session data comes from **this machine's** Copilot state
 (`$env:COPILOT_HOME`, else `~/.copilot`): `events.jsonl` first, then the
 session store. A session this machine does not hold gets an explicit
 "not available" notice page instead of a silent skip. The JSON receipt
-reports `total` / `exported` / `notice` / `kept` / `pruned` — quote it in the
-report-back. Existing exports are never rewritten (pass `-Refresh` to
-re-export).
+reports `total` / `exported` / `notice` / `kept` / `pruned` / `uncited` /
+`linksRewritten` — quote it in the report-back. Existing exports are never
+rewritten (pass `-Refresh` to re-export).
 
 **What gets committed.** The turns-only `.html` transcripts ARE committed —
 that is what lets a report link its own session files and a reader open them
@@ -333,15 +351,37 @@ rename it into this folder/naming before updating.
   budget, report-to-canonical glossary
   consistency, and — with the coverage receipt — grounding completeness (a
   receipt that is missing, unverified, or lists missed in-scope sessions
-  fails, as does an in-scope session without a transcript export under its
-  full UUID). The receipt is git-ignored, so a repository gate passes it only
-  where the local artifact exists. Failures are line-specific.
+  fails). An in-scope session the report never cites prints a `NOTE` and does
+  not fail: the session is grounded, simply not reportable. The receipt is
+  git-ignored, so a repository gate passes it only where the local artifact
+  exists. Failures are line-specific.
 - Report back: the active mode (`single` or `multi`, plus the tower path in
   multi), the file path, counts (N Completed, M Active), created/updated
   stamps, the glossary receipt, the transcript-export receipt
-  (`exported`/`notice`/`kept`), the coverage receipt's
-  `inScope`/`outOfScope`/`unattributed`/`complete` counts, and any grounding
-  gap.
+  (`exported`/`notice`/`kept`/`pruned`/`uncited`/`linksRewritten`), the
+  coverage receipt's `inScope`/`outOfScope`/`unattributed`/`complete` counts,
+  and any grounding gap.
+
+**Link recipe when the report is read in a web app.** A relative transcript
+target resolves against the app's route (`/sessions`) and 404s, because the
+app does not serve the report's folder. The transcripts ARE committed, so name
+them with the address that actually serves them, at export time — never by
+hand-editing the report:
+
+```powershell
+# Static host that serves the committed files (git host, Pages, object storage)
+scripts/Export-SessionTranscripts.ps1 -ReportPath <path> -CoverageJson <receipt> `
+  -BaseUrl 'https://raw.githubusercontent.com/<owner>/<home-repo>/main/reports/daily/<user>'
+
+# Exact per-session addresses (wins over -BaseUrl for any id it names)
+scripts/Export-SessionTranscripts.ps1 -ReportPath <path> `
+  -LinkMap '{"<full-uuid>": "https://files.example.com/<fileId>"}'
+```
+
+Both rewrite the report in place, keep the 8-char label, and report
+`linksRewritten`; no flag leaves links relative, so a committed report never
+bakes one machine's host. A provider that renders the report at its own route
+but never serves `sessions/` needs its own route — a host feature, not a fix.
 
 ## Batch mode (backfill)
 
@@ -375,11 +415,11 @@ single-day path** — no separate rendering logic:
 | `scripts/Get-ReportManifest.ps1` | Resolves the per-machine manifest: active mode, tower (home repo), and watched repo full paths with origin name and existence; `-Optional` makes an absent manifest a single-mode answer. |
 | `scripts/Get-GitProof.ps1` | Single-day, author-filtered, checkpoint-excluding git evidence as JSON. |
 | `scripts/Get-SessionEvidence.ps1` | Single-day Copilot session evidence, scoped to the current repository by repository key or cwd (exact match only, no unfiltered queries); optional `-CloudJson` merge. |
-| `scripts/Get-SessionCoverage.ps1` | Per-day cross-check of the store against the watched set: classifies every session (inScope / outOfScope / unattributed) and, with `-EvidenceJson`, diffs in-scope ids against what evidence returned; emits the coverage receipt for export and validation. |
-| `scripts/Export-SessionTranscripts.ps1` | Exports every session a rendered report cites — a transcript link or a legacy prose id — plus every `inScope` coverage-receipt session with `-CoverageJson`, always to `sessions/<yymmdd>/<full-session-uuid>.html` grouped by the report's date (events store first, session-store fallback, honest notice page when absent on this machine; a stale short-form file is pruned once the full UUID exists); `-ListOnly` feeds the validator. Drives `export-copilot-transcript.py`. |
+| `scripts/Get-SessionCoverage.ps1` | Per-day cross-check of the store against the watched set: classifies every session (inScope / outOfScope / unattributed) and, with `-EvidenceJson`, diffs in-scope ids against what evidence returned; emits the coverage receipt. The receipt proves grounding completeness; it is never an export list. |
+| `scripts/Export-SessionTranscripts.ps1` | Exports every session a rendered report cites — a transcript link or a legacy prose id — always to `sessions/<yymmdd>/<full-session-uuid>.html` grouped by the report's date (events store first, session-store fallback, honest notice page when absent on this machine); prunes every short-form orphan and every artifact the report does not cite so the folder lists exactly what the body mentions; with `-CoverageJson` reports uncited in-scope sessions instead of exporting them; `-BaseUrl`/`-LinkMap` post-process the report's links into absolute URLs for a surface that does not serve the report's folder; `-ListOnly` feeds the validator. Drives `export-copilot-transcript.py`. |
 | `scripts/Merge-Glossary.ps1` | All canonical-glossary mechanics: parse, validate, upsert, sort, atomic write, JSON receipt; `-Validate` shared with the test script. |
 | `scripts/Invoke-DailyReportBatch.ps1` | Backfill loop: date enumeration, skip/regenerate policy, per-day evidence, isolation. |
-| `scripts/Test-DailyReport.ps1` | Read-only validator for report + glossary against the pinned formats; `-EvidenceJson` adds empty-source honesty, `-CoverageJson` adds grounding-completeness enforcement. |
+| `scripts/Test-DailyReport.ps1` | Read-only validator for report + glossary against the pinned formats; `-EvidenceJson` adds empty-source honesty, `-CoverageJson` adds grounding-completeness enforcement (an uncited in-scope session prints a `NOTE`, it never fails). |
 
 Relationship: `Get-ReportManifest → batch → (per day: Get-GitProof +
 Get-SessionEvidence per repository in scope, then Get-SessionCoverage

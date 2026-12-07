@@ -185,7 +185,7 @@ updated: $stamp
         "$out" | Should -Match 'PASS'
     }
 
-    It 'passes with a verified coverage receipt whose in-scope sessions all have transcripts' {
+    It 'passes with a verified coverage receipt whose in-scope session the report cites' {
         $r = New-Fixture '2026-11-10 13:57 +07:00'
         $cov = New-CoverageReceipt $r '{"schema":1,"date":"2026-11-10","verified":true,"missed":[],"inScopeIds":["16f5c5b5-1111-4222-8333-444444444444"],"outOfScope":[],"unattributed":[]}'
         $out = & $tester -ReportPath $r -GitUser 'alice' -Date '2026-11-10' -CoverageJson $cov 2>&1
@@ -209,12 +209,13 @@ updated: $stamp
         "$out" | Should -Match 'coverage: in-scope session\(s\) missing from evidence'
     }
 
-    It 'fails when an in-scope session has no transcript export' {
+    It 'notes an in-scope session the report never cites without failing the gate' {
         $r = New-Fixture '2026-11-10 13:57 +07:00'
         $cov = New-CoverageReceipt $r '{"schema":1,"date":"2026-11-10","verified":true,"missed":[],"inScopeIds":["deadbeef-0000-4222-8333-444444444444"],"outOfScope":[],"unattributed":[]}'
         $out = & $tester -ReportPath $r -GitUser 'alice' -Date '2026-11-10' -CoverageJson $cov 2>&1
-        $LASTEXITCODE | Should -Be 1
-        "$out" | Should -Match 'coverage: no transcript export'
+        $LASTEXITCODE | Should -Be 0
+        "$out" | Should -Match 'PASS'
+        "$out" | Should -Match 'not cited by the report'
         "$out" | Should -Match 'deadbeef-0000-4222-8333-444444444444'
     }
 

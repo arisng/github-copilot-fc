@@ -178,14 +178,15 @@ updated: 2026-11-17 16:00 +07:00
         { & $export -ReportPath $r -CopilotHome $fxHome } | Should -Throw -ExpectedMessage '*beside its report*'
     }
 
-    It 'exports a coverage-receipt session the report never cites' {
+    It 'never exports a coverage-receipt session the report does not cite' {
         $r = New-Report '- **Refs:** check `task test` → PASS'
         $cov = Join-Path $TestDrive 'cov.json'
         '{"schema":1,"date":"2026-11-17","verified":true,"missed":[],"inScopeIds":["ccccdddd-0000-4000-8000-000000000001"]}' | Set-Content $cov
         $j = (& $export -ReportPath $r -CopilotHome $fxHome -CoverageJson $cov | Out-String) | ConvertFrom-Json
         $LASTEXITCODE | Should -Be 0
-        $j.total | Should -Be 1
-        (Get-Content (Join-Path (Get-SessDir $r) "$dbFull.html") -Raw) | Should -Match 'DB answer'
+        $j.total | Should -Be 0
+        @($j.uncited) | Should -Be @($dbFull)
+        Test-Path (Join-Path (Get-SessDir $r) "$dbFull.html") | Should -BeFalse
     }
 
     It 'keeps one artifact when a receipt repeats a cited session by short id' {
@@ -194,36 +195,93 @@ updated: 2026-11-17 16:00 +07:00
         '{"schema":1,"date":"2026-11-17","verified":true,"missed":[],"inScopeIds":["ccccdddd-0000-4000-8000-000000000001"]}' | Set-Content $cov
         $j = (& $export -ReportPath $r -CopilotHome $fxHome -CoverageJson $cov | Out-String) | ConvertFrom-Json
         $j.total | Should -Be 1
+        @($j.uncited).Count | Should -Be 0
         $sessionsDir = Get-SessDir $r
         Test-Path (Join-Path $sessionsDir "$dbFull.html") | Should -BeTrue
         Test-Path (Join-Path $sessionsDir 'ccccdddd.html') | Should -BeFalse
         @(Get-ChildItem $sessionsDir -Filter '*.html' -File).Count | Should -Be 1
     }
 
-    It 'sweeps an orphan short-form file whose full-UUID peer exists' {
+    It 'names an in-scope session the report never cites instead of exporting it' {
         $r = New-Report '- **Refs:** check `task test` → PASS'
+        $cov = Join-Path $TestDrive 'cov.json'
+        '{"schema":1,"date":"2026-11-17","verified":true,"missed":[],"inScopeIds":["ccccdddd-0000-4000-8000-000000000001"]}' | Set-Content $cov
+        $j = (& $export -ReportPath $r -CopilotHome $fxHome -CoverageJson $cov | Out-String) | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $j.total | Should -Be 0
+        @($j.exported).Count | Should -Be 0
+        @($j.uncited) | Should -Be @($dbFull)
+        Test-Path (Join-Path (Split-Path $r -Parent) 'sessions') | Should -BeFalse
+    }
+
+    It 'prunes a transcript the report no longer cites' {
+        $r = New-Report '- **Refs:** session `aaaaBBBB`'
+        $sessionsDir = Get-SessDir $r
+        New-Item -ItemType Directory -Force -Path $sessionsDir | Out-Null
+        $stale = Join-Path $sessionsDir 'feedface-2222-4222-8333-444444444444.html'
+        [IO.File]::WriteAllText($stale, '<html>uncited</html>')
+        $j = (& $export -ReportPath $r -CopilotHome $fxHome | Out-String) | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        Test-Path $stale | Should -BeFalse
+        @($j.pruned | Where-Object { $_.status -eq 'pruned-uncited' }).Count | Should -Be 1
+    }
+
+    It 'rewrites cited links to absolute URLs with -BaseUrl' {
+        $r = New-Report $refsLinks
+        $j = (& $export -ReportPath $r -CopilotHome $fxHome -BaseUrl 'https://showroom.example.com/transcripts' | Out-String) | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $j.linksRewritten | Should -Be 2
+        $txt = [IO.File]::ReadAllText($r)
+        $txt.Contains("https://showroom.example.com/transcripts/sessions/261117/$evFull.html") | Should -BeTrue
+        $txt.Contains("https://showroom.example.com/transcripts/sessions/261117/$dbFull.html") | Should -BeTrue
+        # the visible 8-char label is untouched
+        $txt.Contains("[$($evFull.Substring(0,8))](") | Should -BeTrue
+    }
+
+    It 'prefers an exact -LinkMap URL over -BaseUrl' {
+        $r = New-Report $refsLinks
+        $map = Join-Path $TestDrive 'links.json'
+        (@{ $evFull = 'https://app.example.com/files/transcript-a'; "$($dbFull.Substring(0,8))" = 'https://app.example.com/files/transcript-b' } | ConvertTo-Json) | Set-Content $map
+        $j = (& $export -ReportPath $r -CopilotHome $fxHome -LinkMap $map -BaseUrl 'https://ignored.example.com' | Out-String) | ConvertFrom-Json
+        $j.linksRewritten | Should -Be 2
+        $txt = [IO.File]::ReadAllText($r)
+        $txt.Contains('https://app.example.com/files/transcript-a') | Should -BeTrue
+        $txt.Contains('https://app.example.com/files/transcript-b') | Should -BeTrue
+        $txt.Contains('ignored.example.com') | Should -BeFalse
+    }
+
+    It 'leaves links relative when no rewrite option is passed' {
+        $r = New-Report $refsLinks
+        $before = [IO.File]::ReadAllText($r)
+        $j = (& $export -ReportPath $r -CopilotHome $fxHome | Out-String) | ConvertFrom-Json
+        $j.linksRewritten | Should -Be 0
+        [IO.File]::ReadAllText($r) | Should -Be $before
+    }
+
+    It 'keeps the cited transcript and prunes an orphan short-form peer' {
+        $r = New-Report "- **Refs:** [$($evFull.Substring(0,8))](sessions/261117/$evFull.html)"
         $sessionsDir = Get-SessDir $r
         New-Item -ItemType Directory -Force -Path $sessionsDir | Out-Null
         [IO.File]::WriteAllText((Join-Path $sessionsDir 'feedface.html'), '<html>old short</html>')
         [IO.File]::WriteAllText((Join-Path $sessionsDir 'feedface-2222-4222-8333-444444444444.html'), '<html>full</html>')
         $j = (& $export -ReportPath $r -CopilotHome $fxHome | Out-String) | ConvertFrom-Json
         $LASTEXITCODE | Should -Be 0
-        $j.total | Should -Be 0
-        @($j.pruned).Count | Should -Be 1
         Test-Path (Join-Path $sessionsDir 'feedface.html') | Should -BeFalse
-        Test-Path (Join-Path $sessionsDir 'feedface-2222-4222-8333-444444444444.html') | Should -BeTrue
+        Test-Path (Join-Path $sessionsDir 'feedface-2222-4222-8333-444444444444.html') | Should -BeFalse
+        Test-Path (Join-Path $sessionsDir "$evFull.html") | Should -BeTrue
+        @($j.pruned).Count | Should -Be 2
     }
 
-    It 'never sweeps a short file whose prefix is ambiguous' {
-        $r = New-Report '- **Refs:** check `task test` → PASS'
+    It 'never prunes the transcript the report cites even when its prefix is ambiguous' {
+        $r = New-Report "- **Refs:** [$($evFull.Substring(0,8))](sessions/261117/$evFull.html)"
         $sessionsDir = Get-SessDir $r
         New-Item -ItemType Directory -Force -Path $sessionsDir | Out-Null
-        [IO.File]::WriteAllText((Join-Path $sessionsDir 'feedface.html'), '<html>short</html>')
         [IO.File]::WriteAllText((Join-Path $sessionsDir 'feedface-2222-4222-8333-444444444444.html'), '<html>a</html>')
         [IO.File]::WriteAllText((Join-Path $sessionsDir 'feedface-3333-4222-8333-444444444444.html'), '<html>b</html>')
         $j = (& $export -ReportPath $r -CopilotHome $fxHome | Out-String) | ConvertFrom-Json
-        @($j.pruned).Count | Should -Be 0
-        @(Get-ChildItem $sessionsDir -Filter '*.html' -File).Count | Should -Be 3
+        $LASTEXITCODE | Should -Be 0
+        Test-Path (Join-Path $sessionsDir "$evFull.html") | Should -BeTrue
+        @(Get-ChildItem $sessionsDir -Filter '*.html' -File).Count | Should -Be 1
     }
 
     It 'fails loudly when the coverage receipt is missing' {

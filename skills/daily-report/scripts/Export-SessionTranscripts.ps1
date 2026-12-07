@@ -34,13 +34,26 @@
   moment the data becomes resolvable here. A leftover short-form file for a
   session that now exports under its full UUID is pruned, so one session never
   leaves two artifacts. The JSON receipt reports
-  {total, exported, notice, kept, pruned}.
+  {total, exported, notice, kept, pruned, uncited}. Existing exports are never
+  rewritten (pass -Refresh to re-export).
 
-  -ListOnly prints the cited ids (one per line) and stops before any store or
-  Python access; Test-DailyReport.ps1 uses it to enforce the exports.
-  -CoverageJson <receipt> additionally exports every in-scope session of the
-  day from Get-SessionCoverage.ps1, cited or not, so each grounded session
-  leaves an artifact under its full UUID.
+  ONLY cited sessions get a transcript. Every other `.html` in the day folder
+  is pruned, so the folder lists exactly what the report mentions and a rerun
+  converges instead of accreting. -CoverageJson <receipt> never adds exports:
+  it reports the in-scope sessions the report does not cite as `uncited`, which
+  is the grounding gap a reader must see, not a file to write.
+
+  -BaseUrl <url> post-processes the report's links into absolute URLs
+  (`<BaseUrl>/sessions/<yymmdd>/<full-uuid>.html`) so a rendering surface that
+  does not serve the report's own folder — a web app resolved against its own
+  route, where a relative target 404s — still reaches the transcript.
+  -LinkMap <json> supplies exact per-session URLs ({"<id>": "<url>"}), which
+  wins over -BaseUrl. Both rewrite the report in place and report
+  `linksRewritten`; without either, links stay relative and resolve on any
+  surface that serves the report's folder (a git file view, a local folder).
+
+  -ListOnly prints the cited ids (one per line) and stops before any store,
+  Python, or rewrite access; Test-DailyReport.ps1 uses it to enforce exports.
 .EXAMPLE
   .\Export-SessionTranscripts.ps1 -ReportPath ..\..\..\reports\daily\alice\261117.md
 .EXAMPLE
@@ -54,6 +67,8 @@ param(
     [string]$CopilotHome = "",
     [string]$Python = "",
     [string]$CoverageJson = "",
+    [string]$BaseUrl = "",
+    [string]$LinkMap = "",
     [switch]$Refresh,
     [switch]$ListOnly
 )
@@ -133,7 +148,12 @@ foreach ($c in $cited) {
         exit 1
     }
     $targetDir = ((Split-Path (($c.target -replace '\\', '/') -replace '/+', '/') -Parent) -replace '\\', '/')
-    if ($targetDir -and $targetDir -ne "sessions/$dayCode") {
+    # An absolute target is a post-processed link (-BaseUrl / -LinkMap): the
+    # surface that renders the report serves transcripts from its own host, so
+    # the physical folder is not where the browser lands. Only a relative
+    # target must sit beside its report.
+    $isAbsolute = $c.target -match '^(?:[a-z][a-z0-9+.-]*:)?//'
+    if (-not $isAbsolute -and $targetDir -and $targetDir -ne "sessions/$dayCode") {
         Write-Error "transcript link '$($c.target)' must live in sessions/$dayCode/ beside its report."
         exit 1
     }
@@ -142,8 +162,11 @@ foreach ($c in $cited) {
 $mentioned = @($cited | ForEach-Object { $_.id })
 if ($ListOnly) { $mentioned; exit 0 }
 
-# Coverage union: every in-scope session of the day gets an export, cited or
-# not. Applied after -ListOnly so the validator's citation list stays exact.
+# Coverage is a GAP REPORT, never an export source: only cited sessions get a
+# transcript. An in-scope session the report does not cite is named `uncited`
+# so the reader sees the grounding gap instead of a folder full of artifacts
+# the report never mentions.
+$uncited = @()
 if ($CoverageJson) {
     if (-not (Test-Path -LiteralPath $CoverageJson)) { Write-Error "coverage receipt not found: $CoverageJson"; exit 1 }
     $cov = Get-Content -LiteralPath $CoverageJson -Raw | ConvertFrom-Json
@@ -156,7 +179,7 @@ if ($CoverageJson) {
             if ($id.Length -gt 8 -and $id.StartsWith($existing)) { $dup = $true; break }
             if ($existing.Length -gt 8 -and $existing.StartsWith($id)) { $dup = $true; break }
         }
-        if (-not $dup) { $cited += [pscustomobject]@{ id = $id; target = $null; form = 'coverage' } }
+        if (-not $dup) { $uncited += $id }
     }
 }
 
@@ -180,9 +203,65 @@ function Invoke-OrphanSweep([object[]]$AlreadyPruned) {
     return $found
 }
 
+# ---- phase 5 helper: uncited sweep ----
+# The report's day folder holds the transcripts its body cites and nothing
+# else. An artifact left by an older run for a session the report no longer
+# mentions is pruned, so a reader never opens a day folder that lists more
+# sessions than the report does. KeepSlugs is the set the plan writes.
+function Invoke-UncitedSweep([object[]]$AlreadyPruned, [string[]]$KeepSlugs = @()) {
+    $found = @()
+    if (-not (Test-Path -LiteralPath $sessionsDir)) { return $found }
+    $keep = @{}
+    foreach ($k in @($KeepSlugs)) { if ($k) { $keep[$k.ToLowerInvariant()] = $true } }
+    foreach ($f in @(Get-ChildItem -LiteralPath $sessionsDir -Filter '*.html' -File)) {
+        if ($keep.ContainsKey($f.BaseName.ToLowerInvariant())) { continue }
+        if (@($AlreadyPruned | Where-Object { $_['path'] -eq $f.FullName }).Count -gt 0) { continue }
+        Remove-Item -LiteralPath $f.FullName -Force
+        $found += [ordered]@{ id = $f.BaseName; slug = $f.BaseName; status = 'pruned-uncited'; path = $f.FullName }
+    }
+    return $found
+}
+
+# ---- link post-processing (opt-in) ----
+# A relative target resolves against whatever surface renders the report. On a
+# git host or a folder that serves the report's own directory that is correct.
+# On a web app the report renders inside a route (`/sessions`), so the relative
+# target becomes `/sessions/<yymmdd>/<uuid>.html` and 404s. Naming the
+# transcripts absolutely — -BaseUrl for a static host, -LinkMap for exact
+# per-session URLs — is the only fix that survives both surfaces.
+function Invoke-LinkRewrite([string]$Text) {
+    $map = @{}
+    if ($LinkMap) {
+        if (-not (Test-Path -LiteralPath $LinkMap)) { Write-Error "link map not found: $LinkMap"; exit 1 }
+        $m = Get-Content -LiteralPath $LinkMap -Raw | ConvertFrom-Json
+        foreach ($p in @($m.PSObject.Properties)) { $map[$p.Name.ToLowerInvariant()] = [string]$p.Value }
+    }
+    $base = if ($BaseUrl) { $BaseUrl.TrimEnd('/') } else { '' }
+    if (-not $base -and $map.Count -eq 0) { return @{ text = $Text; count = 0 } }
+
+    $count = 0
+    $rx = [regex]::new('(\[[^\]]*\]\()\s*<?sessions/' + [regex]::Escape($dayCode) + '/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.html>?\s*(\))', 'IgnoreCase')
+    $sb = [System.Text.StringBuilder]::new()
+    $last = 0
+    foreach ($m in $rx.Matches($Text)) {
+        [void]$sb.Append($Text.Substring($last, $m.Index - $last))
+        $id = $m.Groups[2].Value.ToLowerInvariant()
+        $url = $null
+        if ($map.ContainsKey($id)) { $url = $map[$id] }
+        elseif ($map.ContainsKey($id.Substring(0, 8))) { $url = $map[$id.Substring(0, 8)] }
+        elseif ($base) { $url = "$base/sessions/$dayCode/$id.html" }
+        if ($url) { $count++; [void]$sb.Append($m.Groups[1].Value).Append($url).Append($m.Groups[3].Value) }
+        else { [void]$sb.Append($m.Value) }
+        $last = $m.Index + $m.Length
+    }
+    [void]$sb.Append($Text.Substring($last))
+    return @{ text = $sb.ToString(); count = $count }
+}
+
 if ($cited.Count -eq 0) {
     $orphans = @(Invoke-OrphanSweep @())
-    [ordered]@{ report = $ReportPath; sessionsDir = $sessionsDir; total = 0; exported = @(); notice = @(); kept = @(); pruned = $orphans } | ConvertTo-Json -Depth 6
+    $extra = @(Invoke-UncitedSweep $orphans)
+    [ordered]@{ report = $ReportPath; sessionsDir = $sessionsDir; total = 0; exported = @(); notice = @(); kept = @(); pruned = @($orphans + $extra); uncited = @($uncited); linksRewritten = 0 } | ConvertTo-Json -Depth 6
     exit 0
 }
 
@@ -371,17 +450,33 @@ finally {
     else { $env:COPILOT_HOME = $savedCopilotHome }
 }
 
-# ---- phase 5: orphan short-form sweep ----
+# ---- phase 5: sweeps ----
+# A short-form orphan is pruned when exactly one full-UUID peer exists. Then any
+# artifact the report does not cite is pruned: the folder must list only the
+# sessions the report mentions.
 $pruned += @(Invoke-OrphanSweep $pruned)
+$keepSlugs = @($plan | ForEach-Object { $_.slug })
+$pruned += @(Invoke-UncitedSweep $pruned $keepSlugs)
+
+# ---- phase 6: link post-processing (opt-in, report rewritten in place) ----
+$linksRewritten = 0
+if ($BaseUrl -or $LinkMap) {
+    $rw = Invoke-LinkRewrite ([IO.File]::ReadAllText($ReportPath))
+    $linksRewritten = [int]$rw.count
+    if ($linksRewritten -gt 0) { [IO.File]::WriteAllText($ReportPath, $rw.text) }
+    elseif ($BaseUrl) { Write-Warning "link rewrite: no cited transcript link was rewritten (report '$ReportPath')" }
+}
 
 # ---- receipt ----
 [ordered]@{
-    report      = $ReportPath
-    sessionsDir = $sessionsDir
-    total       = $cited.Count
-    exported    = @($entries | Where-Object { $_['status'] -eq 'exported' })
-    notice      = @($entries | Where-Object { $_['status'] -eq 'notice' })
-    kept        = @($entries | Where-Object { $_['status'] -eq 'kept' })
-    pruned      = @($pruned)
+    report         = $ReportPath
+    sessionsDir    = $sessionsDir
+    total          = $cited.Count
+    exported       = @($entries | Where-Object { $_['status'] -eq 'exported' })
+    notice         = @($entries | Where-Object { $_['status'] -eq 'notice' })
+    kept           = @($entries | Where-Object { $_['status'] -eq 'kept' })
+    pruned         = @($pruned)
+    uncited        = @($uncited)
+    linksRewritten = $linksRewritten
 } | ConvertTo-Json -Depth 6
 exit 0
