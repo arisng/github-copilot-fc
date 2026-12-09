@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.8.0
+  version: 2.8.1
   author: arisng
 ---
 
@@ -411,10 +411,11 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
 - **Freshness is advisory by design:** the `asOf` epoch is baked into `SUMMARY`
   and the lookback window anchors to it, so a committed snapshot is a frozen,
   offline-verifiable artifact — `render -Check` byte-compares unchanged in both
-  modes. There is **no `-MaxAgeHours` switch and no enforcement of
-  `treeFreshnessHours`** (the manifest key is stored for future use only); the
-  freshness policy that exists is *run the sync* (step 1's refresh) when the
-  snapshot may be old.
+  modes. There is **no `-MaxAgeHours` switch and no blocking enforcement**;
+  `treeFreshnessHours`, when set, makes the sync print a warning when the
+  snapshot it is about to replace is older than that many hours (it never
+  blocks). The freshness policy that always exists is *run the sync* (step 1's
+  refresh) when the snapshot may be old.
 
 The HTML is rendered from `assets/tree-template.html` + the parsed tree — never
 edited by hand; `-Check` fails when either the template or the tree moved without a
@@ -429,10 +430,10 @@ so every generated `.issues/tree.html` states which template built it.
   `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
   re-fingerprints the template and refuses downgrades). Until you do, every render and
   `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
-  ship. Current template is **v1.1.0** (snapshot banner, hide-closed toggle,
-  github-variant footer) — consumer drift detection covers those changes too: a
-  page generated before the upgrade reports `version drift` and the patch is the
-  same re-render.
+  ship. Current template is **v1.3.1** (preset switcher, snapshot banner,
+  hide-closed toggle, github-variant footer) — consumer drift detection covers
+  those changes too: a page generated before the upgrade reports
+  `version drift` and the patch is the same re-render.
 - **Consumer repos detect drift at `-Check`**, before data staleness: the embedded version
   is compared against the installed template's recorded one —
   `version drift: generated with template vX, current template is vY` means a skill

@@ -1081,3 +1081,37 @@ def test_render_fails_on_an_orphan_snapshot(tmp_path: Path, pwsh_exe: str, skill
     rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
     assert rnd.returncode == 1
     assert "orphan snapshot '.issues/tree.retired.md'" in rnd.stdout, rnd.stdout
+
+def test_freshness_hours_warns_when_the_previous_snapshot_is_old(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # treeFreshnessHours is advisory: an old committed snapshot is reported,
+    # never blocked, and the sync still writes the fresh one.
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(treeFreshnessHours=1))
+    (repo / ".issues").mkdir()
+    (repo / ".issues" / "tree.md").write_text(
+        "SUMMARY|themes=1|issues=1|total=1|asOfEpoch=1000000000"
+        "|P0=0|P1=0|P2=0|P3=0|blocked=0|cap=300|lookback=365\n",
+        encoding="utf-8",
+    )
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "warning: previous snapshot .issues/tree.md was" in out.stdout
+    assert "threshold 1h" in out.stdout
+
+
+def test_freshness_hours_is_silent_for_a_fresh_snapshot(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(treeFreshnessHours=24))
+    (repo / ".issues").mkdir()
+    (repo / ".issues" / "tree.md").write_text(
+        "SUMMARY|themes=1|issues=1|total=1|asOfEpoch=4102444800"
+        "|P0=0|P1=0|P2=0|P3=0|blocked=0|cap=300|lookback=365\n",
+        encoding="utf-8",
+    )
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "previous snapshot" not in out.stdout

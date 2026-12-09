@@ -278,6 +278,19 @@ if ($names -contains 'treeMinPriority' -and -not [string]::IsNullOrWhiteSpace([s
         exit 1
     }
 }
+# Freshness is advisory: it warns when the previous snapshot's asOf is older
+# than this many hours, so a stale committed view is noticed before it is
+# trusted. It never blocks (the snapshot is a frozen, offline-verifiable
+# artifact) and the new snapshot always carries the current asOf.
+$treeFreshnessHours = 0
+if ($names -contains 'treeFreshnessHours' -and $null -ne $manifest.treeFreshnessHours) {
+    $parsedFresh = 0
+    if (-not [int]::TryParse([string]$manifest.treeFreshnessHours, [ref]$parsedFresh) -or $parsedFresh -lt 1) {
+        "sync-github-tree: treeFreshnessHours must be a positive integer (got '$($manifest.treeFreshnessHours)')"
+        exit 1
+    }
+    $treeFreshnessHours = $parsedFresh
+}
 $repoName = ''
 if (-not [string]::IsNullOrWhiteSpace($Repo)) {
     $repoName = $Repo.Trim()
@@ -360,6 +373,21 @@ foreach ($presetEntry in $presetList) {
     }
 
     $warnings = [System.Collections.Generic.List[string]]::new()
+    # Advisory freshness: the snapshot being replaced states its own asOf, so
+    # an old committed view is reported (never blocked) before it is trusted.
+    if ($treeFreshnessHours -gt 0 -and (Test-Path -LiteralPath $treePath)) {
+        $previousSummary = Select-String -LiteralPath $treePath -Pattern '^SUMMARY\|' -List | Select-Object -First 1
+        if ($previousSummary) {
+            $prevMatch = [regex]::Match($previousSummary.Line, 'asOfEpoch=(\d+)')
+            if ($prevMatch.Success) {
+                $prevAsOf = [long]$prevMatch.Groups[1].Value
+                $ageHours = [math]::Round(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $prevAsOf) / 3600.0, 1)
+                if ($ageHours -gt $treeFreshnessHours) {
+                    $warnings.Add("previous snapshot $treeLabel was ${ageHours}h old (threshold ${treeFreshnessHours}h) - view may be stale until this sync lands")
+                }
+            }
+        }
+    }
     # A `theme*` label is the retired grouping model (references/ADR-0001): it is a
     # hard error naming the fix, not a warning, so a consumer migrating cannot
     # mistake "ignored" for "still working".

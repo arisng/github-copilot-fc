@@ -112,7 +112,7 @@ Enforced by `issue-tracker-init.ps1`. Reference: [manifest-schema.md](manifest-s
 | `treeSource` | rejected | yes (`github`) | rejected |
 | `treeFile` | yes (default) | yes (committed snapshot; default `.issues/tree.md`) | rejected |
 | `treeMaxIssues`, `treeLookbackDays`, `treeIncludeClosed`, `treeMinPriority`, `issueQuery`, `githubQueryPresets` | rejected | yes | rejected |
-| `treeFreshnessHours` | rejected | **stored-only** — no script reads it, so it gates nothing | rejected |
+| `treeFreshnessHours` | rejected | yes (advisory) | rejected |
 | `repo` | **ignored** | required | **ignored** |
 | `org`, `project` | **ignored** | **ignored** | required |
 | `gitRemoteHost`, `gitRemoteUrl` | evidence | evidence | evidence |
