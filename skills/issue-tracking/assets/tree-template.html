@@ -759,6 +759,9 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   function renderPresetChips() {
     var box = document.getElementById("presets");
     if (!box || PRESETS.length < 2) return;
+    // Re-render after a switch: without the clear, every click appended
+    // another full set of chips (the "more presets appeared" bug).
+    box.textContent = "";
     PRESETS.forEach(function (p) {
       var b = el("button", "preset");
       b.type = "button";

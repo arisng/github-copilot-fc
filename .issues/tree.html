@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="issue-tracking skill - render-issue-tree.ps1">
-<meta name="tree-template-version" content="1.3.5">
+<meta name="tree-template-version" content="1.3.6">
 <title>Issue tree</title>
 <style>
 :root {
@@ -237,7 +237,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   <footer>
     <span id="foot-gen">Generated from <code id="foot-src"></code> — edit issues, not this file.</span><span id="foot-sep"><br>
     Regenerate: <code>pwsh &lt;skill-folder&gt;/scripts/render-issue-tree.ps1</code></span>
-    — template v<code>1.3.5</code>
+    — template v<code>1.3.6</code>
   </footer>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -759,6 +759,9 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   function renderPresetChips() {
     var box = document.getElementById("presets");
     if (!box || PRESETS.length < 2) return;
+    // Re-render after a switch: without the clear, every click appended
+    // another full set of chips (the "more presets appeared" bug).
+    box.textContent = "";
     PRESETS.forEach(function (p) {
       var b = el("button", "preset");
       b.type = "button";

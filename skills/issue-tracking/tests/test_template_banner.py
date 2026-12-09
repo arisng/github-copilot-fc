@@ -385,6 +385,9 @@ def test_preset_switcher_static_contract() -> None:
     # Chips render only for real multi-preset data, and each chip carries its
     # own snapshot count - the switch rebuilds from that preset, never filters.
     assert 'if (!box || PRESETS.length < 2) return;' in text
+    # The chip row is rebuilt on every switch: appending without clearing
+    # duplicated the whole set on each click.
+    assert 'box.textContent = "";' in text
     assert "var PRESETS = Array.isArray(DATA.presets) && DATA.presets.length ? DATA.presets : [DATA];" in text
     assert 'PRESETS.forEach(function (p) { if (p.name && p.name === DATA.defaultPreset) activePreset = p; });' in text
     assert 'activePreset.themes.forEach(function (th) {' in text
