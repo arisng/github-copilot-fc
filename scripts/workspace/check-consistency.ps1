@@ -19,9 +19,11 @@
         candidate 4; file-name exceptions that toolchains own, such as
         pytest test_*.py and waza trigger_tests.yaml, stay prose)
       - issue-tracking tree-template.html must match the fingerprint in
-        assets/tree-template.version.json (FAIL; an edit without a version
-        bump would only surface in consumer repos at render time - retro
-        2026-11-20)
+        assets/tree-template.version.json, and every "Current template is
+        **vX.Y.Z**" prose claim in the skill docs must equal the recorded
+        version (FAIL; an edit without a version bump would only surface in
+        consumer repos at render time, and a stale prose number is read as
+        fact by the next agent - retro 2026-11-20, 2026-12-09)
       - steering files (.github/copilot-instructions.md, git-scope docs,
         AGENTS.md/CLAUDE.md/CODING_STANDARDS.md when present) must not name
         repo paths that do not exist (FAIL; wildcard paths checked at their
@@ -295,6 +297,31 @@ else {
         }
         else {
             Add-Finding -Level 'PASS' -Area 'template' -Detail "tree-template.html fingerprint matches recorded v$($tplState.Version)"
+        }
+        # The prose that names the current version goes stale silently (retro
+        # 2026-12-09: SKILL.md said v1.1.0 while the template was v1.3.1 and an
+        # agent read the prose as fact). The number is mechanical, so it is a
+        # check, not an instruction: every "Current template is **vX.Y.Z**"
+        # claim in the skill docs must equal the recorded version.
+        $tplClaimDocs = @(
+            (Join-Path $repoRoot 'skills' 'issue-tracking' 'SKILL.md')
+        ) + @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'skills' 'issue-tracking' 'references') -Filter '*.md' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+        $claimCount = 0
+        foreach ($doc in $tplClaimDocs) {
+            if (-not (Test-Path -LiteralPath $doc)) { continue }
+            $docLines = [System.IO.File]::ReadAllLines($doc)
+            for ($i = 0; $i -lt $docLines.Count; $i++) {
+                foreach ($m in [regex]::Matches($docLines[$i], 'Current template is \*\*v(\d+\.\d+\.\d+)\*\*')) {
+                    $claimCount++
+                    if ($m.Groups[1].Value -ne $tplState.Version) {
+                        $rel = $doc.Substring($repoRoot.Length + 1).Replace('\', '/')
+                        Add-Finding -Level 'FAIL' -Area 'template' -Detail "${rel}:$($i + 1) claims template v$($m.Groups[1].Value) but assets/tree-template.version.json records v$($tplState.Version) - update the prose (or the version)"
+                    }
+                }
+            }
+        }
+        if ($claimCount -gt 0 -and -not ($findings | Where-Object { $_.Area -eq 'template' -and $_.Level -eq 'FAIL' -and $_.Detail -match 'claims template v' })) {
+            Add-Finding -Level 'PASS' -Area 'template' -Detail "$claimCount prose version claim(s) agree with recorded v$($tplState.Version)"
         }
     }
 }

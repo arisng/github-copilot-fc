@@ -46,6 +46,12 @@ tasks:
     cmds:
       - python3 skills/issue-md-writer/scripts/extract_issue_metadata.py
 
+  lint:issues:
+    desc: Gate the issue-tree snapshot and the rendered tree.html (offline; also runs in the quick suite)
+    cmds:
+      - pwsh -NoProfile -File skills/issue-tracking/scripts/issue-tree.ps1 -Check
+      - pwsh -NoProfile -File skills/issue-tracking/scripts/render-issue-tree.ps1 -Check
+
   skills:catalog:
     desc: Regenerate the skills catalog table in skills/README.md
     cmds:

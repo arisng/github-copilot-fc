@@ -7,7 +7,8 @@
 
     -Quick : fast checks only - markdown lint (full scan vs debt baseline),
              the cross-file consistency/schema engine, the PowerShell lint,
-             the skill version-bump gate, and the supply-chain reference scan.
+             the issue-tree gates (structural + HTML drift), the skill
+             version-bump gate, and the supply-chain reference scan.
              Wired to .githooks/pre-commit and `task lint`.
 
     -SkipAdvisoryWaza : full suite minus the advisory waza check (~21 s,
@@ -59,14 +60,20 @@
        seed) must be byte-identical, because the installer copies the source
        verbatim and a hand-edit forks the shipped standard (retro 2026-12-07:
        scripts/ still carried a pre-fix validate_skill_frontmatter.py).
-    7. Skill version bump - scripts/check_skill_version_bump.py (installed by
+    7. Issue tree - issue-tree.ps1 -Check then render-issue-tree.ps1 -Check
+       for this repo's configured tracker (retro 2026-12-09): the committed
+       tree snapshot and tree.html are generated artifacts, and in github mode
+       nothing gated them - a hand-edited snapshot or a template change without
+       a re-render committed silently. Inert without an issue-tracker manifest;
+       a plain issue-tree.ps1 run is never used (in github mode it no-ops).
+    8. Skill version bump - scripts/check_skill_version_bump.py (installed by
        skills/skill-lint-setup, so the factory runs the standard it publishes)
        over HEAD vs merge-base(origin/main, HEAD): any change under
        skills/<name>/ must move that skill's metadata.version. The defect it
        closes (retro 2026-11-30): two consecutive skill commits rewrote a
        skill body and left 2.1.0 in place, because the rule shipped as
        installable product and was never wired into this repo's own gate.
-    8. Supply chain - scripts/workspace/check-supply-chain.py: flags
+        9. Supply chain - scripts/workspace/check-supply-chain.py: flags
        shell-install pipes, insecure plaintext links, un-SRI'd CDN script tags,
        and link domains outside scripts/workspace/known-domains.txt
        (warn-first; --strict is the future ratchet target, --update-allowlist
@@ -74,23 +81,23 @@
        and it is one of the gates that can fail on a doc, so leaving it to the
        full suite made the "iterate on -Quick" instruction false (retro
        2026-12-05: two full-suite runs to surface a domain warning).
-    9. waza pin parity - a stamped local waza release must equal the exact
+    10. waza pin parity - a stamped local waza release must equal the exact
        pin in .github/workflows/ci.yml: preflight classification is
        version-sensitive (0.39.0 passed an eval 0.40.1 rejects), so drift
        between lanes silently changes the verdict. A 'dev' build (go
        install at the pin - what CI itself runs) passes.
-    10. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
+    11. waza check (advisory) - skill-quality report (exit 2 = known pre-existing
        backlog; reported as WARN, never blocking: waza gate/run CI gating stays
        deferred per instructions/waza-eval.instructions.md). A missing or
        crashing waza CLI fails the check.
-    11. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
+    12. Eval preflight - `waza preflight` over every evals/*/eval.yaml: offline
        schema/inventory validation against waza's embedded authoritative schema
        (no execution - waza gate/run stays deferred). Schema/configuration
        errors FAIL; resource.file fixture debt WARNs.
-    12. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
+    13. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
        skills/*/tests (regression tests for skill scripts). Wired here so a red
        suite blocks the push instead of sitting unwired behind `task test`.
-    13. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
+    14. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
        (*.Tests.ps1). A FAIL detail names the failing test paths, because a
        count alone hid that the failures were one suite (retro 2026-11-21).
 
@@ -721,6 +728,70 @@ function Test-PowerShellLint {
     return @{ Status = 'FAIL'; Detail = "$first - run: pwsh scripts/workspace/check-powershell.ps1" }
 }
 
+function Invoke-IssueTreeGates {
+    [CmdletBinding()]
+    param()
+
+    # The issue-tracking tree + HTML view are committed generated artifacts
+    # (retro 2026-12-09): this repo is a GitHub-backed issue store, yet nothing
+    # gated .issues/tree.<preset>.md or tree.html, so a hand-edited snapshot or a
+    # template change without a re-render committed silently. Both checks are
+    # offline and fast (issue-tree.ps1 -Check is structural self-consistency;
+    # render-issue-tree.ps1 -Check byte-compares the HTML against the snapshot).
+    # A plain issue-tree.ps1 run is deliberately not used: in github mode it is a
+    # pointer no-op and would gate nothing.
+    $manifest = Join-Path $repoRoot '.github' 'issue-tracker.json'
+    if (-not (Test-Path -LiteralPath $manifest)) {
+        return @{ Status = 'PASS'; Detail = 'no .github/issue-tracker.json (issue-tracking not configured - gate inert)' }
+    }
+    $tracker = 'local-markdown'
+    $treeSource = 'local-markdown'
+    try {
+        $m = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+        $names = @($m.PSObject.Properties.Name)
+        if ($names -contains 'tracker' -and -not [string]::IsNullOrWhiteSpace([string]$m.tracker)) { $tracker = [string]$m.tracker }
+        if ($names -contains 'treeSource' -and -not [string]::IsNullOrWhiteSpace([string]$m.treeSource)) { $treeSource = [string]$m.treeSource }
+    }
+    catch {
+        return @{ Status = 'FAIL'; Detail = "cannot read .github/issue-tracker.json: $($_.Exception.Message)" }
+    }
+    if ($tracker -ne 'local-markdown' -and -not ($tracker -eq 'github' -and $treeSource -eq 'github')) {
+        return @{ Status = 'PASS'; Detail = "tracker '$tracker' has no tree artifacts to gate (gate inert)" }
+    }
+    $treeScript = Join-Path $repoRoot 'skills' 'issue-tracking' 'scripts' 'issue-tree.ps1'
+    $renderScript = Join-Path $repoRoot 'skills' 'issue-tracking' 'scripts' 'render-issue-tree.ps1'
+    foreach ($script in @($treeScript, $renderScript)) {
+        if (-not (Test-Path -LiteralPath $script)) {
+            return @{ Status = 'FAIL'; Detail = "missing $(Split-Path -Leaf $script) under skills/issue-tracking/scripts" }
+        }
+    }
+    $psExe = (Get-Process -Id $PID).Path
+    $results = [System.Collections.Generic.List[string]]::new()
+    $failures = [System.Collections.Generic.List[string]]::new()
+    foreach ($script in @($treeScript, $renderScript)) {
+        Push-Location $repoRoot
+        try {
+            $out = @(& $psExe -NoProfile -File $script -Check 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+        $leaf = Split-Path -Leaf $script
+        if ($code -eq 0) {
+            $results.Add("${leaf}: $(($out | Where-Object { $_ -match 'OK|fresh|consistent' } | Select-Object -Last 1) -replace '^\S+:\s*', '')")
+            continue
+        }
+        $reason = ($out | Where-Object { $_ -and $_ -notmatch '^At |^\s*\+|CategoryInfo|FullyQualifiedErrorId' } | Select-Object -Last 2) -join ' | '
+        if (-not $reason) { $reason = ($out | Select-Object -Last 3) -join ' | ' }
+        $failures.Add("${leaf}: $reason")
+    }
+    if ($failures.Count -gt 0) {
+        return @{ Status = 'FAIL'; Detail = (($failures -join ' ;; ') + ' - regenerate: pwsh skills/issue-tracking/scripts/render-issue-tree.ps1') }
+    }
+    return @{ Status = 'PASS'; Detail = ($results -join '; ') }
+}
+
 # --- Run -------------------------------------------------------------------
 # Checks are scriptblocks so each can be timed as it runs (retro 2026-11-21:
 # the gate reported verdicts but never durations, hiding that the advisory
@@ -732,6 +803,7 @@ $checks = @(
     @{ Name = 'History integrity'; Action = { Test-HistoryIntegrity } },
     @{ Name = 'Author identity'; Action = { Test-AuthorIdentity } },
     @{ Name = 'Gate parity'; Action = { Test-GateParity } },
+    @{ Name = 'Issue tree'; Action = { Invoke-IssueTreeGates } },
     @{ Name = 'Skill version bump'; Action = { Test-SkillVersionBump } },
     # 0.3 s and warn-first: a doc defect it alone can see must surface in the
     # cheap gate, not after two 300 s full runs (retro 2026-12-05).
@@ -769,7 +841,7 @@ if ($failures.Count -gt 0) {
     # table error and a stale catalog ran this 300 s suite twice (~598 s) to be
     # told things `-Quick` reports in 8.7 s. Naming the covering gate at the
     # moment of failure is the one place the hint is worth its tokens.
-    $quickCovered = @($failures | Where-Object { $_ -in @('Markdown lint', 'Consistency', 'PowerShell lint', 'History integrity', 'Author identity', 'Gate parity', 'Skill version bump') })
+    $quickCovered = @($failures | Where-Object { $_ -in @('Markdown lint', 'Consistency', 'PowerShell lint', 'History integrity', 'Author identity', 'Gate parity', 'Issue tree', 'Skill version bump') })
     if ($quickCovered.Count -gt 0 -and -not $Quick) {
         Write-Host "  hint: $($quickCovered -join ', ') also run in '-Quick' (~9 s) - iterate there before re-running the full suite" -ForegroundColor Yellow
     }
