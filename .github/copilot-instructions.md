@@ -27,7 +27,7 @@ Key facts:
 | `evals/` | waza evaluations, one folder per evaluated skill |
 | `docs/` | Diátaxis-style documentation; `docs/blazor-agui/` and `docs/ci-gates/` |
 | `.issues/` | Markdown issue documents plus the generated `.issues/index.md` |
-| `.github/` | Workspace-discovered artifacts: this file, `.github/skills/copilot-cli-tools-inventory-refresh/`, `git-scope-constitution.md`, `git-scope-inventory.md` |
+| `.github/` | Workspace-discovered artifacts: this file, `.github/skills/copilot-tools-inventory-refresh/`, `git-scope-constitution.md`, `git-scope-inventory.md` |
 | `tools/` | Cross-runtime tools inventory (`tools/inventory.yaml`, drift report) |
 | `workshops/` | Workshop material (ignored by markdownlint) |
 | `.githooks/` | `pre-commit` and `pre-push` hooks |
@@ -57,7 +57,7 @@ Key facts:
 - **Instructions** — `instructions/*.instructions.md`; frontmatter requires `description` (1–500 chars) and `applyTo`, enforced by `scripts/workspace/validate-manifests.py`.
 - **Hooks** — authored hook folders in `hooks/`; the Copilot CLI schema is preferred.
 - **Canvas/extension sources** — `canvas/<name>/extension.mjs` modules built with the Copilot extension SDK (see `skills/copilot-extension-builder`).
-- **Workspace-discovered artifacts** — everything under `.github/`, including this file and the workspace skill `.github/skills/copilot-cli-tools-inventory-refresh/`.
+- **Workspace-discovered artifacts** — everything under `.github/`, including this file and the workspace skill `.github/skills/copilot-tools-inventory-refresh/`.
 
 ### 4. Maintaining evaluations
 

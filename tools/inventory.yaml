@@ -14,13 +14,23 @@
 #                    `"runtime-dependent"` sentinel = present but not a
 #                    guaranteed built-in. Qualifiers like "(closest)" live in
 #                    `notes`.
-#   agent_host      Optional. VS Code Agent Host (the process that backs the
-#                    Agents window and the Copilot SDK harness). When the key
-#                    is omitted the entry inherits the `cli` spellings, because
-#                    the Agent Host's Copilot harness runs the Copilot SDK
-#                    runtime and therefore uses the Copilot CLI tool
-#                    vocabulary. Set it explicitly only when the Agent Host
-#                    differs: `[]` marks a tool that exists only in the VS
+#                    cli            = GitHub Copilot CLI, and the GitHub
+#                                     Copilot app (a desktop client of the same
+#                                     Agent Host / SDK stack, so it shares the
+#                                     CLI vocabulary; app-only differences go in
+#                                     `notes`).
+#                    vscode         = VS Code extension host (the editor
+#                                     window, and the "Local" harness).
+#                    github_copilot = GitHub.com Copilot cloud agent.
+#   agent_host      Optional. Agent Host: the process that owns and runs
+#                    sessions for the Agents window and the Copilot SDK
+#                    harness. The Agents window is a CLIENT of this host, not
+#                    the host itself, and the Agent Host is NOT the extension
+#                    host. When the key is omitted the entry inherits the `cli`
+#                    spellings, because the Agent Host's Copilot harness runs
+#                    the Copilot SDK runtime and therefore uses the Copilot CLI
+#                    tool vocabulary. Set it explicitly only when the Agent
+#                    Host differs: `[]` marks a tool that exists only in the VS
 #                    extension host.
 #   default          Closed enum: enabled if available | enabled if configured
 #                    | runtime-dependent | n/a
@@ -40,18 +50,26 @@
 #                          inventory of one runtime, grouped by concept.
 #   vscode-surface         What does the VS Code extension host ship with
 #                          beyond the shared concepts?
-#   agent-host             What does the VS Code Agent Host expose? It backs
-#                          the Agents window and runs the Copilot SDK
-#                          harness, so it speaks the Copilot CLI vocabulary.
+#   agent-host             What does the Agent Host expose? It owns the
+#                          sessions of the Agents window and runs the Copilot
+#                          SDK harness, so it speaks the Copilot CLI
+#                          vocabulary. The Agents window is its client; the
+#                          extension host is a separate runtime.
 #
 # Id convention: an entry id is prefixed with the runtime it describes
 # (`cli-`, `vscode-`, `agent-host-`) when it describes one runtime's surface;
 # concept and MCP entries are unprefixed.
 
 schema_version: "1.0"
-last_verified: "2026-10-20"
-cli_version: "1.0.98"
+last_verified: "2026-12-09"
+cli_version: "1.0.119"
 cli_help_source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
+# Optional per-runtime version keys. Record one only from that runtime's own
+# inspection (code --version, the Copilot app's about screen, a live Agent Host
+# session); never copy the CLI version into another runtime's key. Omit a key
+# when that runtime was not refreshed.
+runtime_versions:
+  cli: "1.0.119"
 
 categories:
   - id: core-built-in
@@ -295,9 +313,9 @@ tools:
     cli: []
     vscode: []
     github_copilot: []
-    agent_host: ["create_session", "move_session", "send_message", "list_sessions", "get_current_session", "get_session_context", "delete_session", "rename_chat", "set_workspace", "isolate_session", "add_artifact_or_reference", "list_artifacts_and_references", "remove_artifact_or_reference"]
+    agent_host: ["create_session", "move_session", "send_message", "list_sessions", "get_current_session", "get_session_context", "delete_session", "rename_chat", "archive_chat", "set_workspace", "isolate_session", "readSessionsList", "organizeSessionsList", "add_artifact_or_reference", "list_artifacts_and_references", "remove_artifact_or_reference"]
     default: "runtime-dependent"
-    notes: official_alias is runtime-specific. The Agent Host registers a session-management tool group alongside the harness tools. These are server-side tools that act on sessions rather than files, so they are not nameable from a tools frontmatter allowlist; they are enabled by the host, not by an agent author. create_session is the create path and takes a relationship of currentSession or independent. currentSession creates a new peer chat in the invoking session, which is the programmatic equivalent of the plus button on a session card in the Agents window and is how a nested session is created. independent creates a brand-new top-level session with its own workspace and worktree. create_session cannot target an arbitrary other session, so creating a nested session under a different existing session takes two steps, create_session with independent followed by move_session with a nested relationship. move_session is the re-parenting tool and its relationship is nested or independent; a nested relationship with an into argument moves an existing session or one of its nested sessions into a target session, and independent promotes a nested session back to top-level. move_session is gated by the chat.agentHost.moveChats.enabled setting, which defaults to false, and it additionally requires the provider to advertise the multipleChats capability, so it is absent unless both the setting and the provider allow it. It is also top-level-chat-only, so it cannot be called from inside a nested session. Nesting depth is limited to one level by the chat-per-session model, where a nested session is a peer chat of its parent session rather than a session that can itself own nested sessions. create_chat is a legacy alias for the same group that additionally accepts an explicit session argument. The Copilot CLI 1.0.98 binary contains none of these tool names, so the CLI has no equivalent surface; the closest CLI capability is spawning a separate copilot CLI process.
+    notes: official_alias is runtime-specific. The Agent Host registers a session-management tool group alongside the harness tools. These are server-side tools that act on sessions rather than files, so they are not nameable from a tools frontmatter allowlist; they are enabled by the host, not by an agent author. create_session is the create path and takes a relationship of currentSession or independent. currentSession creates a new peer chat in the invoking session, which is the programmatic equivalent of the plus button on a session card in the Agents window and is how a nested session is created. independent creates a brand-new top-level session with its own workspace and worktree. create_session cannot target an arbitrary other session, so creating a nested session under a different existing session takes two steps, create_session with independent followed by move_session with a nested relationship. move_session is the re-parenting tool and its relationship is nested or independent; a nested relationship with an into argument moves an existing session or one of its nested sessions into a target session, and independent promotes a nested session back to top-level. move_session is gated by the chat.agentHost.moveChats.enabled setting, which defaults to false, and it additionally requires the provider to advertise the multipleChats capability, so it is absent unless both the setting and the provider allow it. It is also top-level-chat-only, so it cannot be called from inside a nested session. Nesting depth is limited to one level by the chat-per-session model, where a nested session is a peer chat of its parent session rather than a session that can itself own nested sessions. create_chat is a legacy alias for the same group that additionally accepts an explicit session argument. send_message is the cross-session channel. It targets a session or a ?chat= link, with delivery queue (a separate turn) or steer (injected into the active turn), and a queued message can be replaced or cancelled by messageId and revision until it starts processing. archive_chat archives one chat (or a whole session when given its main link) and refuses the chat it runs in. readSessionsList and organizeSessionsList read and arrange the Agents window Sessions list presentation without changing sessions. The Copilot CLI binary contains none of these tool names (checked against CLI 1.0.119), so the CLI has no equivalent surface; the closest CLI capability is spawning a separate copilot CLI process.
     sources:
       - "https://code.visualstudio.com/docs/agents/concepts/agent-host.md"
       - "https://code.visualstudio.com/docs/agents/run/agents-window.md"

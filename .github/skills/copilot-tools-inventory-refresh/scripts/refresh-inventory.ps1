@@ -4,8 +4,14 @@
     GitHub Copilot CLI.
 
 .DESCRIPTION
-    Gathers grounding signals and produces a drift report comparing the live
-    Copilot CLI surface against the current tools/inventory.yaml.
+    Gathers CLI grounding signals and produces a drift report comparing the
+    live Copilot CLI surface against the current tools/inventory.yaml.
+
+    This script grounds only the Copilot CLI surface. The inventory also
+    describes the VS Code extension host, the Agent Host behind the Agents
+    window, the GitHub Copilot app, and the GitHub.com cloud agent; review
+    those entries by hand against their own docs (see the skill's
+    references/grounding-sources.md).
 
     Steps:
       1. Capture CLI version (copilot version) and today's date.
