@@ -336,6 +336,9 @@ foreach ($presetEntry in $presetList) {
     # Per preset: its own query, fetch, count, rows and tree file. asOf and
     # snapshot to the same moment.
     $treePath = [string]$presetEntry.TreePath
+    # The preset's OWN query: issueQuery is only the default preset's (backward
+    # compatible), so a second preset must never inherit the first one's view.
+    $issueQuery = ([string]$presetEntry.Query).Trim()
     $hasIssueQuery = -not [string]::IsNullOrWhiteSpace($issueQuery)
     $treeLabel = $treePath -replace '\\', '/'
         $presetLabel = "$($presetEntry.Name):"

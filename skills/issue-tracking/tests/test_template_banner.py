@@ -394,5 +394,9 @@ def test_preset_switcher_static_contract() -> None:
 def test_preset_switch_redraws_from_the_selected_snapshot() -> None:
     text = read()
     assert 'activePreset = p;' in text
-    assert 'closedRowCount = countClosedRowsFor(activePreset);' in text
+    assert 'countClosedRowsFor(activePreset);' in text
     assert 'renderAll();' in text
+    # The chips and the hide-closed control are rebuilt from the new snapshot,
+    # not left over from the previous preset.
+    assert 'renderFilterChips();' in text
+    assert 'hideClosedBtn.hidden = closedRowCount === 0;' in text

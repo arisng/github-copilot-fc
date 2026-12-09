@@ -1115,3 +1115,16 @@ def test_freshness_hours_is_silent_for_a_fresh_snapshot(
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "previous snapshot" not in out.stdout
+
+
+def test_each_preset_syncs_its_own_query(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    # issueQuery is only the default preset's query: the second preset must
+    # carry its own FILTER line, never the first one's view.
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(**MULTI_PRESET))
+    out = run(pwsh_exe, skill, repo, "sync-github-tree.ps1", "-FromJson", str(write_fixture(repo, issues)), "-Preset", "all")
+    assert out.returncode == 0, out.stdout + out.stderr
+    all_filter = tree_path(repo, "all").read_text(encoding="utf-8").split("\n")[0]
+    open_filter = tree_path(repo, "open").read_text(encoding="utf-8").split("\n")[0]
+    assert "state:open" not in all_filter, all_filter
+    assert "state:open" in open_filter, open_filter

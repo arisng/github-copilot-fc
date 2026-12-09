@@ -541,7 +541,7 @@ def test_banner_omits_closed_clause_at_cap_with_zero_closed_rows(
     # and the status chips are data-driven (no done/dropped rows -> those
     # chips never render at runtime).
     assert 'id="hide-closed"' in html, "hide-closed control missing"
-    assert "presentStatuses = STATUSES.filter" in html, "chips must be data-driven"
+    assert "presentStatusesFor(activePreset)" in html, "chips must be data-driven"
     data = data_json(html)
     assert data["summary"]["issues"] == 300, data["summary"]
     statuses = {r["status"] for r in tree["rows"]}

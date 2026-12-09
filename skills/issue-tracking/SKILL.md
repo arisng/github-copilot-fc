@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.8.1
+  version: 2.8.2
   author: arisng
 ---
 
@@ -430,7 +430,7 @@ so every generated `.issues/tree.html` states which template built it.
   `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
   re-fingerprints the template and refuses downgrades). Until you do, every render and
   `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
-  ship. Current template is **v1.3.1** (preset switcher, snapshot banner,
+  ship. Current template is **v1.3.5** (preset switcher, snapshot banner,
   hide-closed toggle, github-variant footer) — consumer drift detection covers
   those changes too: a page generated before the upgrade reports
   `version drift` and the patch is the same re-render.
