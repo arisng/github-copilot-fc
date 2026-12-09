@@ -63,7 +63,10 @@
 param(
     [switch]$Check,
     [string]$Repo,
-    [string]$FromJson
+    [string]$FromJson,
+    # Preset names to sync (repeatable). `all` means every configured preset;
+    # omitted means the default preset only (references/manifest-schema.md).
+    [string[]]$Preset
 )
 
 $ErrorActionPreference = 'Stop'
@@ -170,6 +173,79 @@ if ($treeSource -ne 'github') {
     exit 1
 }
 
+# issueQuery is the default preset's query for backward compatibility
+$issueQuery = ''
+if ($names -contains 'issueQuery' -and -not [string]::IsNullOrWhiteSpace([string]$manifest.issueQuery)) {
+    $issueQuery = [string]$manifest.issueQuery
+}
+
+# --- 1b. Preset list (references/manifest-schema.md `githubQueryPresets`) ----
+# One snapshot per preset: treeFile for the single/default case, otherwise
+# tree.<name>.md beside it. issueQuery stays the default preset's query so an
+# old manifest keeps syncing the same view.
+
+$treeFileBase = '.issues/tree.md'
+if ($names -contains 'treeFile' -and -not [string]::IsNullOrWhiteSpace([string]$manifest.treeFile)) {
+    $treeFileBase = [string]$manifest.treeFile
+}
+$configuredPresets = [System.Collections.Generic.List[object]]::new()
+if ($names -contains 'githubQueryPresets') {
+    foreach ($rawPreset in @($manifest.githubQueryPresets)) {
+        if ($null -eq $rawPreset -or [string]::IsNullOrWhiteSpace([string]$rawPreset.name)) { continue }
+        $isDefault = $false
+        if ($null -ne $rawPreset.PSObject.Properties['default']) { $isDefault = [bool]$rawPreset.default }
+        $configuredPresets.Add(@{
+            Name    = ([string]$rawPreset.name).Trim()
+            Query   = ([string]$rawPreset.query).Trim()
+            Default = $isDefault
+        })
+    }
+}
+if ($configuredPresets.Count -eq 0) {
+    $configuredPresets.Add(@{ Name = 'default'; Query = $issueQuery; Default = $true })
+}
+$defaultPresets = @($configuredPresets | Where-Object { $_.Default })
+if ($defaultPresets.Count -gt 1) {
+    "sync-github-tree: githubQueryPresets has $($defaultPresets.Count) entries marked default - at most one is allowed (issue-tracker-init.ps1 validates this at -Apply)"
+    exit 1
+}
+$requested = @()
+if ($PSBoundParameters.ContainsKey('Preset') -and @($Preset).Count -gt 0) {
+    foreach ($entry in $Preset) { foreach ($piece in ([string]$entry).Split(',')) { if (-not [string]::IsNullOrWhiteSpace($piece)) { $requested += $piece.Trim() } } }
+}
+$presetList = [System.Collections.Generic.List[object]]::new()
+if ($requested.Count -eq 0) {
+    if ($defaultPresets.Count -eq 1) { $presetList.Add($defaultPresets[0]) }
+    elseif ($configuredPresets.Count -eq 1) { $presetList.Add($configuredPresets[0]) }
+    else {
+        "sync-github-tree: githubQueryPresets has no default entry - pass -Preset <name> (or mark one default with issue-tracker-init.ps1 -DefaultQueryPreset)"
+        exit 1
+    }
+}
+elseif ($requested -contains 'all') {
+    foreach ($configured in $configuredPresets) { $presetList.Add($configured) }
+}
+else {
+    foreach ($wanted in $requested) {
+        $match = $configuredPresets | Where-Object { $_.Name -eq $wanted } | Select-Object -First 1
+        if ($null -eq $match) {
+            "sync-github-tree: preset '$wanted' is not one of: $(@($configuredPresets | ForEach-Object { $_.Name }) -join ', ') (or all)"
+            exit 1
+        }
+        $presetList.Add($match)
+    }
+}
+function Set-PresetTreePath { param($presetEntry, [string]$Path) if ($presetEntry -is [System.Collections.IDictionary]) { $presetEntry['TreePath'] = $Path } else { $presetEntry | Add-Member -NotePropertyName TreePath -NotePropertyValue $Path -Force } }
+$multiPreset = $configuredPresets.Count -gt 1
+foreach ($presetEntry in $presetList) {
+    if ($multiPreset) {
+        Set-PresetTreePath -Preset $presetEntry -Path (($treeFileBase -replace '\.md$', '') + '.' + $presetEntry.Name + '.md')
+    }
+    else {
+        Set-PresetTreePath -Preset $presetEntry -Path ($treeFileBase)
+    }
+}
+
 # --- 2. Limits, query, repo --------------------------------------------------
 
 $treeMaxIssues = 300
@@ -201,12 +277,6 @@ if ($names -contains 'treeMinPriority' -and -not [string]::IsNullOrWhiteSpace([s
         "sync-github-tree: treeMinPriority must be one of P0, P1, P2, P3 (got '$treeMinPriority')"
         exit 1
     }
-}
-$issueQuery = ''
-$hasIssueQuery = $false
-if ($names -contains 'issueQuery' -and -not [string]::IsNullOrWhiteSpace([string]$manifest.issueQuery)) {
-    $issueQuery = [string]$manifest.issueQuery
-    $hasIssueQuery = $true
 }
 $repoName = ''
 if (-not [string]::IsNullOrWhiteSpace($Repo)) {
@@ -244,679 +314,692 @@ $treeLabel = $treePath -replace '\\', '/'
 
 $asOf = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
-# --- 4. Query composition (sketch 1.5 step 2, frozen lib contract) ------------
-
-if ($hasIssueQuery) {
-    # Defense in depth: gh exits 0 on garbage, this validator is the real
-    # gate (critique a.6). The writer validates at -Apply; re-check here.
-    $validation = Test-GithubIssueQuery -Query $issueQuery
-    if (-not $validation.IsValid) {
-        foreach ($err in @($validation.Errors)) { "sync-github-tree: issueQuery: $err" }
-        exit 1
-    }
+if ($PSBoundParameters.ContainsKey('Preset') -and @($Preset).Count -eq 0) {
+    # An explicitly empty list means every preset (the CLI arrives as one comma-joined string).
+    $presetList.Clear()
+    foreach ($configured in $configuredPresets) { $presetList.Add($configured) }
 }
-$composed = ComposedGithubIssueQuery -Query $issueQuery -IncludeClosed $treeIncludeClosed -LookbackAnchorEpoch $asOf -LookbackDays $treeLookbackDays
-$classes = Get-GithubIssueQueryClasses -Query $composed.Query
+foreach ($presetEntry in $presetList) {
+    # Per preset: its own query, fetch, count, rows and tree file. asOf and
+    # snapshot to the same moment.
+    $treePath = [string]$presetEntry.TreePath
+    $hasIssueQuery = -not [string]::IsNullOrWhiteSpace($issueQuery)
+    $treeLabel = $treePath -replace '\\', '/'
+        $presetLabel = "$($presetEntry.Name):"
+        $warnings = [System.Collections.Generic.List[string]]::new()
+    # --- 4. Query composition (sketch 1.5 step 2, frozen lib contract) ------------
 
-# --- 5. Offline fixture (tests) + viewer resolution (@me -> login) -----------
-
-$fromJsonMode = -not [string]::IsNullOrWhiteSpace($FromJson)
-$fixture = $null
-if ($fromJsonMode) {
-    if (-not (Test-Path -LiteralPath $FromJson)) {
-        "sync-github-tree: fixture '$FromJson' not found"
-        exit 1
-    }
-    try {
-        $fixture = Get-Content -LiteralPath $FromJson -Raw -Encoding UTF8 | ConvertFrom-Json
-    }
-    catch {
-        "sync-github-tree: fixture '$FromJson' is not valid JSON: $($_.Exception.Message)"
-        exit 1
-    }
-}
-
-$warnings = [System.Collections.Generic.List[string]]::new()
-# A `theme*` label is the retired grouping model (references/ADR-0001): it is a
-# hard error naming the fix, not a warning, so a consumer migrating cannot
-# mistake "ignored" for "still working".
-$themeLabelErrors = [System.Collections.Generic.List[string]]::new()
-$resolvedLogin = ''
-if ($classes.HasViewer) {
-    # The marker discloses whose view the snapshot was built for (sketch
-    # 1.1/1.6); gh resolves @me itself inside the search query, so the login
-    # rides ONLY the FILTER payload, never the gh query.
-    if ($fromJsonMode) {
-        if ($null -eq $fixture -or [string]::IsNullOrWhiteSpace([string]$fixture.viewerLogin)) {
-            "sync-github-tree: viewer login could not be resolved (fixture.viewerLogin is absent)"
+    if ($hasIssueQuery) {
+        # Defense in depth: gh exits 0 on garbage, this validator is the real
+        # gate (critique a.6). The writer validates at -Apply; re-check here.
+        $validation = Test-GithubIssueQuery -Query $issueQuery
+        if (-not $validation.IsValid) {
+            foreach ($err in @($validation.Errors)) { "sync-github-tree: issueQuery: $err" }
             exit 1
         }
-        $resolvedLogin = Get-SanitizedText ([string]$fixture.viewerLogin)
     }
-    else {
-        $viewerOut = $null
+    $composed = ComposedGithubIssueQuery -Query $issueQuery -IncludeClosed $treeIncludeClosed -LookbackAnchorEpoch $asOf -LookbackDays $treeLookbackDays
+    $classes = Get-GithubIssueQueryClasses -Query $composed.Query
+
+    # --- 5. Offline fixture (tests) + viewer resolution (@me -> login) -----------
+
+    $fromJsonMode = -not [string]::IsNullOrWhiteSpace($FromJson)
+    $fixture = $null
+    if ($fromJsonMode) {
+        if (-not (Test-Path -LiteralPath $FromJson)) {
+            "sync-github-tree: fixture '$FromJson' not found"
+            exit 1
+        }
         try {
-            $viewerOut = & gh api graphql -f 'query={viewer{login}}' --jq '.data.viewer.login' 2>&1
+            $fixture = Get-Content -LiteralPath $FromJson -Raw -Encoding UTF8 | ConvertFrom-Json
         }
         catch {
-            "sync-github-tree: viewer login could not be resolved: $($_.Exception.Message)"
-            exit 1
-        }
-        if ($LASTEXITCODE -ne 0) {
-            "sync-github-tree: viewer login could not be resolved (gh api graphql exit $LASTEXITCODE)"
-            exit 1
-        }
-        $resolvedLogin = Get-SanitizedText ((($viewerOut | Out-String).Trim()))
-        if ([string]::IsNullOrWhiteSpace($resolvedLogin)) {
-            "sync-github-tree: viewer login could not be resolved (empty login)"
+            "sync-github-tree: fixture '$FromJson' is not valid JSON: $($_.Exception.Message)"
             exit 1
         }
     }
-}
-$filterPayload = $composed.Query
-if (-not [string]::IsNullOrWhiteSpace($resolvedLogin)) {
-    $filterPayload = "$filterPayload @me→$resolvedLogin"
-}
-$filterPayload = Get-SanitizedText $filterPayload
 
-# --- 6. Fetch (sketch 1.5 step 2) --------------------------------------------
-
-$limit = $treeMaxIssues + 1
-$jsonFieldList = 'number,title,state,stateReason,labels,milestone,parent,subIssues,subIssuesSummary,issueType,createdAt,updatedAt,closedAt'
-$issues = @()
-if ($fromJsonMode) {
-    $rawIssues = $null
-    if ($null -ne $fixture) { $rawIssues = $fixture.issues }
-    $allIssues = @()
-    if ($null -ne $rawIssues) { $allIssues = @(@($rawIssues) | Where-Object { $null -ne $_ }) }
-    # gh --limit semantics: the fixture is sliced exactly like the network
-    # fetch, so cap+1 truncation probes behave identically offline.
-    $issues = @($allIssues | Select-Object -First $limit)
-}
-else {
-    $ghOut = @()
-    try {
-        $ghOut = & gh issue list --repo $repoName --state all --limit $limit --search $composed.Query --json $jsonFieldList 2>&1
-    }
-    catch {
-        "sync-github-tree: gh could not be run: $($_.Exception.Message)"
-        exit 1
-    }
-    if ($LASTEXITCODE -ne 0) {
-        $ghText = Get-SanitizedText ((($ghOut | Out-String).Trim()))
-        "sync-github-tree: gh issue list failed (exit $LASTEXITCODE) for query:"
-        "sync-github-tree:   $($composed.Query)"
-        if (-not [string]::IsNullOrWhiteSpace($ghText)) { "sync-github-tree: gh said: $ghText" }
-        exit 1
-    }
-    try {
-        $issues = @((($ghOut | Out-String)) | ConvertFrom-Json)
-    }
-    catch {
-        "sync-github-tree: gh issue list returned unparseable JSON: $($_.Exception.Message)"
-        exit 1
-    }
-}
-$fetched = $issues.Count
-
-# --- 7. Exact count (GraphQL ISSUE_ADVANCED, critique c.3) --------------------
-# Only when issueQuery is set - knob-only membership keeps the fetched floor
-# (documented decision in the header) so a plain sync stays one API call.
-
-$exactCount = $null
-if ($hasIssueQuery) {
-    if ($fromJsonMode) {
-        if ($null -ne $fixture -and $null -ne $fixture.PSObject.Properties['exactCount'] -and $null -ne $fixture.exactCount) {
-            $parsedCount = 0L
-            if ([long]::TryParse([string]$fixture.exactCount, [ref]$parsedCount)) {
-                $exactCount = $parsedCount
+    $warnings = [System.Collections.Generic.List[string]]::new()
+    # A `theme*` label is the retired grouping model (references/ADR-0001): it is a
+    # hard error naming the fix, not a warning, so a consumer migrating cannot
+    # mistake "ignored" for "still working".
+    $themeLabelErrors = [System.Collections.Generic.List[string]]::new()
+    $resolvedLogin = ''
+    if ($classes.HasViewer) {
+        # The marker discloses whose view the snapshot was built for (sketch
+        # 1.1/1.6); gh resolves @me itself inside the search query, so the login
+        # rides ONLY the FILTER payload, never the gh query.
+        if ($fromJsonMode) {
+            if ($null -eq $fixture -or [string]::IsNullOrWhiteSpace([string]$fixture.viewerLogin)) {
+                "sync-github-tree: viewer login could not be resolved (fixture.viewerLogin is absent)"
+                exit 1
             }
-            else {
-                $warnings.Add("fixture exactCount '$($fixture.exactCount)' is not a number - using fetched floor")
-            }
+            $resolvedLogin = Get-SanitizedText ([string]$fixture.viewerLogin)
         }
         else {
-            $warnings.Add('exact count unavailable (fixture.exactCount absent) - using fetched floor')
+            $viewerOut = $null
+            try {
+                $viewerOut = & gh api graphql -f 'query={viewer{login}}' --jq '.data.viewer.login' 2>&1
+            }
+            catch {
+                "sync-github-tree: viewer login could not be resolved: $($_.Exception.Message)"
+                exit 1
+            }
+            if ($LASTEXITCODE -ne 0) {
+                "sync-github-tree: viewer login could not be resolved (gh api graphql exit $LASTEXITCODE)"
+                exit 1
+            }
+            $resolvedLogin = Get-SanitizedText ((($viewerOut | Out-String).Trim()))
+            if ([string]::IsNullOrWhiteSpace($resolvedLogin)) {
+                "sync-github-tree: viewer login could not be resolved (empty login)"
+                exit 1
+            }
         }
     }
-    else {
-        $countQuery = "( $($composed.Query) ) repo:$repoName type:issue"
-        $gqDoc = 'query($q:String!){search(query:$q,type:ISSUE_ADVANCED){issueCount}}'
-        $countOut = @()
-        $countRan = $true
-        try {
-            $countOut = & gh api graphql -f "query=$gqDoc" -f "q=$countQuery" --jq '.data.search.issueCount' 2>&1
-        }
-        catch {
-            $countRan = $false
-            $countOut = @($_.Exception.Message)
-        }
-        $parsedCount = 0L
-        if ($countRan -and $LASTEXITCODE -eq 0 -and [long]::TryParse((($countOut | Out-String).Trim()), [ref]$parsedCount)) {
-            $exactCount = $parsedCount
+    $filterPayload = $composed.Query
+    if (-not [string]::IsNullOrWhiteSpace($resolvedLogin)) {
+        $filterPayload = "$filterPayload @me→$resolvedLogin"
+    }
+    $filterPayload = Get-SanitizedText $filterPayload
+        # --- 6. Fetch (sketch 1.5 step 2) --------------------------------------------
+
+        $limit = $treeMaxIssues + 1
+        $jsonFieldList = 'number,title,state,stateReason,labels,milestone,parent,subIssues,subIssuesSummary,issueType,createdAt,updatedAt,closedAt'
+        $issues = @()
+        if ($fromJsonMode) {
+            $rawIssues = $null
+            if ($null -ne $fixture) { $rawIssues = $fixture.issues }
+            $allIssues = @()
+            if ($null -ne $rawIssues) { $allIssues = @(@($rawIssues) | Where-Object { $null -ne $_ }) }
+            # gh --limit semantics: the fixture is sliced exactly like the network
+            # fetch, so cap+1 truncation probes behave identically offline.
+            $issues = @($allIssues | Select-Object -First $limit)
         }
         else {
-            $detail = Get-SanitizedText ((($countOut | Out-String).Trim()))
-            $warnings.Add("exact count call failed - using fetched floor ($detail)")
+            $ghOut = @()
+            try {
+                $ghOut = & gh issue list --repo $repoName --state all --limit $limit --search $composed.Query --json $jsonFieldList 2>&1
+            }
+            catch {
+                "sync-github-tree: gh could not be run: $($_.Exception.Message)"
+                exit 1
+            }
+            if ($LASTEXITCODE -ne 0) {
+                $ghText = Get-SanitizedText ((($ghOut | Out-String).Trim()))
+                "sync-github-tree: gh issue list failed (exit $LASTEXITCODE) for query:"
+                "sync-github-tree:   $($composed.Query)"
+                if (-not [string]::IsNullOrWhiteSpace($ghText)) { "sync-github-tree: gh said: $ghText" }
+                exit 1
+            }
+            try {
+                $issues = @((($ghOut | Out-String)) | ConvertFrom-Json)
+            }
+            catch {
+                "sync-github-tree: gh issue list returned unparseable JSON: $($_.Exception.Message)"
+                exit 1
+            }
         }
-    }
-}
+        $fetched = $issues.Count
 
-# --- 8. Map rows (sketch 1.5 steps 3-4) --------------------------------------
+        # --- 7. Exact count (GraphQL ISSUE_ADVANCED, critique c.3) --------------------
+        # Only when issueQuery is set - knob-only membership keeps the fetched floor
+        # (documented decision in the header) so a plain sync stays one API call.
 
-$mappedRows = [System.Collections.Generic.List[object]]::new()
-$childCounts = @{}
-$fetchIndex = -1
-foreach ($issue in $issues) {
-    $fetchIndex++
-    if ($null -eq $issue) { continue }
-    $number = 0
-    if (-not [int]::TryParse([string]$issue.number, [ref]$number) -or $number -lt 1) {
-        $warnings.Add('a fetched issue without a usable number was skipped')
-        continue
-    }
-    $id = '{0:D4}' -f $number
-    $title = Get-SanitizedText ([string]$issue.title)
-
-    # Labels: sanitized names; prefixes matched case-insensitively (labels
-    # are data, not gh search qualifiers).
-    $hasRetiredThemeLabel = $false
-    $labelNames = [System.Collections.Generic.List[string]]::new()
-    if ($null -ne $issue.labels) {
-        foreach ($label in @($issue.labels)) {
-            $labelText = $null
-            if ($label -is [string]) { $labelText = $label }
-            elseif ($null -ne $label -and $null -ne $label.PSObject.Properties['name']) { $labelText = [string]$label.name }
-            if (-not [string]::IsNullOrEmpty($labelText)) { [void]$labelNames.Add((Get-SanitizedText $labelText)) }
-        }
-    }
-    foreach ($lname in $labelNames) {
-        if ($lname -like 'parent:*') {
-            $warnings.Add("issue #${id}: label '$lname' is unsupported (native gh sub-issues only) - ignored")
-        }
-        elseif ($lname -like 'theme' -or $lname -like 'theme:*') {
-            $hasRetiredThemeLabel = $true
-            $themeLabelErrors.Add("issue #${id}: label '$lname' is the retired grouping model - a theme is the 'theme' ISSUE TYPE on an issue whose children are native sub-issues (references/ADR-0001); remove the label and set the type")
-        }
-    }
-
-    # Status (sketch 1.5 step 3): open -> status: label override; closed ->
-    # stateReason split (completed/unknown -> done, not_planned -> dropped).
-    # The override applies to open issues only (literal spec wording).
-    $state = ([string]$issue.state)
-    $status = $null
-    if ($state -ieq 'OPEN') {
-        $status = 'open'
-        $statusLabels = @($labelNames | Where-Object { $_ -like 'status:*' })
-        if ($statusLabels.Count -gt 0) {
-            $sortedStatus = [string[]]$statusLabels
-            [Array]::Sort($sortedStatus, [System.StringComparer]::Ordinal)
-            $firstStatus = $sortedStatus[0]
-            $statusValue = ($firstStatus.Substring($firstStatus.IndexOf(':') + 1)).ToLowerInvariant()
-            if ($statusValue -in @('open', 'in-progress', 'blocked', 'done', 'dropped')) {
-                $status = $statusValue
+        $exactCount = $null
+        if ($hasIssueQuery) {
+            if ($fromJsonMode) {
+                if ($null -ne $fixture -and $null -ne $fixture.PSObject.Properties['exactCount'] -and $null -ne $fixture.exactCount) {
+                    $parsedCount = 0L
+                    if ([long]::TryParse([string]$fixture.exactCount, [ref]$parsedCount)) {
+                        $exactCount = $parsedCount
+                    }
+                    else {
+                        $warnings.Add("fixture exactCount '$($fixture.exactCount)' is not a number - using fetched floor")
+                    }
+                }
+                else {
+                    $warnings.Add('exact count unavailable (fixture.exactCount absent) - using fetched floor')
+                }
             }
             else {
-                $warnings.Add("issue #${id}: status label '$firstStatus' is not one of open/in-progress/blocked/done/dropped - ignored")
+                $countQuery = "( $($composed.Query) ) repo:$repoName type:issue"
+                $gqDoc = 'query($q:String!){search(query:$q,type:ISSUE_ADVANCED){issueCount}}'
+                $countOut = @()
+                $countRan = $true
+                try {
+                    $countOut = & gh api graphql -f "query=$gqDoc" -f "q=$countQuery" --jq '.data.search.issueCount' 2>&1
+                }
+                catch {
+                    $countRan = $false
+                    $countOut = @($_.Exception.Message)
+                }
+                $parsedCount = 0L
+                if ($countRan -and $LASTEXITCODE -eq 0 -and [long]::TryParse((($countOut | Out-String).Trim()), [ref]$parsedCount)) {
+                    $exactCount = $parsedCount
+                }
+                else {
+                    $detail = Get-SanitizedText ((($countOut | Out-String).Trim()))
+                    $warnings.Add("exact count call failed - using fetched floor ($detail)")
+                }
             }
         }
-    }
-    elseif ($state -ieq 'CLOSED') {
-        $stateReason = ''
-        if ($null -ne $issue.PSObject.Properties['stateReason'] -and $null -ne $issue.stateReason) {
-            $stateReason = ([string]$issue.stateReason).ToLowerInvariant()
-        }
-        if ($stateReason -eq 'not_planned') { $status = 'dropped' }
-        else { $status = 'done' }
-    }
-    else {
-        $warnings.Add("issue #${id}: unknown state '$state' - treated as open")
-        $status = 'open'
-    }
 
-    # Priority labels priority:P0..P3 (ordinal-first among matches), else none.
-    $priority = 'none'
-    $priorityRank = $null
-    $priorityLabels = @($labelNames | Where-Object { $_ -like 'priority:*' })
-    if ($priorityLabels.Count -gt 0) {
-        $sortedPriority = [string[]]$priorityLabels
-        [Array]::Sort($sortedPriority, [System.StringComparer]::Ordinal)
-        $firstPriority = $sortedPriority[0]
-        $priorityValue = ($firstPriority.Substring($firstPriority.IndexOf(':') + 1)).ToUpperInvariant()
-        if ($priorityValue -in @('P0', 'P1', 'P2', 'P3')) {
-            $priority = $priorityValue
-            $priorityRank = Get-PriorityRank -Priority $priority
-        }
-        else {
-            $warnings.Add("issue #${id}: priority label '$firstPriority' is not P0..P3 - treated as unlabeled")
-        }
-    }
+        # --- 8. Map rows (sketch 1.5 steps 3-4) --------------------------------------
 
-    # Issue type (GitHub's native single-select field, NOT a label). A theme IS
-    # an issue (references/ADR-0001), so this is now load-bearing rather than advisory:
-    # it decides theme roots, and a value outside the configured vocabulary is
-    # still only a warning because the tree must render a repo that has not
-    # adopted a type yet.
-    $nativeType = ''
-    if ($null -ne $issue.PSObject.Properties['issueType'] -and $null -ne $issue.issueType) {
-        $typeName = ''
-        if ($null -ne $issue.issueType.PSObject.Properties['name']) { $typeName = [string]$issue.issueType.name }
-        elseif ($issue.issueType -is [string]) { $typeName = [string]$issue.issueType }
-        if (-not [string]::IsNullOrWhiteSpace($typeName)) {
-            $nativeType = (Get-SanitizedText $typeName).ToLowerInvariant()
-            if ($nativeType -notmatch '^[a-z0-9][a-z0-9-]{0,31}$') {
-                $warnings.Add("issue #${id}: issue type '$typeName' is not a kebab-case name - ignored")
-                $nativeType = ''
+        $mappedRows = [System.Collections.Generic.List[object]]::new()
+        $childCounts = @{}
+        $fetchIndex = -1
+        foreach ($issue in $issues) {
+            $fetchIndex++
+            if ($null -eq $issue) { continue }
+            $number = 0
+            if (-not [int]::TryParse([string]$issue.number, [ref]$number) -or $number -lt 1) {
+                $warnings.Add('a fetched issue without a usable number was skipped')
+                continue
             }
-        }
-    }
-    if ($nativeType -ne '' -and $taxonomyTypes.Count -gt 0 -and $taxonomyTypes -notcontains $nativeType) {
-        $warnings.Add("issue #${id}: issue type '$nativeType' is outside the configured issueTypes ($($taxonomyTypes -join ', ')) - add it to .github/issue-tracker.json or retype the issue")
-    }
+            $id = '{0:D4}' -f $number
+            $title = Get-SanitizedText ([string]$issue.title)
 
-    # Hierarchy: native gh sub-issues ONLY (decision 3). parent:<NNNN> labels
-    # warn above and are ignored here.
-    $parentNumber = $null
-    if ($null -ne $issue.parent -and $null -ne $issue.parent.PSObject.Properties['number']) {
-        $pn = 0
-        if ([int]::TryParse([string]$issue.parent.number, [ref]$pn) -and $pn -ge 1) {
-            if ($pn -eq $number) {
-                $warnings.Add("issue #${id}: native parent points at itself - ignored")
+            # Labels: sanitized names; prefixes matched case-insensitively (labels
+            # are data, not gh search qualifiers).
+            $hasRetiredThemeLabel = $false
+            $labelNames = [System.Collections.Generic.List[string]]::new()
+            if ($null -ne $issue.labels) {
+                foreach ($label in @($issue.labels)) {
+                    $labelText = $null
+                    if ($label -is [string]) { $labelText = $label }
+                    elseif ($null -ne $label -and $null -ne $label.PSObject.Properties['name']) { $labelText = [string]$label.name }
+                    if (-not [string]::IsNullOrEmpty($labelText)) { [void]$labelNames.Add((Get-SanitizedText $labelText)) }
+                }
+            }
+            foreach ($lname in $labelNames) {
+                if ($lname -like 'parent:*') {
+                    $warnings.Add("issue #${id}: label '$lname' is unsupported (native gh sub-issues only) - ignored")
+                }
+                elseif ($lname -like 'theme' -or $lname -like 'theme:*') {
+                    $hasRetiredThemeLabel = $true
+                    $themeLabelErrors.Add("issue #${id}: label '$lname' is the retired grouping model - a theme is the 'theme' ISSUE TYPE on an issue whose children are native sub-issues (references/ADR-0001); remove the label and set the type")
+                }
+            }
+
+            # Status (sketch 1.5 step 3): open -> status: label override; closed ->
+            # stateReason split (completed/unknown -> done, not_planned -> dropped).
+            # The override applies to open issues only (literal spec wording).
+            $state = ([string]$issue.state)
+            $status = $null
+            if ($state -ieq 'OPEN') {
+                $status = 'open'
+                $statusLabels = @($labelNames | Where-Object { $_ -like 'status:*' })
+                if ($statusLabels.Count -gt 0) {
+                    $sortedStatus = [string[]]$statusLabels
+                    [Array]::Sort($sortedStatus, [System.StringComparer]::Ordinal)
+                    $firstStatus = $sortedStatus[0]
+                    $statusValue = ($firstStatus.Substring($firstStatus.IndexOf(':') + 1)).ToLowerInvariant()
+                    if ($statusValue -in @('open', 'in-progress', 'blocked', 'done', 'dropped')) {
+                        $status = $statusValue
+                    }
+                    else {
+                        $warnings.Add("issue #${id}: status label '$firstStatus' is not one of open/in-progress/blocked/done/dropped - ignored")
+                    }
+                }
+            }
+            elseif ($state -ieq 'CLOSED') {
+                $stateReason = ''
+                if ($null -ne $issue.PSObject.Properties['stateReason'] -and $null -ne $issue.stateReason) {
+                    $stateReason = ([string]$issue.stateReason).ToLowerInvariant()
+                }
+                if ($stateReason -eq 'not_planned') { $status = 'dropped' }
+                else { $status = 'done' }
             }
             else {
-                $parentNumber = $pn
+                $warnings.Add("issue #${id}: unknown state '$state' - treated as open")
+                $status = 'open'
+            }
+
+            # Priority labels priority:P0..P3 (ordinal-first among matches), else none.
+            $priority = 'none'
+            $priorityRank = $null
+            $priorityLabels = @($labelNames | Where-Object { $_ -like 'priority:*' })
+            if ($priorityLabels.Count -gt 0) {
+                $sortedPriority = [string[]]$priorityLabels
+                [Array]::Sort($sortedPriority, [System.StringComparer]::Ordinal)
+                $firstPriority = $sortedPriority[0]
+                $priorityValue = ($firstPriority.Substring($firstPriority.IndexOf(':') + 1)).ToUpperInvariant()
+                if ($priorityValue -in @('P0', 'P1', 'P2', 'P3')) {
+                    $priority = $priorityValue
+                    $priorityRank = Get-PriorityRank -Priority $priority
+                }
+                else {
+                    $warnings.Add("issue #${id}: priority label '$firstPriority' is not P0..P3 - treated as unlabeled")
+                }
+            }
+
+            # Issue type (GitHub's native single-select field, NOT a label). A theme IS
+            # an issue (references/ADR-0001), so this is now load-bearing rather than advisory:
+            # it decides theme roots, and a value outside the configured vocabulary is
+            # still only a warning because the tree must render a repo that has not
+            # adopted a type yet.
+            $nativeType = ''
+            if ($null -ne $issue.PSObject.Properties['issueType'] -and $null -ne $issue.issueType) {
+                $typeName = ''
+                if ($null -ne $issue.issueType.PSObject.Properties['name']) { $typeName = [string]$issue.issueType.name }
+                elseif ($issue.issueType -is [string]) { $typeName = [string]$issue.issueType }
+                if (-not [string]::IsNullOrWhiteSpace($typeName)) {
+                    $nativeType = (Get-SanitizedText $typeName).ToLowerInvariant()
+                    if ($nativeType -notmatch '^[a-z0-9][a-z0-9-]{0,31}$') {
+                        $warnings.Add("issue #${id}: issue type '$typeName' is not a kebab-case name - ignored")
+                        $nativeType = ''
+                    }
+                }
+            }
+            if ($nativeType -ne '' -and $taxonomyTypes.Count -gt 0 -and $taxonomyTypes -notcontains $nativeType) {
+                $warnings.Add("issue #${id}: issue type '$nativeType' is outside the configured issueTypes ($($taxonomyTypes -join ', ')) - add it to .github/issue-tracker.json or retype the issue")
+            }
+
+            # Hierarchy: native gh sub-issues ONLY (decision 3). parent:<NNNN> labels
+            # warn above and are ignored here.
+            $parentNumber = $null
+            if ($null -ne $issue.parent -and $null -ne $issue.parent.PSObject.Properties['number']) {
+                $pn = 0
+                if ([int]::TryParse([string]$issue.parent.number, [ref]$pn) -and $pn -ge 1) {
+                    if ($pn -eq $number) {
+                        $warnings.Add("issue #${id}: native parent points at itself - ignored")
+                    }
+                    else {
+                        $parentNumber = $pn
+                    }
+                }
+            }
+            $parentHint = '-'
+            if ($null -ne $parentNumber) { $parentHint = '{0:D4}' -f $parentNumber }
+
+            # subIssues shape guard (F.0.2: serialized shape was unverified) + the
+            # summary total kept for the shortfall cross-check below.
+            $subTotal = $null
+            if ($null -ne $issue.subIssuesSummary -and $null -ne $issue.subIssuesSummary.PSObject.Properties['total']) {
+                $st = 0
+                if ([int]::TryParse([string]$issue.subIssuesSummary.total, [ref]$st)) { $subTotal = $st }
+            }
+            $subNodes = $null
+            if ($null -ne $issue.subIssues) {
+                if ($issue.subIssues -is [System.Array]) { $subNodes = @($issue.subIssues) }
+                elseif ($null -ne $issue.subIssues.PSObject.Properties['nodes'] -and $null -ne $issue.subIssues.nodes) {
+                    $subNodes = @($issue.subIssues.nodes)
+                }
+            }
+            if ($null -ne $subNodes -and $subNodes.Count -gt 0) {
+                $badNodes = @($subNodes | Where-Object { $null -eq $_ -or $null -eq $_.PSObject.Properties['number'] })
+                if ($badNodes.Count -gt 0) {
+                    $warnings.Add("issue #${id}: sub-issue node without a 'number' field (gh shape drift) - child link ignored")
+                }
+            }
+
+            if ($null -ne $parentNumber) {
+                if (-not $childCounts.ContainsKey($parentNumber)) { $childCounts[$parentNumber] = 0 }
+                $childCounts[$parentNumber]++
+            }
+
+            $row = [PSCustomObject]@{
+                Number         = $number
+                Id             = $id
+                FetchIndex     = $fetchIndex
+                Title          = $title
+                NativeType     = $nativeType
+                RetiredThemeLabel = $hasRetiredThemeLabel
+                Status         = $status
+                Priority       = $priority
+                PriorityRank   = $priorityRank
+                ThemeId        = ''
+                ThemeTitle     = ''
+                ParentNumber   = $parentNumber
+                ParentHint     = $parentHint
+                SubIssueTotal  = $subTotal
+                IsClosedStatus = ($status -eq 'done' -or $status -eq 'dropped')
+                IsRoot         = $true
+                NestParentId   = $null
+            }
+            [void]$mappedRows.Add($row)
+        }
+
+        # Sub-issue shortfall cross-check (F.0.2): declared total vs the children we
+        # actually fetched - pagination or the fetch cap can drop some.
+        foreach ($row in $mappedRows) {
+            if ($null -ne $row.SubIssueTotal -and $row.SubIssueTotal -gt 0) {
+                $have = 0
+                if ($childCounts.ContainsKey($row.Number)) { $have = $childCounts[$row.Number] }
+                if ($row.SubIssueTotal -gt $have) {
+                    $warnings.Add("issue #$($row.Id): subIssuesSummary.total=$($row.SubIssueTotal) but only $have child issue(s) in the fetched set (sub-issue pagination or fetch cap)")
+                }
             }
         }
-    }
-    $parentHint = '-'
-    if ($null -ne $parentNumber) { $parentHint = '{0:D4}' -f $parentNumber }
 
-    # subIssues shape guard (F.0.2: serialized shape was unverified) + the
-    # summary total kept for the shortfall cross-check below.
-    $subTotal = $null
-    if ($null -ne $issue.subIssuesSummary -and $null -ne $issue.subIssuesSummary.PSObject.Properties['total']) {
-        $st = 0
-        if ([int]::TryParse([string]$issue.subIssuesSummary.total, [ref]$st)) { $subTotal = $st }
-    }
-    $subNodes = $null
-    if ($null -ne $issue.subIssues) {
-        if ($issue.subIssues -is [System.Array]) { $subNodes = @($issue.subIssues) }
-        elseif ($null -ne $issue.subIssues.PSObject.Properties['nodes'] -and $null -ne $issue.subIssues.nodes) {
-            $subNodes = @($issue.subIssues.nodes)
-        }
-    }
-    if ($null -ne $subNodes -and $subNodes.Count -gt 0) {
-        $badNodes = @($subNodes | Where-Object { $null -eq $_ -or $null -eq $_.PSObject.Properties['number'] })
-        if ($badNodes.Count -gt 0) {
-            $warnings.Add("issue #${id}: sub-issue node without a 'number' field (gh shape drift) - child link ignored")
-        }
-    }
+        # --- 9. Theme resolution (references/ADR-0001, 0002, 0003) -------------------------
+        #
+        # A theme IS an issue, so membership is resolved from the native sub-issue
+        # chain: walk a row's ancestors until one has the theme type. Three outcomes
+        # are refusals, not guesses (ADR 0003):
+        #   - a theme issue with no theme ancestor is a section root;
+        #   - a theme whose parent chain contains another theme is nested -> FAIL;
+        #   - a non-theme row whose chain never reaches a theme is an orphan -> FAIL;
+        #   - a row whose parent was not fetched (lookback/query/cap) -> FAIL, naming
+        #     the missing parent, because a silently relocated workstream is worse than
+        #     no tree.
+        # The section id is the theme issue's number (ADR 0002), zero-padded for
+        # display only; ordering sorts numerically so a five-digit id cannot sort
+        # before a four-digit one.
+        $byNumber = @{}
+        foreach ($r in $mappedRows) { $byNumber[$r.Number] = $r }
+        $themeRows = @($mappedRows | Where-Object { Test-IssueThemeType -Type $_.NativeType })
 
-    if ($null -ne $parentNumber) {
-        if (-not $childCounts.ContainsKey($parentNumber)) { $childCounts[$parentNumber] = 0 }
-        $childCounts[$parentNumber]++
-    }
-
-    $row = [PSCustomObject]@{
-        Number         = $number
-        Id             = $id
-        FetchIndex     = $fetchIndex
-        Title          = $title
-        NativeType     = $nativeType
-        RetiredThemeLabel = $hasRetiredThemeLabel
-        Status         = $status
-        Priority       = $priority
-        PriorityRank   = $priorityRank
-        ThemeId        = ''
-        ThemeTitle     = ''
-        ParentNumber   = $parentNumber
-        ParentHint     = $parentHint
-        SubIssueTotal  = $subTotal
-        IsClosedStatus = ($status -eq 'done' -or $status -eq 'dropped')
-        IsRoot         = $true
-        NestParentId   = $null
-    }
-    [void]$mappedRows.Add($row)
-}
-
-# Sub-issue shortfall cross-check (F.0.2): declared total vs the children we
-# actually fetched - pagination or the fetch cap can drop some.
-foreach ($row in $mappedRows) {
-    if ($null -ne $row.SubIssueTotal -and $row.SubIssueTotal -gt 0) {
-        $have = 0
-        if ($childCounts.ContainsKey($row.Number)) { $have = $childCounts[$row.Number] }
-        if ($row.SubIssueTotal -gt $have) {
-            $warnings.Add("issue #$($row.Id): subIssuesSummary.total=$($row.SubIssueTotal) but only $have child issue(s) in the fetched set (sub-issue pagination or fetch cap)")
-        }
-    }
-}
-
-# --- 9. Theme resolution (references/ADR-0001, 0002, 0003) -------------------------
-#
-# A theme IS an issue, so membership is resolved from the native sub-issue
-# chain: walk a row's ancestors until one has the theme type. Three outcomes
-# are refusals, not guesses (ADR 0003):
-#   - a theme issue with no theme ancestor is a section root;
-#   - a theme whose parent chain contains another theme is nested -> FAIL;
-#   - a non-theme row whose chain never reaches a theme is an orphan -> FAIL;
-#   - a row whose parent was not fetched (lookback/query/cap) -> FAIL, naming
-#     the missing parent, because a silently relocated workstream is worse than
-#     no tree.
-# The section id is the theme issue's number (ADR 0002), zero-padded for
-# display only; ordering sorts numerically so a five-digit id cannot sort
-# before a four-digit one.
-$byNumber = @{}
-foreach ($r in $mappedRows) { $byNumber[$r.Number] = $r }
-$themeRows = @($mappedRows | Where-Object { Test-IssueThemeType -Type $_.NativeType })
-
-function Get-ThemeAncestor {
-    param($Row, [hashtable]$Index, [System.Collections.Generic.List[string]]$Path)
-    $seen = @{}
-    $cursor = $Row
-    while ($null -ne $cursor) {
-        if ($seen.ContainsKey($cursor.Number)) {
-            [void]$Path.Add('cycle')
+        function Get-ThemeAncestor {
+            param($Row, [hashtable]$Index, [System.Collections.Generic.List[string]]$Path)
+            $seen = @{}
+            $cursor = $Row
+            while ($null -ne $cursor) {
+                if ($seen.ContainsKey($cursor.Number)) {
+                    [void]$Path.Add('cycle')
+                    return $null
+                }
+                $seen[$cursor.Number] = $true
+                if ($null -eq $cursor.ParentNumber) { return $null }
+                if (-not $Index.ContainsKey($cursor.ParentNumber)) {
+                    [void]$Path.Add("$($cursor.ParentNumber)")
+                    return $null
+                }
+                $parent = $Index[$cursor.ParentNumber]
+                if ($parent -ne $Row -and (Test-IssueThemeType -Type $parent.NativeType)) { return $parent }
+                $cursor = $parent
+            }
             return $null
         }
-        $seen[$cursor.Number] = $true
-        if ($null -eq $cursor.ParentNumber) { return $null }
-        if (-not $Index.ContainsKey($cursor.ParentNumber)) {
-            [void]$Path.Add("$($cursor.ParentNumber)")
-            return $null
+
+        $themeFailures = [System.Collections.Generic.List[string]]::new()
+        foreach ($r in $mappedRows) {
+            $path = [System.Collections.Generic.List[string]]::new()
+            $theme = Get-ThemeAncestor -Row $r -Index $byNumber -Path $path
+            if (Test-IssueThemeType -Type $r.NativeType) {
+                if ($null -ne $theme) {
+                    $themeFailures.Add("issue #$($r.Id) is a theme nested under theme #$($theme.Id) - hierarchy is one level (references/ADR-0003)")
+                    continue
+                }
+                $r.ThemeId = $r.Id
+                $r.ThemeTitle = $r.Title
+                continue
+            }
+            if ($null -ne $theme) {
+                $r.ThemeId = $theme.Id
+                $r.ThemeTitle = $theme.Title
+                continue
+            }
+            if ($path.Count -gt 0) {
+                $missing = $path[0]
+                if ($missing -eq 'cycle') {
+                    $themeFailures.Add("issue #$($r.Id): parent chain contains a cycle - no theme resolved")
+                }
+                else {
+                    $themeFailures.Add("issue #$($r.Id): parent #$missing was not fetched (lookback, issueQuery, or the cap excluded it) - widen the window or name the parent (references/ADR-0003)")
+                }
+                continue
+            }
+            # One line per issue: the label error already names the fix for a themed
+            # issue, so the generic symptom would only add noise.
+            if (-not $r.RetiredThemeLabel) {
+                $themeFailures.Add("issue #$($r.Id) resolves to no theme - every issue must be a theme or a sub-issue of one")
+            }
         }
-        $parent = $Index[$cursor.ParentNumber]
-        if ($parent -ne $Row -and (Test-IssueThemeType -Type $parent.NativeType)) { return $parent }
-        $cursor = $parent
-    }
-    return $null
-}
-
-$themeFailures = [System.Collections.Generic.List[string]]::new()
-foreach ($r in $mappedRows) {
-    $path = [System.Collections.Generic.List[string]]::new()
-    $theme = Get-ThemeAncestor -Row $r -Index $byNumber -Path $path
-    if (Test-IssueThemeType -Type $r.NativeType) {
-        if ($null -ne $theme) {
-            $themeFailures.Add("issue #$($r.Id) is a theme nested under theme #$($theme.Id) - hierarchy is one level (references/ADR-0003)")
-            continue
+        if ($themeLabelErrors.Count -gt 0 -or $themeFailures.Count -gt 0) {
+            # The label errors print first: they name the migration fix, while the
+            # relation errors below are the symptom of the same cause.
+            foreach ($failure in $themeLabelErrors) { "sync-github-tree: $failure" }
+            foreach ($failure in $themeFailures) { "sync-github-tree: $failure" }
+            $errorCount = $themeLabelErrors.Count + $themeFailures.Count
+            "sync-github-tree: FAILED - $errorCount theme error(s); no tree written"
+            exit 1
         }
-        $r.ThemeId = $r.Id
-        $r.ThemeTitle = $r.Title
-        continue
-    }
-    if ($null -ne $theme) {
-        $r.ThemeId = $theme.Id
-        $r.ThemeTitle = $theme.Title
-        continue
-    }
-    if ($path.Count -gt 0) {
-        $missing = $path[0]
-        if ($missing -eq 'cycle') {
-            $themeFailures.Add("issue #$($r.Id): parent chain contains a cycle - no theme resolved")
+
+        # --- 11. treeMinPriority floor (post-fetch client filter) ---------------------
+
+        $rows = @($mappedRows)
+        if (-not [string]::IsNullOrWhiteSpace($treeMinPriority)) {
+            $floorRank = Get-PriorityRank -Priority $treeMinPriority
+            $rows = @($mappedRows | Where-Object { $null -ne $_.PriorityRank -and $_.PriorityRank -le $floorRank })
+            $droppedByFloor = $mappedRows.Count - $rows.Count
+            if ($droppedByFloor -gt 0) {
+                $warnings.Add("treeMinPriority $treeMinPriority dropped $droppedByFloor fetched issue(s)")
+            }
         }
-        else {
-            $themeFailures.Add("issue #$($r.Id): parent #$missing was not fetched (lookback, issueQuery, or the cap excluded it) - widen the window or name the parent (references/ADR-0003)")
+
+        # --- 12. Sections (native parent chain; references/ADR-0001) --------------------
+
+        $childGroups = @{}
+        foreach ($r in $rows) {
+            $r.IsRoot = $true
+            $r.NestParentId = $null
+            $parentRow = $null
+            if ($null -ne $r.ParentNumber -and $byNumber.ContainsKey($r.ParentNumber)) {
+                $parentRow = $byNumber[$r.ParentNumber]
+            }
+            if ($null -ne $parentRow) {
+                # Open children of closed ancestors become roots so they land in the
+                # section's open region and survive the cap (F.4.1). Cross-theme
+                # children can no longer occur: theme resolution already failed the run
+                # on any parent chain that crosses themes (references/ADR-0003).
+                $stateConflict = ((-not $r.IsClosedStatus) -and $parentRow.IsClosedStatus)
+                if ($stateConflict) {
+                    $warnings.Add("issue #$($r.Id) is open under closed parent #$($parentRow.Id) - promoted to its section's open region")
+                    continue
+                }
+                # A theme is the section header, not a row: its direct children are the
+                # section's root rows, in the same shape local markdown emits.
+                if (Test-IssueThemeType -Type $parentRow.NativeType) { continue }
+                $r.IsRoot = $false
+                $r.NestParentId = $parentRow.Id
+            }
         }
-        continue
-    }
-    # One line per issue: the label error already names the fix for a themed
-    # issue, so the generic symptom would only add noise.
-    if (-not $r.RetiredThemeLabel) {
-        $themeFailures.Add("issue #$($r.Id) resolves to no theme - every issue must be a theme or a sub-issue of one")
-    }
-}
-if ($themeLabelErrors.Count -gt 0 -or $themeFailures.Count -gt 0) {
-    # The label errors print first: they name the migration fix, while the
-    # relation errors below are the symptom of the same cause.
-    foreach ($failure in $themeLabelErrors) { "sync-github-tree: $failure" }
-    foreach ($failure in $themeFailures) { "sync-github-tree: $failure" }
-    $errorCount = $themeLabelErrors.Count + $themeFailures.Count
-    "sync-github-tree: FAILED - $errorCount theme error(s); no tree written"
-    exit 1
-}
-
-# --- 11. treeMinPriority floor (post-fetch client filter) ---------------------
-
-$rows = @($mappedRows)
-if (-not [string]::IsNullOrWhiteSpace($treeMinPriority)) {
-    $floorRank = Get-PriorityRank -Priority $treeMinPriority
-    $rows = @($mappedRows | Where-Object { $null -ne $_.PriorityRank -and $_.PriorityRank -le $floorRank })
-    $droppedByFloor = $mappedRows.Count - $rows.Count
-    if ($droppedByFloor -gt 0) {
-        $warnings.Add("treeMinPriority $treeMinPriority dropped $droppedByFloor fetched issue(s)")
-    }
-}
-
-# --- 12. Sections (native parent chain; references/ADR-0001) --------------------
-
-$childGroups = @{}
-foreach ($r in $rows) {
-    $r.IsRoot = $true
-    $r.NestParentId = $null
-    $parentRow = $null
-    if ($null -ne $r.ParentNumber -and $byNumber.ContainsKey($r.ParentNumber)) {
-        $parentRow = $byNumber[$r.ParentNumber]
-    }
-    if ($null -ne $parentRow) {
-        # Open children of closed ancestors become roots so they land in the
-        # section's open region and survive the cap (F.4.1). Cross-theme
-        # children can no longer occur: theme resolution already failed the run
-        # on any parent chain that crosses themes (references/ADR-0003).
-        $stateConflict = ((-not $r.IsClosedStatus) -and $parentRow.IsClosedStatus)
-        if ($stateConflict) {
-            $warnings.Add("issue #$($r.Id) is open under closed parent #$($parentRow.Id) - promoted to its section's open region")
-            continue
+        foreach ($r in $rows) {
+            if (-not $r.IsRoot) {
+                if (-not $childGroups.ContainsKey($r.NestParentId)) {
+                    $childGroups[$r.NestParentId] = [System.Collections.Generic.List[object]]::new()
+                }
+                [void]$childGroups[$r.NestParentId].Add($r)
+            }
         }
-        # A theme is the section header, not a row: its direct children are the
-        # section's root rows, in the same shape local markdown emits.
-        if (Test-IssueThemeType -Type $parentRow.NativeType) { continue }
-        $r.IsRoot = $false
-        $r.NestParentId = $parentRow.Id
-    }
-}
-foreach ($r in $rows) {
-    if (-not $r.IsRoot) {
-        if (-not $childGroups.ContainsKey($r.NestParentId)) {
-            $childGroups[$r.NestParentId] = [System.Collections.Generic.List[object]]::new()
+        $sectionMap = @{}
+        foreach ($r in $rows) {
+            # The theme issue is the section header, not a row (same split as local
+            # markdown): a theme's own record supplies the header, and only its
+            # descendants become the members that render as rows.
+            if (Test-IssueThemeType -Type $r.NativeType) { continue }
+            if (-not $sectionMap.ContainsKey($r.ThemeId)) {
+                $sectionMap[$r.ThemeId] = [System.Collections.Generic.List[object]]::new()
+            }
+            [void]$sectionMap[$r.ThemeId].Add($r)
         }
-        [void]$childGroups[$r.NestParentId].Add($r)
+        $themeBySection = @{}
+        foreach ($t in $themeRows) { $themeBySection[$t.Id] = $t }
+
+        # A theme must carry work, or it is clutter to archive (same rule as local
+        # markdown). Checked against the fetched set, so an empty section can never
+        # be emitted silently.
+        $childlessThemes = @($themeRows | Where-Object { -not $sectionMap.ContainsKey($_.Id) })
+        if ($childlessThemes.Count -gt 0) {
+            foreach ($t in $childlessThemes) {
+                "sync-github-tree: theme #$($t.Id) has no child issue in the fetched set - a theme must group work (archive it, or it is excluded by the query/cap)"
+            }
+            "sync-github-tree: FAILED - $($childlessThemes.Count) theme(s) without children; no tree written"
+            exit 1
+        }
+
+        # --- 13. Ordering + cap (sketch 1.5 step 5c) ---------------------------------
+
+        # Section ids are issue numbers (references/ADR-0002), so sort numerically when
+        # every id is all digits: sorting the padded text would put 10000 before 9999.
+        $sectionIds = [string[]]@($sectionMap.Keys)
+        if ($sectionIds.Count -gt 1) {
+            $allNumeric = -not ($sectionIds | Where-Object { $_ -notmatch '^\d+$' })
+            if ($allNumeric) {
+                $sectionIds = [string[]]@($sectionIds | Sort-Object { [long]$_ })
+            }
+            else {
+                [Array]::Sort($sectionIds, [System.StringComparer]::Ordinal)
+            }
+        }
+        $remaining = $treeMaxIssues
+        $emittedSections = [System.Collections.Generic.List[object]]::new()
+        $shownRows = [System.Collections.Generic.List[object]]::new()
+        foreach ($sid in $sectionIds) {
+            if ($remaining -le 0) { break }
+            $members = $sectionMap[$sid]
+            $openRoots = @(Sort-GithubRows -Rows @($members | Where-Object { $_.IsRoot -and -not $_.IsClosedStatus }))
+            $closedRoots = @(Sort-GithubRows -Rows @($members | Where-Object { $_.IsRoot -and $_.IsClosedStatus }))
+            $flat = [System.Collections.Generic.List[object]]::new()
+            $seen = @{}
+            foreach ($root in $openRoots) { Add-GithubSubtreeRows -Row $root -Depth 0 -ChildrenMap $childGroups -Flat $flat -Seen $seen }
+            foreach ($root in $closedRoots) { Add-GithubSubtreeRows -Row $root -Depth 0 -ChildrenMap $childGroups -Flat $flat -Seen $seen }
+            if ($flat.Count -lt $members.Count) {
+                $warnings.Add("section '$sid': $($members.Count - $flat.Count) row(s) unreachable via the native parent chain (cycle) - dropped")
+            }
+            if ($flat.Count -eq 0) { continue }
+            $take = $flat.Count
+            if ($take -gt $remaining) { $take = $remaining }
+
+            # Section header fields come from the theme issue itself (it IS the
+            # workstream record); status/title fall back to the members only when the
+            # header is absent, which can happen when the cap excluded the theme.
+            $header = $null
+            if ($themeBySection.ContainsKey($sid)) { $header = $themeBySection[$sid] }
+            $bestRank = $null
+            foreach ($m in @($members + @($header) | Where-Object { $null -ne $_ })) {
+                if ($null -ne $m.PriorityRank -and ($null -eq $bestRank -or $m.PriorityRank -lt $bestRank)) { $bestRank = $m.PriorityRank }
+            }
+            $secPriority = 'none'
+            if ($null -ne $bestRank) { $secPriority = "P$bestRank" }
+            $secStatus = 'dropped'
+            if (@(@($members) + @($header) | Where-Object { $null -ne $_ -and -not $_.IsClosedStatus }).Count -gt 0) { $secStatus = 'open' }
+            elseif (@(@($members) + @($header) | Where-Object { $null -ne $_ -and $_.Status -eq 'done' }).Count -gt 0) { $secStatus = 'done' }
+            $secTitle = ''
+            if ($null -ne $header) { $secTitle = $header.Title }
+            if ([string]::IsNullOrEmpty($secTitle)) {
+                $secTitle = Get-OrdinalFirst -Values @($members | ForEach-Object { $_.ThemeTitle })
+            }
+            if ([string]::IsNullOrEmpty($secTitle)) { $secTitle = $sid }
+
+            $secLines = [System.Collections.Generic.List[string]]::new()
+            [void]$secLines.Add("## THEME|$sid|$secPriority|$secStatus|$secTitle")
+            $secRows = [System.Collections.Generic.List[object]]::new()
+            for ($i = 0; $i -lt $take; $i++) {
+                $entry = $flat[$i]
+                $row = $entry.Row
+                $parentField = $row.ParentHint
+                if (-not $row.IsRoot) { $parentField = $row.NestParentId }
+                $indent = ' ' * (3 * [int]$entry.Depth)
+                [void]$secLines.Add("$indent- $($row.Id)|$($row.ThemeId)|$parentField|$($row.Priority)|$($row.Status)|$($row.Title)")
+                [void]$secRows.Add($row)
+                [void]$shownRows.Add($row)
+                $remaining--
+            }
+            [void]$emittedSections.Add(@{ Id = $sid; Lines = $secLines; Rows = $secRows })
+        }
+        if ($sectionMap.Count -eq 0) {
+            # Renderer hard-requires >= 1 THEME section: an empty fetch still emits
+            # the single fallback bucket with zero rows so the artifact stays valid.
+            $fbId = "$repoName issues"
+            $secLines = [System.Collections.Generic.List[string]]::new()
+            [void]$secLines.Add("## THEME|$fbId|none|open|$fbId")
+            [void]$emittedSections.Add(@{ Id = $fbId; Lines = $secLines; Rows = ([System.Collections.Generic.List[object]]::new()) })
+        }
+        $shownCount = $shownRows.Count
+
+        # --- 12. NEXT (highest-priority actionable shown row) ------------------------
+
+        $candidates = [System.Collections.Generic.List[object]]::new()
+        for ($si = 0; $si -lt $emittedSections.Count; $si++) {
+            foreach ($row in $emittedSections[$si].Rows) {
+                if ($row.Status -ne 'open' -and $row.Status -ne 'in-progress') { continue }
+                $flag = 0
+                $rank = 4
+                if ($null -ne $row.PriorityRank) { $rank = $row.PriorityRank } else { $flag = 1 }
+                [void]$candidates.Add([PSCustomObject]@{ Row = $row; Flag = $flag; Rank = $rank; SecIdx = $si })
+            }
+        }
+        $nextRow = $null
+        if ($candidates.Count -gt 0) {
+            $nextKeys = @(
+                @{ Expression = { $_.Flag } }
+                @{ Expression = { $_.Rank } }
+                @{ Expression = { $_.SecIdx } }
+                @{ Expression = { $_.Row.Number } }
+            )
+            $best = @($candidates | Sort-Object -Property $nextKeys)[0]
+            $nextRow = $best.Row
+        }
+
+        # --- 13. SUMMARY totals ------------------------------------------------------
+
+        $pCounts = @{ 'P0' = 0; 'P1' = 0; 'P2' = 0; 'P3' = 0 }
+        $blocked = 0
+        foreach ($row in $shownRows) {
+            if ($pCounts.ContainsKey($row.Priority)) { $pCounts[$row.Priority]++ }
+            if ($row.Status -eq 'blocked') { $blocked++ }
+        }
+        $total = $fetched
+        $countNote = 'floor'
+        if ($null -ne $exactCount) {
+            if ($exactCount -ge $shownCount) {
+                $total = $exactCount
+                $countNote = 'exact'
+            }
+            else {
+                $warnings.Add("exact count $exactCount is below the shown row count $shownCount - using the fetched floor")
+            }
+        }
+        # Post-filter truncation rule (F.1.3): the cap bound AND the fetch probe hit
+        # its limit - a client-side filter dropping rows alone is not truncation.
+        $truncated = ($shownCount -eq $treeMaxIssues -and $fetched -eq ($treeMaxIssues + 1))
+
+        # --- 14. Emit tree.md (grammar per issue-tree.ps1 -Inventory) ----------------
+
+        $lines = [System.Collections.Generic.List[string]]::new()
+        # FILTER first (before summaries): single-line payload, grammar-optional -
+        # render-issue-tree.ps1 maps it to dataJson.filter; absent -> "".
+        [void]$lines.Add("FILTER|$filterPayload")
+        # cap is always known; lookback rides the SUMMARY only when the knob
+        # actually applied - a temporal qualifier in issueQuery (created:/updated:/
+        # closed:) suppresses the append, and the lib records it in SkippedKnobs.
+        # Both keys stay digits-only (grammar unchanged, additive).
+        $summaryLine = "SUMMARY|themes=$($emittedSections.Count)|issues=$shownCount|total=$total|asOfEpoch=$asOf|P0=$($pCounts['P0'])|P1=$($pCounts['P1'])|P2=$($pCounts['P2'])|P3=$($pCounts['P3'])|blocked=$blocked|cap=$treeMaxIssues"
+        $lookbackApplied = $true
+        foreach ($knob in @($composed.SkippedKnobs)) {
+            if ($knob -like 'created:>=*') { $lookbackApplied = $false }
+        }
+        if ($lookbackApplied) { $summaryLine = "$summaryLine|lookback=$treeLookbackDays" }
+        [void]$lines.Add($summaryLine)
+        [void]$lines.Add('')
+        if ($null -ne $nextRow) {
+            [void]$lines.Add("NEXT|$($nextRow.Id)|$($nextRow.ThemeId)|$($nextRow.Priority)|$($nextRow.Status)|$($nextRow.Title)")
+            [void]$lines.Add('')
+        }
+        foreach ($sec in $emittedSections) {
+            foreach ($secLine in $sec.Lines) { [void]$lines.Add($secLine) }
+            [void]$lines.Add('')
     }
-}
-$sectionMap = @{}
-foreach ($r in $rows) {
-    # The theme issue is the section header, not a row (same split as local
-    # markdown): a theme's own record supplies the header, and only its
-    # descendants become the members that render as rows.
-    if (Test-IssueThemeType -Type $r.NativeType) { continue }
-    if (-not $sectionMap.ContainsKey($r.ThemeId)) {
-        $sectionMap[$r.ThemeId] = [System.Collections.Generic.List[object]]::new()
+    $treeText = ($lines -join "`n") + "`n"
+
+    $absTree = Join-Path -Path (Get-Location).Path -ChildPath $treePath
+    $treeDir = Split-Path -Parent $absTree
+    if (-not [string]::IsNullOrEmpty($treeDir) -and -not (Test-Path -LiteralPath $treeDir)) {
+        New-Item -ItemType Directory -Path $treeDir -Force | Out-Null
     }
-    [void]$sectionMap[$r.ThemeId].Add($r)
-}
-$themeBySection = @{}
-foreach ($t in $themeRows) { $themeBySection[$t.Id] = $t }
+    [System.IO.File]::WriteAllText($absTree, $treeText, [System.Text.UTF8Encoding]::new($false))
 
-# A theme must carry work, or it is clutter to archive (same rule as local
-# markdown). Checked against the fetched set, so an empty section can never
-# be emitted silently.
-$childlessThemes = @($themeRows | Where-Object { -not $sectionMap.ContainsKey($_.Id) })
-if ($childlessThemes.Count -gt 0) {
-    foreach ($t in $childlessThemes) {
-        "sync-github-tree: theme #$($t.Id) has no child issue in the fetched set - a theme must group work (archive it, or it is excluded by the query/cap)"
+
+
+    "sync-github-tree: query: $($composed.Query)"
+    if (@($composed.SkippedKnobs).Count -gt 0) {
+            "sync-github-tree: skipped knobs: $(@($composed.SkippedKnobs) -join ', ')"
     }
-    "sync-github-tree: FAILED - $($childlessThemes.Count) theme(s) without children; no tree written"
-    exit 1
+    "sync-github-tree: fetched=$fetched shown=$shownCount truncated=$($truncated.ToString().ToLowerInvariant()) total=$total ($countNote) asOf=$asOf"
+    foreach ($w in $warnings) { "sync-github-tree: warning: $w" }
+    "sync-github-tree: OK ($($emittedSections.Count) themes, $shownCount issues, wrote $treeLabel)"
 }
-
-# --- 13. Ordering + cap (sketch 1.5 step 5c) ---------------------------------
-
-# Section ids are issue numbers (references/ADR-0002), so sort numerically when
-# every id is all digits: sorting the padded text would put 10000 before 9999.
-$sectionIds = [string[]]@($sectionMap.Keys)
-if ($sectionIds.Count -gt 1) {
-    $allNumeric = -not ($sectionIds | Where-Object { $_ -notmatch '^\d+$' })
-    if ($allNumeric) {
-        $sectionIds = [string[]]@($sectionIds | Sort-Object { [long]$_ })
-    }
-    else {
-        [Array]::Sort($sectionIds, [System.StringComparer]::Ordinal)
-    }
-}
-$remaining = $treeMaxIssues
-$emittedSections = [System.Collections.Generic.List[object]]::new()
-$shownRows = [System.Collections.Generic.List[object]]::new()
-foreach ($sid in $sectionIds) {
-    if ($remaining -le 0) { break }
-    $members = $sectionMap[$sid]
-    $openRoots = @(Sort-GithubRows -Rows @($members | Where-Object { $_.IsRoot -and -not $_.IsClosedStatus }))
-    $closedRoots = @(Sort-GithubRows -Rows @($members | Where-Object { $_.IsRoot -and $_.IsClosedStatus }))
-    $flat = [System.Collections.Generic.List[object]]::new()
-    $seen = @{}
-    foreach ($root in $openRoots) { Add-GithubSubtreeRows -Row $root -Depth 0 -ChildrenMap $childGroups -Flat $flat -Seen $seen }
-    foreach ($root in $closedRoots) { Add-GithubSubtreeRows -Row $root -Depth 0 -ChildrenMap $childGroups -Flat $flat -Seen $seen }
-    if ($flat.Count -lt $members.Count) {
-        $warnings.Add("section '$sid': $($members.Count - $flat.Count) row(s) unreachable via the native parent chain (cycle) - dropped")
-    }
-    if ($flat.Count -eq 0) { continue }
-    $take = $flat.Count
-    if ($take -gt $remaining) { $take = $remaining }
-
-    # Section header fields come from the theme issue itself (it IS the
-    # workstream record); status/title fall back to the members only when the
-    # header is absent, which can happen when the cap excluded the theme.
-    $header = $null
-    if ($themeBySection.ContainsKey($sid)) { $header = $themeBySection[$sid] }
-    $bestRank = $null
-    foreach ($m in @($members + @($header) | Where-Object { $null -ne $_ })) {
-        if ($null -ne $m.PriorityRank -and ($null -eq $bestRank -or $m.PriorityRank -lt $bestRank)) { $bestRank = $m.PriorityRank }
-    }
-    $secPriority = 'none'
-    if ($null -ne $bestRank) { $secPriority = "P$bestRank" }
-    $secStatus = 'dropped'
-    if (@(@($members) + @($header) | Where-Object { $null -ne $_ -and -not $_.IsClosedStatus }).Count -gt 0) { $secStatus = 'open' }
-    elseif (@(@($members) + @($header) | Where-Object { $null -ne $_ -and $_.Status -eq 'done' }).Count -gt 0) { $secStatus = 'done' }
-    $secTitle = ''
-    if ($null -ne $header) { $secTitle = $header.Title }
-    if ([string]::IsNullOrEmpty($secTitle)) {
-        $secTitle = Get-OrdinalFirst -Values @($members | ForEach-Object { $_.ThemeTitle })
-    }
-    if ([string]::IsNullOrEmpty($secTitle)) { $secTitle = $sid }
-
-    $secLines = [System.Collections.Generic.List[string]]::new()
-    [void]$secLines.Add("## THEME|$sid|$secPriority|$secStatus|$secTitle")
-    $secRows = [System.Collections.Generic.List[object]]::new()
-    for ($i = 0; $i -lt $take; $i++) {
-        $entry = $flat[$i]
-        $row = $entry.Row
-        $parentField = $row.ParentHint
-        if (-not $row.IsRoot) { $parentField = $row.NestParentId }
-        $indent = ' ' * (3 * [int]$entry.Depth)
-        [void]$secLines.Add("$indent- $($row.Id)|$($row.ThemeId)|$parentField|$($row.Priority)|$($row.Status)|$($row.Title)")
-        [void]$secRows.Add($row)
-        [void]$shownRows.Add($row)
-        $remaining--
-    }
-    [void]$emittedSections.Add(@{ Id = $sid; Lines = $secLines; Rows = $secRows })
-}
-if ($sectionMap.Count -eq 0) {
-    # Renderer hard-requires >= 1 THEME section: an empty fetch still emits
-    # the single fallback bucket with zero rows so the artifact stays valid.
-    $fbId = "$repoName issues"
-    $secLines = [System.Collections.Generic.List[string]]::new()
-    [void]$secLines.Add("## THEME|$fbId|none|open|$fbId")
-    [void]$emittedSections.Add(@{ Id = $fbId; Lines = $secLines; Rows = ([System.Collections.Generic.List[object]]::new()) })
-}
-$shownCount = $shownRows.Count
-
-# --- 12. NEXT (highest-priority actionable shown row) ------------------------
-
-$candidates = [System.Collections.Generic.List[object]]::new()
-for ($si = 0; $si -lt $emittedSections.Count; $si++) {
-    foreach ($row in $emittedSections[$si].Rows) {
-        if ($row.Status -ne 'open' -and $row.Status -ne 'in-progress') { continue }
-        $flag = 0
-        $rank = 4
-        if ($null -ne $row.PriorityRank) { $rank = $row.PriorityRank } else { $flag = 1 }
-        [void]$candidates.Add([PSCustomObject]@{ Row = $row; Flag = $flag; Rank = $rank; SecIdx = $si })
-    }
-}
-$nextRow = $null
-if ($candidates.Count -gt 0) {
-    $nextKeys = @(
-        @{ Expression = { $_.Flag } }
-        @{ Expression = { $_.Rank } }
-        @{ Expression = { $_.SecIdx } }
-        @{ Expression = { $_.Row.Number } }
-    )
-    $best = @($candidates | Sort-Object -Property $nextKeys)[0]
-    $nextRow = $best.Row
-}
-
-# --- 13. SUMMARY totals ------------------------------------------------------
-
-$pCounts = @{ 'P0' = 0; 'P1' = 0; 'P2' = 0; 'P3' = 0 }
-$blocked = 0
-foreach ($row in $shownRows) {
-    if ($pCounts.ContainsKey($row.Priority)) { $pCounts[$row.Priority]++ }
-    if ($row.Status -eq 'blocked') { $blocked++ }
-}
-$total = $fetched
-$countNote = 'floor'
-if ($null -ne $exactCount) {
-    if ($exactCount -ge $shownCount) {
-        $total = $exactCount
-        $countNote = 'exact'
-    }
-    else {
-        $warnings.Add("exact count $exactCount is below the shown row count $shownCount - using the fetched floor")
-    }
-}
-# Post-filter truncation rule (F.1.3): the cap bound AND the fetch probe hit
-# its limit - a client-side filter dropping rows alone is not truncation.
-$truncated = ($shownCount -eq $treeMaxIssues -and $fetched -eq ($treeMaxIssues + 1))
-
-# --- 14. Emit tree.md (grammar per issue-tree.ps1 -Inventory) ----------------
-
-$lines = [System.Collections.Generic.List[string]]::new()
-# FILTER first (before summaries): single-line payload, grammar-optional -
-# render-issue-tree.ps1 maps it to dataJson.filter; absent -> "".
-[void]$lines.Add("FILTER|$filterPayload")
-# cap is always known; lookback rides the SUMMARY only when the knob
-# actually applied - a temporal qualifier in issueQuery (created:/updated:/
-# closed:) suppresses the append, and the lib records it in SkippedKnobs.
-# Both keys stay digits-only (grammar unchanged, additive).
-$summaryLine = "SUMMARY|themes=$($emittedSections.Count)|issues=$shownCount|total=$total|asOfEpoch=$asOf|P0=$($pCounts['P0'])|P1=$($pCounts['P1'])|P2=$($pCounts['P2'])|P3=$($pCounts['P3'])|blocked=$blocked|cap=$treeMaxIssues"
-$lookbackApplied = $true
-foreach ($knob in @($composed.SkippedKnobs)) {
-    if ($knob -like 'created:>=*') { $lookbackApplied = $false }
-}
-if ($lookbackApplied) { $summaryLine = "$summaryLine|lookback=$treeLookbackDays" }
-[void]$lines.Add($summaryLine)
-[void]$lines.Add('')
-if ($null -ne $nextRow) {
-    [void]$lines.Add("NEXT|$($nextRow.Id)|$($nextRow.ThemeId)|$($nextRow.Priority)|$($nextRow.Status)|$($nextRow.Title)")
-    [void]$lines.Add('')
-}
-foreach ($sec in $emittedSections) {
-    foreach ($secLine in $sec.Lines) { [void]$lines.Add($secLine) }
-    [void]$lines.Add('')
-}
-$treeText = ($lines -join "`n") + "`n"
-
-$absTree = Join-Path -Path (Get-Location).Path -ChildPath $treePath
-$treeDir = Split-Path -Parent $absTree
-if (-not [string]::IsNullOrEmpty($treeDir) -and -not (Test-Path -LiteralPath $treeDir)) {
-    New-Item -ItemType Directory -Path $treeDir -Force | Out-Null
-}
-[System.IO.File]::WriteAllText($absTree, $treeText, [System.Text.UTF8Encoding]::new($false))
-
-# --- 15. Sync summary --------------------------------------------------------
-
-"sync-github-tree: query: $($composed.Query)"
-if (@($composed.SkippedKnobs).Count -gt 0) {
-    "sync-github-tree: skipped knobs: $(@($composed.SkippedKnobs) -join ', ')"
-}
-"sync-github-tree: fetched=$fetched shown=$shownCount truncated=$($truncated.ToString().ToLowerInvariant()) total=$total ($countNote) asOf=$asOf"
-foreach ($w in $warnings) { "sync-github-tree: warning: $w" }
-"sync-github-tree: OK ($($emittedSections.Count) themes, $shownCount issues, wrote $treeLabel)"
 exit 0

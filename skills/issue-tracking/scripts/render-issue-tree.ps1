@@ -110,214 +110,544 @@ if ($actualSha256 -ne $versionState.Sha256) {
     "render-tree: bump it from the skill repo: pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new-version>"
     exit 1
 }
-if (-not (Test-Path -LiteralPath $treePath)) {
-    "render-tree: tree file '$treeLabel' not found - run the issue-tree script first"
-    exit 1
+# --- Snapshot set (one tree file per preset) -----------------------------------
+
+# githubQueryPresets (references/manifest-schema.md) names the presets; each
+
+# syncs to tree.<name>.md beside treeFile. One preset (or none) keeps the
+
+# classic single treeFile path, so old manifests render unchanged.
+
+$manifestNames = @()
+
+if (Test-Path -LiteralPath $manifestPath) { $manifestNames = @($manifest.PSObject.Properties.Name) }
+
+$snapshots = [System.Collections.Generic.List[object]]::new()
+
+$presetNames = @()
+
+if ($manifestNames -contains 'githubQueryPresets') {
+
+    foreach ($rawPreset in @($manifest.githubQueryPresets)) {
+
+        if ($null -eq $rawPreset -or [string]::IsNullOrWhiteSpace([string]$rawPreset.name)) { continue }
+
+        $presetNames += ([string]$rawPreset.name).Trim()
+
+    }
+
 }
 
-# --- Parse tree.md per its machine grammar ------------------------------------
-$summaryList = New-Object System.Collections.Generic.List[string]   # "k":v fragments in file order
-$summaryCount = @{}
-$nextNode = $null
-$themes = New-Object System.Collections.Generic.List[object]
-$allIds = @{}
-$rowTotal = 0
-$filterPayload = ''
-$currentTheme = $null
-$sectionIds = @{}
-$stack = New-Object System.Collections.Stack
-$fail = $null
+if ($presetNames.Count -gt 1) {
+
+    $base = ($treePath -replace '\.md$', '')
+
+    foreach ($presetName in $presetNames) {
+
+        $snapPath = "$base.$presetName.md"
+
+        $snapshots.Add(@{ Name = $presetName; Path = $snapPath; Label = ($snapPath -replace '\\', '/') })
+
+    }
+
+}
+
+else {
+
+    $snapshots.Add(@{ Name = ''; Path = $treePath; Label = $treeLabel })
+
+}
+
+# Orphan guard: a stale tree.<name>.md whose preset left the manifest would
+
+# silently rot - fail and name it, never ignore it.
+
+$knownPaths = @{}
+
+foreach ($snap in $snapshots) { $knownPaths[$snap.Path] = $true }
+
+$treeParent = Split-Path -Parent $treePath
+
+if (-not [string]::IsNullOrEmpty($treeParent)) {
+
+    $treeDirAbs = Join-Path (Get-Location).Path $treeParent
+
+    if (Test-Path -LiteralPath $treeDirAbs) {
+
+        $baseName = Split-Path -Leaf ($treePath -replace '\.md$', '')
+
+        foreach ($candidate in @(Get-ChildItem -LiteralPath $treeDirAbs -File -Filter "$baseName.*.md")) {
+
+            $relCandidate = ((Join-Path $treeParent $candidate.Name) -replace '\\', '/') -replace '^\./', ''
+
+            if (-not $knownPaths.ContainsKey($relCandidate)) {
+
+                "render-tree: orphan snapshot '$relCandidate' - its preset is not in githubQueryPresets; delete it (or re-add the preset)"
+
+                exit 1
+
+            }
+
+        }
+
+    }
+
+}
+
+foreach ($snap in $snapshots) {
+
+    if (-not (Test-Path -LiteralPath $snap.Path)) {
+
+        "render-tree: tree file '$($snap.Label)' not found - run sync-github-tree.ps1 (or the issue-tree script) first"
+
+        exit 1
+
+    }
+
+}
+
+# --- Parse each snapshot per its machine grammar -------------------------------
 
 function ConvertTo-JsString {
+
     param([string]$Value)
+
     if ($null -eq $Value) { $Value = '' }
+
     $escaped = $Value.Replace('\', '\\').Replace('"', '\"')
+
     $escaped = $escaped.Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+
     $escaped = $escaped.Replace('<', '\u003c').Replace('>', '\u003e').Replace('&', '\u0026')
+
     return '"' + $escaped + '"'
+
 }
 
 function New-RowNode {
+
     param([string]$Id, [string]$Theme, [string]$Parent, [string]$Priority, [string]$Status, [string]$Title)
+
     return [pscustomobject]@{
+
         Id       = $Id
+
         Theme    = $Theme
+
         Parent   = $Parent
+
         Priority = $Priority
+
         Status   = $Status
+
         Title    = $Title
+
         Children = New-Object System.Collections.Generic.List[object]
+
     }
+
 }
 
-foreach ($line in [System.IO.File]::ReadAllLines((Join-Path (Get-Location).Path $treePath))) {
-    if ($fail) { break }
-    # Optional FILTER line (sync-github-tree.ps1 writes it before SUMMARY):
-    # its payload rides dataJson.filter for the snapshot banner. Absent ->
-    # "" keeps local-markdown output byte-identical.
-    if ($line -match '^FILTER\|(.*)$') {
-        $filterPayload = $Matches[1]
-        continue
-    }
-    if ($line -match '^SUMMARY\|') {
-        foreach ($seg in (($line -split '\|') | Select-Object -Skip 1)) {
-            if ($seg -match '^([^=]+)=(\d+)$') {
-                $key = $Matches[1]
-                $rawValue = $Matches[2]
-                # Audit C2: a hostile key interpolates raw into the embedded
-                # JSON - reject it before anything is built or hydrated.
-                if ($key -notmatch '^[A-Za-z0-9_]+$') {
-                    $fail = "SUMMARY key '$key' is invalid (allowed: A-Z a-z 0-9 _)"
-                    break
-                }
-                # Digits are the grammar; long range keeps asOfEpoch-style
-                # epoch values (and any oversized count) from crashing parse.
-                $value = 0L
-                if (-not [long]::TryParse($rawValue, [ref]$value)) {
-                    $fail = "SUMMARY segment '$seg' value is out of range"
-                    break
-                }
-                $summaryList.Add(('"{0}":{1}' -f $key, $rawValue))
-                $summaryCount[$key] = $value
-            }
-            else {
-                $fail = "malformed SUMMARY segment '$seg'"
-            }
-        }
-        continue
-    }
-    if ($line -match '^NEXT\|') {
-        $f = $line -split '\|', 6
-        if ($f.Count -lt 6) { $fail = 'malformed NEXT line'; continue }
-        $nextNode = @{ Id = $f[1]; Theme = $f[2]; Priority = $f[3]; Status = $f[4]; Title = $f[5] }
-        continue
-    }
-    if ($line -match '^## THEME\|') {
-        $f = $line -split '\|', 5
-        if ($f.Count -lt 5) { $fail = 'malformed THEME line'; continue }
-        $currentTheme = [pscustomobject]@{
-            Id       = $f[1]
-            Priority = $f[2]
-            Status   = $f[3]
-            Title    = $f[4]
-            Children = New-Object System.Collections.Generic.List[object]
-        }
-        $themes.Add($currentTheme)
-        $sectionIds = @{}
-        $stack.Clear()
-        $stack.Push(@{ Node = $currentTheme; Depth = -1 })
-        continue
-    }
-    if ($line -match '^( *)- \|') { $fail = 'malformed row line'; continue }
-    if ($line -match '^( *)- ') {
-        $indent = $Matches[1].Length
-        if ($indent % 3 -ne 0) { $fail = "row indent $indent is not a multiple of 3"; continue }
-        $depth = [int]($indent / 3)
-        $f = ($line -replace '^( *)- ', '') -split '\|', 6
-        if ($f.Count -lt 6) { $fail = "malformed row '$line'"; continue }
-        if ($null -eq $currentTheme) { $fail = "row '$($f[0])' appears before any THEME section"; continue }
-        if ($f[1] -ne $currentTheme.Id) { $fail = "row '$($f[0])' theme '$($f[1])' != section '$($currentTheme.Id)'"; continue }
-        if ($allIds.ContainsKey($f[0])) { $fail = "duplicate row id '$($f[0])'"; continue }
-        # Non-root = nested row naming a parent: it must resolve to an earlier
-        # row of this section (audit F.3's dead "no visible parent" branch).
-        # Root rows (depth 0, or parent "-" / empty) may keep a foreign parent
-        # as a retained hint - promoted rows are legal and stay green.
-        if ($depth -gt 0 -and -not [string]::IsNullOrWhiteSpace($f[2]) -and $f[2] -ne '-' -and
-            -not $sectionIds.ContainsKey($f[2])) {
-            $fail = "row '$($f[0])' parent '$($f[2])' does not exist earlier in section '$($currentTheme.Id)'"
+function Read-SnapshotFile {
+
+    # Parses one tree file; returns a result object with Fail set on error.
+
+    param([string]$Path, [string]$Label)
+
+    $summaryList = New-Object System.Collections.Generic.List[string]
+
+    $summaryCount = @{}
+
+    $nextNode = $null
+
+    $themes = New-Object System.Collections.Generic.List[object]
+
+    $allIds = @{}
+
+    $rowTotal = 0
+
+    $filterPayload = ''
+
+    $currentTheme = $null
+
+    $sectionIds = @{}
+
+    $stack = New-Object System.Collections.Stack
+
+    $fail = $null
+
+    foreach ($line in [System.IO.File]::ReadAllLines((Join-Path (Get-Location).Path $Path))) {
+
+        if ($fail) { break }
+
+        # Optional FILTER line (sync-github-tree.ps1 writes it before SUMMARY):
+
+        # its payload rides dataJson.filter for the snapshot banner. Absent ->
+
+        # "" keeps local-markdown output byte-identical.
+
+        if ($line -match '^FILTER\|(.*)$') {
+
+            $filterPayload = $Matches[1]
+
             continue
+
         }
-        $node = New-RowNode -Id $f[0] -Theme $f[1] -Parent $f[2] -Priority $f[3] -Status $f[4] -Title $f[5]
-        while ($stack.Count -gt 0 -and $stack.Peek().Depth -ge $depth) { [void]$stack.Pop() }
-        if ($stack.Count -eq 0) {
-            $fail = "row '$($f[0])' at depth $depth has no visible parent"
+
+        if ($line -match '^SUMMARY\|') {
+
+            foreach ($seg in (($line -split '\|') | Select-Object -Skip 1)) {
+
+                if ($seg -match '^([^=]+)=(\d+)$') {
+
+                    $key = $Matches[1]
+
+                    $rawValue = $Matches[2]
+
+                    # Audit C2: a hostile key interpolates raw into the embedded
+
+                    # JSON - reject it before anything is built or hydrated.
+
+                    if ($key -notmatch '^[A-Za-z0-9_]+$') {
+
+                        $fail = "SUMMARY key '$key' is invalid (allowed: A-Z a-z 0-9 _)"
+
+                        break
+
+                    }
+
+                    # Digits are the grammar; long range keeps asOfEpoch-style
+
+                    # epoch values (and any oversized count) from crashing parse.
+
+                    $value = 0L
+
+                    if (-not [long]::TryParse($rawValue, [ref]$value)) {
+
+                        $fail = "SUMMARY segment '$seg' value is out of range"
+
+                        break
+
+                    }
+
+                    $summaryList.Add(('"{0}":{1}' -f $key, $rawValue))
+
+                    $summaryCount[$key] = $value
+
+                }
+
+                else {
+
+                    $fail = "malformed SUMMARY segment '$seg'"
+
+                }
+
+            }
+
             continue
+
         }
-        [void]$stack.Peek().Node.Children.Add($node)
-        $stack.Push(@{ Node = $node; Depth = $depth })
-        $allIds[$node.Id] = $true
-        $sectionIds[$node.Id] = $true
-        $rowTotal++
-        continue
+
+        if ($line -match '^NEXT\|') {
+
+            $f = $line -split '\|', 6
+
+            if ($f.Count -lt 6) { $fail = 'malformed NEXT line'; continue }
+
+            $nextNode = @{ Id = $f[1]; Theme = $f[2]; Priority = $f[3]; Status = $f[4]; Title = $f[5] }
+
+            continue
+
+        }
+
+        if ($line -match '^## THEME\|') {
+
+            $f = $line -split '\|', 5
+
+            if ($f.Count -lt 5) { $fail = 'malformed THEME line'; continue }
+
+            $currentTheme = [pscustomobject]@{
+
+                Id       = $f[1]
+
+                Priority = $f[2]
+
+                Status   = $f[3]
+
+                Title    = $f[4]
+
+                Children = New-Object System.Collections.Generic.List[object]
+
+            }
+
+            $themes.Add($currentTheme)
+
+            $sectionIds = @{}
+
+            $stack.Clear()
+
+            $stack.Push(@{ Node = $currentTheme; Depth = -1 })
+
+            continue
+
+        }
+
+        if ($line -match '^( *)- \|') { $fail = 'malformed row line'; continue }
+
+        if ($line -match '^( *)- ') {
+
+            $indent = $Matches[1].Length
+
+            if ($indent % 3 -ne 0) { $fail = "row indent $indent is not a multiple of 3"; continue }
+
+            $depth = [int]($indent / 3)
+
+            $f = ($line -replace '^( *)- ', '') -split '\|', 6
+
+            if ($f.Count -lt 6) { $fail = "malformed row '$line'"; continue }
+
+            if ($null -eq $currentTheme) { $fail = "row '$($f[0])' appears before any THEME section"; continue }
+
+            if ($f[1] -ne $currentTheme.Id) { $fail = "row '$($f[0])' theme '$($f[1])' != section '$($currentTheme.Id)'"; continue }
+
+            if ($allIds.ContainsKey($f[0])) { $fail = "duplicate row id '$($f[0])'"; continue }
+
+            if ($depth -gt 0 -and -not [string]::IsNullOrWhiteSpace($f[2]) -and $f[2] -ne '-' -and
+
+                -not $sectionIds.ContainsKey($f[2])) {
+
+                $fail = "row '$($f[0])' parent '$($f[2])' does not exist earlier in section '$($currentTheme.Id)'"
+
+                continue
+
+            }
+
+            $node = New-RowNode -Id $f[0] -Theme $f[1] -Parent $f[2] -Priority $f[3] -Status $f[4] -Title $f[5]
+
+            while ($stack.Count -gt 0 -and $stack.Peek().Depth -ge $depth) { [void]$stack.Pop() }
+
+            if ($stack.Count -eq 0) {
+
+                $fail = "row '$($f[0])' at depth $depth has no visible parent"
+
+                continue
+
+            }
+
+            [void]$stack.Peek().Node.Children.Add($node)
+
+            $stack.Push(@{ Node = $node; Depth = $depth })
+
+            $allIds[$node.Id] = $true
+
+            $sectionIds[$node.Id] = $true
+
+            $rowTotal++
+
+            continue
+
+        }
+
+        # everything else (heading, blanks, comments, grammar docs) is not data
+
     }
-    # everything else (heading, blanks, comments, grammar docs) is not data
+
+    if ($fail) { return [pscustomobject]@{ Fail = "${Label}: $fail" } }
+
+    if ($summaryList.Count -eq 0) { return [pscustomobject]@{ Fail = "no SUMMARY line in '$Label' - is this really a tree file?" } }
+
+    if ($themes.Count -eq 0) { return [pscustomobject]@{ Fail = "no THEME sections in '$Label' - regenerate the tree first" } }
+
+    if ($summaryCount.ContainsKey('themes') -and $summaryCount['themes'] -ne $themes.Count) {
+
+        return [pscustomobject]@{ Fail = "SUMMARY themes=$($summaryCount['themes']) but parsed $($themes.Count) sections in '$Label'" }
+
+    }
+
+    if ($summaryCount.ContainsKey('issues') -and $summaryCount['issues'] -ne $rowTotal) {
+
+        return [pscustomobject]@{ Fail = "SUMMARY issues=$($summaryCount['issues']) but parsed $rowTotal rows in '$Label'" }
+
+    }
+
+    if ($summaryCount.ContainsKey('total') -and $summaryCount['total'] -lt $rowTotal) {
+
+        return [pscustomobject]@{ Fail = "SUMMARY total=$($summaryCount['total']) is below issues=$rowTotal in '$Label'" }
+
+    }
+
+    if ($null -ne $nextNode -and -not $allIds.ContainsKey($nextNode.Id)) {
+
+        return [pscustomobject]@{ Fail = "NEXT id '$($nextNode.Id)' does not exist in the tree in '$Label'" }
+
+    }
+
+    return [pscustomobject]@{
+
+        Fail = $null; Label = $Label; Filter = $filterPayload
+
+        SummaryList = $summaryList; Summary = $summaryCount
+
+        Next = $nextNode; Themes = $themes; RowTotal = $rowTotal
+
+    }
+
 }
 
-if ($fail) {
-    "render-tree: $fail - regenerate the tree first"
-    exit 1
-}
-if ($summaryList.Count -eq 0) {
-    "render-tree: no SUMMARY line in '$treeLabel' - is this really a tree file?"
-    exit 1
-}
-if ($themes.Count -eq 0) {
-    "render-tree: no THEME sections in '$treeLabel' - regenerate the tree first"
-    exit 1
-}
-if ($summaryCount.ContainsKey('themes') -and $summaryCount['themes'] -ne $themes.Count) {
-    "render-tree: SUMMARY themes=$($summaryCount['themes']) but parsed $($themes.Count) sections"
-    exit 1
-}
-if ($summaryCount.ContainsKey('issues') -and $summaryCount['issues'] -ne $rowTotal) {
-    "render-tree: SUMMARY issues=$($summaryCount['issues']) but parsed $rowTotal rows"
-    exit 1
-}
-# Optional github-mode keys: total is a floor (>= the rows actually shown);
-# asOfEpoch rides the digits-only grammar and the long parse above.
-if ($summaryCount.ContainsKey('total') -and $summaryCount['total'] -lt $rowTotal) {
-    "render-tree: SUMMARY total=$($summaryCount['total']) is below issues=$rowTotal"
-    exit 1
-}
-if ($null -ne $nextNode -and -not $allIds.ContainsKey($nextNode.Id)) {
-    "render-tree: NEXT id '$($nextNode.Id)' does not exist in the tree"
-    exit 1
+$parsedSnapshots = [System.Collections.Generic.List[object]]::new()
+
+foreach ($snap in $snapshots) {
+
+    $parsed = Read-SnapshotFile -Path $snap.Path -Label $snap.Label
+
+    if ($parsed.Fail) {
+
+        "render-tree: $($parsed.Fail) - regenerate the tree first"
+
+        exit 1
+
+    }
+
+    $parsed | Add-Member -NotePropertyName Name -NotePropertyValue $snap.Name
+
+    $parsedSnapshots.Add($parsed)
+
 }
 
+# Single-snapshot compatibility: the template contract still reads these.
+
+$themes = $parsedSnapshots[0].Themes
+
+$rowTotal = $parsedSnapshots[0].RowTotal
+
+$treeLabel = $parsedSnapshots[0].Label
 # --- Serialize to JSON (stable order, script-safe escaping) --------------------
+
 function ConvertTo-RowJson {
+
     param($Row)
+
     $childJson = (($Row.Children | ForEach-Object { ConvertTo-RowJson -Row $_ }) -join ',')
+
     return ('{{"id":{0},"theme":{1},"parent":{2},"priority":{3},"status":{4},"title":{5},"children":[{6}]}}' -f
+
         (ConvertTo-JsString $Row.Id), (ConvertTo-JsString $Row.Theme), (ConvertTo-JsString $Row.Parent),
+
         (ConvertTo-JsString $Row.Priority), (ConvertTo-JsString $Row.Status), (ConvertTo-JsString $Row.Title),
+
         $childJson)
-}
-function ConvertTo-ThemeJson {
-    param($Theme)
-    $childJson = (($Theme.Children | ForEach-Object { ConvertTo-RowJson -Row $_ }) -join ',')
-    return ('{{"id":{0},"priority":{1},"status":{2},"title":{3},"children":[{4}]}}' -f
-        (ConvertTo-JsString $Theme.Id), (ConvertTo-JsString $Theme.Priority),
-        (ConvertTo-JsString $Theme.Status), (ConvertTo-JsString $Theme.Title), $childJson)
+
 }
 
-$themeJson = (($themes | ForEach-Object { ConvertTo-ThemeJson -Theme $_ }) -join ',')
-$summaryJson = '{' + ($summaryList -join ',') + '}'
-$nextJson = 'null'
-if ($null -ne $nextNode) {
-    $nextJson = ('{{"id":{0},"theme":{1},"priority":{2},"status":{3},"title":{4}}}' -f
-        (ConvertTo-JsString $nextNode.Id), (ConvertTo-JsString $nextNode.Theme),
-        (ConvertTo-JsString $nextNode.Priority), (ConvertTo-JsString $nextNode.Status),
-        (ConvertTo-JsString $nextNode.Title))
+function ConvertTo-ThemeJson {
+
+    param($Theme)
+
+    $childJson = (($Theme.Children | ForEach-Object { ConvertTo-RowJson -Row $_ }) -join ',')
+
+    return ('{{"id":{0},"priority":{1},"status":{2},"title":{3},"children":[{4}]}}' -f
+
+        (ConvertTo-JsString $Theme.Id), (ConvertTo-JsString $Theme.Priority),
+
+        (ConvertTo-JsString $Theme.Status), (ConvertTo-JsString $Theme.Title), $childJson)
+
 }
-# Contract (sketch v6 section 3): {source, summary, next, filter, themes}.
+
+# Contract (sketch v6 section 3): {source, summary, next, filter, themes}, plus
+
+# the optional `presets` array when the manifest registers several presets.
+
+# Each preset carries its own source/summary/next/filter/themes snapshot -
+
+# the page switches between them client-side, so one file holds every view.
+
 # filter is always a string: the optional FILTER line's payload, or "" when
+
 # the line is absent (local-markdown trees). It never rides SUMMARY - that
+
 # grammar stays digits-only.
+
+$presetJsonList = [System.Collections.Generic.List[string]]::new()
+
+foreach ($snap in $parsedSnapshots) {
+
+    $themeJson = (($snap.Themes | ForEach-Object { ConvertTo-ThemeJson -Theme $_ }) -join ',')
+
+    $summaryJson = '{' + ($snap.SummaryList -join ',') + '}'
+
+    $nextJson = 'null'
+
+    if ($null -ne $snap.Next) {
+
+        $nextJson = ('{{"id":{0},"theme":{1},"priority":{2},"status":{3},"title":{4}}}' -f
+
+            (ConvertTo-JsString $snap.Next.Id), (ConvertTo-JsString $snap.Next.Theme),
+
+            (ConvertTo-JsString $snap.Next.Priority), (ConvertTo-JsString $snap.Next.Status),
+
+            (ConvertTo-JsString $snap.Next.Title))
+
+    }
+
+    $presetJsonList.Add(('{{"name":{0},"source":{1},"summary":{2},"next":{3},"filter":{4},"themes":[{5}]}}' -f
+
+            (ConvertTo-JsString $snap.Name), (ConvertTo-JsString $snap.Label), $summaryJson, $nextJson,
+
+            (ConvertTo-JsString $snap.Filter), $themeJson))
+
+}
+
+$first = $parsedSnapshots[0]
+
 $dataJson = '{{"source":{0},"summary":{1},"next":{2},"filter":{3},"themes":[{4}]}}' -f
-    (ConvertTo-JsString $treeLabel), $summaryJson, $nextJson,
-    (ConvertTo-JsString $filterPayload), $themeJson
+
+    (ConvertTo-JsString $first.Label), ('{' + ($first.SummaryList -join ',') + '}'),
+
+    ('null'), (ConvertTo-JsString $first.Filter),
+
+    (($first.Themes | ForEach-Object { ConvertTo-ThemeJson -Theme $_ }) -join ',')
+
+if ($parsedSnapshots.Count -gt 1) {
+
+    $defaultName = ''
+
+    if ($manifestNames -contains 'githubQueryPresets') {
+
+        foreach ($rawPreset in @($manifest.githubQueryPresets)) {
+
+            if ($null -ne $rawPreset -and $null -ne $rawPreset.PSObject.Properties['default'] -and [bool]$rawPreset.default) {
+
+                $defaultName = ([string]$rawPreset.name).Trim()
+
+            }
+
+        }
+
+    }
+
+    $dataJson = $dataJson.TrimEnd('}') + ',"defaultPreset":' + (ConvertTo-JsString $defaultName) +
+
+        ',"presets":[' + ($presetJsonList -join ',') + ']}'
+
+}
 
 # Audit C2/E2: a payload that fails JSON.parse blanks the hydrated page while
+
 # -Check stays green - fail here, before hydrating anything.
+
 try {
+
     $null = $dataJson | ConvertFrom-Json
-}
-catch {
-    "render-tree: embedded data JSON failed to parse: $($_.Exception.Message)"
-    exit 1
+
 }
 
+catch {
+
+    "render-tree: embedded data JSON failed to parse: $($_.Exception.Message)"
+
+    exit 1
+
+}
 # --- Hydrate the template -------------------------------------------------------
 $template = [System.IO.File]::ReadAllText($templatePath)
 $versionPlaceholderCount = ([regex]::Matches($template, '__TREE_TEMPLATE_VERSION__')).Count

@@ -275,3 +275,65 @@ def test_no_tree_conflicts_with_explicit_tree_source(env: SimpleNamespace) -> No
     assert not env.manifest.exists()
 
 
+
+# --- githubQueryPresets -------------------------------------------------------
+
+PRESET_ARGS = GITHUB_BASE + (
+    "-IssueQuery", "is:issue",
+    "-GithubQueryPreset", "all=is:issue,open=is:issue state:open",
+    "-DefaultQueryPreset", "all",
+)
+
+
+def test_presets_written_with_default_and_query_coherence(env: SimpleNamespace) -> None:
+    out = env.run(*PRESET_ARGS)
+    assert out.returncode == 0, out.stdout + out.stderr
+    m = env.read()
+    assert m["githubQueryPresets"] == [
+        {"name": "all", "query": "is:issue", "default": True},
+        {"name": "open", "query": "is:issue state:open"},
+    ]
+    # issueQuery stays the default preset's query for backward compatibility.
+    assert m["issueQuery"] == "is:issue"
+
+
+def test_preset_default_is_required_to_match_issue_query(env: SimpleNamespace) -> None:
+    out = env.run(*GITHUB_BASE, "-GithubQueryPreset", "all=is:issue", "-IssueQuery", "is:issue state:open", "-DryRun")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "must equal the default preset" in out.stdout, out.stdout
+    assert not env.manifest.exists()
+
+
+def test_preset_names_are_kebab_case_and_unique(env: SimpleNamespace) -> None:
+    out = env.run(*GITHUB_BASE, "-GithubQueryPreset", "Not_Valid=is:issue")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "lowercase kebab-case" in out.stdout, out.stdout
+
+
+def test_preset_queries_run_the_shared_reject_list(env: SimpleNamespace) -> None:
+    out = env.run(*GITHUB_BASE, "-GithubQueryPreset", "bad=repo:other/repo")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "githubQueryPresets[bad]" in out.stdout, out.stdout
+
+
+def test_force_rewrite_carries_presets_over_and_merges_by_name(env: SimpleNamespace) -> None:
+    # One preset per invocation is the writer's CLI form (the array parameter cannot be
+    # repeated); merging and carry-over happen across invocations via -Force.
+    first = env.run(*PRESET_ARGS)
+    assert first.returncode == 0, first.stdout + first.stderr
+    second = env.run(*GITHUB_BASE, "-GithubQueryPreset", "blocked=is:issue label:status:blocked", "-Force")
+    assert second.returncode == 0, second.stdout + second.stderr
+    names = [p["name"] for p in env.read()["githubQueryPresets"]]
+    assert names == ["all", "open", "blocked"], names
+
+
+def test_default_query_preset_requires_presets(env: SimpleNamespace) -> None:
+    out = env.run(*GITHUB_BASE, "-DefaultQueryPreset", "all")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "-DefaultQueryPreset requires -GithubQueryPreset" in out.stdout, out.stdout
+
+
+def test_presets_rejected_for_local_markdown(env: SimpleNamespace) -> None:
+    out = env.run("-Apply", "-Tracker", "local-markdown", "-GithubQueryPreset", "all=is:issue")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "GithubQueryPreset only applies to tracker github" in out.stdout, out.stdout

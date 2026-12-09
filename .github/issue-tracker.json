@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 2,
+  "tracker": "github",
+  "issueTypes": [
+    "task",
+    "bug",
+    "feature",
+    "theme",
+    "chore"
+  ],
+  "treeSource": "github",
+  "treeScript": "~/.copilot/skills/issue-tracking/scripts/issue-tree.ps1",
+  "treeMaxIssues": 300,
+  "treeLookbackDays": 365,
+  "treeIncludeClosed": true,
+  "issueQuery": "is:issue",
+  "githubQueryPresets": [
+    { "name": "all", "query": "is:issue", "default": true },
+    { "name": "open", "query": "is:issue state:open" }
+  ],
+  "repo": "arisng/github-copilot-fc",
+  "gitRemoteHost": "github",
+  "gitRemoteUrl": "https://github.com/arisng/github-copilot-fc.git"
+}

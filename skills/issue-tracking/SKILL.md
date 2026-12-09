@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.7.1
+  version: 2.8.0
   author: arisng
 ---
 
@@ -236,8 +236,9 @@ pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1 -Inventory
 is the source of truth; there is no local store to validate:
 
 - **Refresh first (network):** `pwsh <skill-folder>/scripts/sync-github-tree.ps1`
-  reads the manifest (`repo`, `treeFile`, limits, `issueQuery`), composes the
-  membership query, fetches via `gh`, and rewrites `treeFile` — see step 4's
+  reads the manifest (`repo`, `treeFile`, limits, `issueQuery`,
+  `githubQueryPresets`), composes each preset's membership query, fetches via
+  `gh`, and rewrites the snapshot file(s) — see step 4's
   github-mode block for the full refresh order and what to read in its summary.
   A plain `issue-tree.ps1` run here is a **no-op with a pointer**
   (`github tree source: run sync-github-tree.ps1 to regenerate`, exit 0) — it
@@ -362,12 +363,21 @@ pwsh ~/.agents/skills/issue-tracking/scripts/render-issue-tree.ps1 -Check  # sam
 a no-op here, so never put it in a gate):
 
 ```powershell
-pwsh <skill-folder>/scripts/sync-github-tree.ps1           # network: fetch + rewrite treeFile
-pwsh <skill-folder>/scripts/issue-tree.ps1 -Check          # structural self-consistency of treeFile (offline)
-pwsh <skill-folder>/scripts/render-issue-tree.ps1          # hydrate .issues/tree.html from treeFile
-pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <-> treeFile + template fingerprint
+pwsh <skill-folder>/scripts/sync-github-tree.ps1           # network: fetch + rewrite the snapshot(s)
+pwsh <skill-folder>/scripts/issue-tree.ps1 -Check          # structural self-consistency of the snapshot(s) (offline)
+pwsh <skill-folder>/scripts/render-issue-tree.ps1          # hydrate .issues/tree.html from the snapshot(s)
+pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <-> snapshot(s) + template fingerprint
 ```
 
+- **Presets (`githubQueryPresets`) sync one snapshot each.** With several
+  presets registered, `treeFile` becomes the base: preset `all` writes
+  `tree.all.md`, preset `open` writes `tree.open.md`, and the page embeds them
+  all behind a switcher. `-Preset <name>` (repeatable, comma-joined accepted)
+  picks which to sync, `-Preset all` syncs every preset, and a plain run syncs
+  only the default preset. One run shares one `asOf` anchor; after a partial
+  re-sync each preset's banner shows its own as-of date. A snapshot whose
+  preset left the manifest is an **orphan**: the renderer fails and names it
+  rather than ignoring it.
 - `lint:issues` in github mode = `issue-tree.ps1 -Check` + `render-issue-tree.ps1
   -Check` — **never a plain `issue-tree.ps1` run**: it no-ops by design (pointer
   exit 0) and would gate nothing. `-Repo owner/name` overrides the manifest's
@@ -378,13 +388,14 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
   `sync-github-tree.ps1` first. `render -Check` is also the stronger gate here:
   `issue-tree.ps1 -Check` is self-consistency only, so a hand-edited or reordered
   snapshot passes it and is caught by `render -Check`.
-- **Read the sync summary before moving on:** `query:` (the composed membership
-  query), `skipped knobs:` (fixed knobs suppressed because `issueQuery` already
+- **Read the sync summary before moving on** (one block per synced preset):
+  `query:` (the composed membership query), `skipped knobs:` (fixed knobs
+  suppressed because the preset's query already
   carries that qualifier class — logged, never silently dropped), and
   `fetched= shown= truncated= total=(exact|floor) asOf=`. `truncated=true` means
   the post-filter cap was hit (fetch probed cap+1 rows — more issues exist than
   shown); `total` is an exact GraphQL `ISSUE_ADVANCED` count only when
-  `issueQuery` is set, otherwise an honest fetched floor. Every
+  the preset sets a query, otherwise an honest fetched floor. Every
   `sync-github-tree: warning:` line (sub-issue shortfall, fallback theme bucket,
   unresolved `@me`, count fallback, **issue type outside the configured
   `issueTypes`**, …) must be read and, if it affects the view, reported in step 5.
@@ -393,8 +404,8 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
   has no slot in the tree row grammar. An issue whose type falls outside the
   manifest's `issueTypes` vocabulary produces a warning naming the fix — add the
   type to `issueTypes`, or retype the issue on GitHub. Unset types are silent.
-- **`@me`/`@team` in `issueQuery`** is resolved once per sync and recorded in the
-  artifact's `FILTER|` line as `@me→<login>` (echoed into the page banner via the
+- **`@me`/`@team` in a preset query** is resolved once per sync and recorded in the
+  snapshot's `FILTER|` line as `@me→<login>` (echoed into the page banner via the
   `filter` dataJson field) — the snapshot discloses whose view it is; that is the
   one deliberate cross-machine non-reproducibility.
 - **Freshness is advisory by design:** the `asOf` epoch is baked into `SUMMARY`

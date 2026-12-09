@@ -1002,3 +1002,82 @@ def test_sync_silent_when_no_type_is_set(
                                        gh_issue(1301, "Untyped", parent=1300)])
     assert out.returncode == 0, out.stdout + out.stderr
     assert "issue type" not in out.stdout
+
+# --- githubQueryPresets ------------------------------------------------------
+
+MULTI_PRESET = {
+    "githubQueryPresets": [
+        {"name": "all", "query": "is:issue", "default": True},
+        {"name": "open", "query": "is:issue state:open"},
+    ]
+}
+
+
+def tree_path(repo: Path, preset: str) -> Path:
+    return repo / ".issues" / f"tree.{preset}.md"
+
+
+def test_plain_run_syncs_only_the_default_preset(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(**MULTI_PRESET))
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert tree_path(repo, "all").exists()
+    assert not tree_path(repo, "open").exists()
+
+
+def test_preset_all_syncs_every_preset_from_one_asof(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(**MULTI_PRESET))
+    out = run(pwsh_exe, skill, repo, "sync-github-tree.ps1", "-FromJson", str(write_fixture(repo, issues)), "-Preset", "all")
+    assert out.returncode == 0, out.stdout + out.stderr
+    as_of = set()
+    for preset in ("all", "open"):
+        text = tree_path(repo, preset).read_text(encoding="utf-8")
+        as_of.add(re.search(r"asOfEpoch=(\d+)", text).group(1))
+    # One run shares one asOf anchor, so every snapshot is the same moment.
+    assert len(as_of) == 1, as_of
+
+
+def test_unknown_preset_fails_with_the_known_names(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    repo = make_repo(tmp_path, manifest(**MULTI_PRESET))
+    out = run(pwsh_exe, skill, repo, "sync-github-tree.ps1", "-FromJson", str(write_fixture(repo, [])), "-Preset", "nope")
+    assert out.returncode == 1
+    assert "preset 'nope' is not one of: all, open (or all)" in out.stdout, out.stdout
+
+
+def test_single_preset_keeps_the_classic_tree_file(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(githubQueryPresets=[{"name": "all", "query": "is:issue", "default": True}]))
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (repo / ".issues" / "tree.md").exists()
+    assert not tree_path(repo, "all").exists()
+
+
+def test_render_embeds_every_preset_and_switches_default(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(**MULTI_PRESET))
+    out = run(pwsh_exe, skill, repo, "sync-github-tree.ps1", "-FromJson", str(write_fixture(repo, issues)), "-Preset", "all")
+    assert out.returncode == 0, out.stdout + out.stderr
+    rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
+    assert rnd.returncode == 0, rnd.stdout + rnd.stderr
+    html = (repo / ".issues" / "tree.html").read_text(encoding="utf-8")
+    data = json.loads(re.search(r'<script id="issue-tree-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    assert [p["name"] for p in data["presets"]] == ["all", "open"]
+    assert data["defaultPreset"] == "all"
+    # Each preset carries its own snapshot, never a shared fetch.
+    assert all("summary" in p and "themes" in p for p in data["presets"])
+    chk = run(pwsh_exe, skill, repo, "render-issue-tree.ps1", "-Check")
+    assert chk.returncode == 0, chk.stdout + chk.stderr
+
+
+def test_render_fails_on_an_orphan_snapshot(tmp_path: Path, pwsh_exe: str, skill: Path) -> None:
+    issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
+    repo = make_repo(tmp_path, manifest(**MULTI_PRESET))
+    out = run(pwsh_exe, skill, repo, "sync-github-tree.ps1", "-FromJson", str(write_fixture(repo, issues)), "-Preset", "all")
+    assert out.returncode == 0, out.stdout + out.stderr
+    (repo / ".issues" / "tree.retired.md").write_text("FILTER|is:issue`n", encoding="utf-8")
+    rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
+    assert rnd.returncode == 1
+    assert "orphan snapshot '.issues/tree.retired.md'" in rnd.stdout, rnd.stdout

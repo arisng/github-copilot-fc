@@ -93,6 +93,11 @@ param(
     [string]$TreeMinPriority,
     [int]$TreeFreshnessHours,
     [string]$IssueQuery,
+    # Named membership presets for the github tree view: repeat
+    # name=query (references/manifest-schema.md). -DefaultQueryPreset picks
+    # the preset a plain sync follows when more than one is registered.
+    [string[]]$GithubQueryPreset,
+    [string]$DefaultQueryPreset,
     # Owner whose issue-type vocabulary the `theme` type is provisioned into.
     # Defaults to the owner in -Repo; issue types are owner-scoped in GitHub,
     # so one call serves every repo that owner holds.
@@ -122,6 +127,8 @@ $githubParams = [ordered]@{
     TreeMinPriority    = 'treeMinPriority'
     TreeFreshnessHours = 'treeFreshnessHours'
     IssueQuery         = 'issueQuery'
+    GithubQueryPreset  = '-GithubQueryPreset'
+    DefaultQueryPreset = '-DefaultQueryPreset'
 }
 
 if ($Probe -eq $Apply) {
@@ -467,6 +474,7 @@ $registry = [ordered]@{}
 $carriedTemplatesDir = $null
 $carriedIssueTypes = $null
 $carriedChecklistStatuses = $null
+$carriedPresets = @()
 if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)) {
     $existingManifest = $null
     if ((Test-Path -LiteralPath $manifestRel) -and $Force) {
@@ -489,6 +497,14 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
         if ($existingNames -contains 'checklistStatuses') {
             $carriedChecklistStatuses = @($existingManifest.checklistStatuses)
         }
+        if ($existingNames -contains 'githubQueryPresets') {
+            foreach ($carriedPreset in @($existingManifest.githubQueryPresets)) {
+                if ($null -eq $carriedPreset -or [string]::IsNullOrWhiteSpace([string]$carriedPreset.name)) { continue }
+                $carriedDefault = $false
+                if ($null -ne $carriedPreset.PSObject.Properties['default']) { $carriedDefault = [bool]$carriedPreset.default }
+                $carriedPresets += @{ Name = ([string]$carriedPreset.name).Trim(); Query = [string]$carriedPreset.query; Default = $carriedDefault }
+            }
+        }
         if ($existingNames -contains 'issueTemplateOverrides') {
             foreach ($prop in $existingManifest.issueTemplateOverrides.PSObject.Properties) {
                 $registry[[string]$prop.Name] = [string]$prop.Value
@@ -510,6 +526,71 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
     foreach ($scopeError in $checklistScope.Errors) { $errors += $scopeError }
     $effectiveChecklistStatuses = @($checklistScope.Statuses)
 }
+    # Presets: merge CLI entries over the persisted list by name, validate the
+    # combined set, and keep issueQuery coherent with the default preset.
+    $presetByName = [ordered]@{}
+    foreach ($carried in $carriedPresets) { $presetByName[$carried.Name] = $carried }
+    if ($PSBoundParameters.ContainsKey('GithubQueryPreset')) {
+        # One argument can carry several entries ("a=x,b=y"): split before a
+        # comma that starts a new name= token, so commas inside a query survive.
+        $presetEntries = @()
+        foreach ($rawEntry in $GithubQueryPreset) {
+            $presetEntries += @(([string]$rawEntry) -split ',(?=[A-Za-z0-9-]+=)')
+        }
+        foreach ($entry in $presetEntries) {
+            $parts = $entry -split '=', 2
+            if ($parts.Count -ne 2 -or [string]::IsNullOrWhiteSpace($parts[0]) -or [string]::IsNullOrWhiteSpace($parts[1])) {
+                $errors += "githubQueryPreset '$entry' must look like <name>=<query>"
+                continue
+            }
+            $presetName = $parts[0].Trim()
+            if ($presetName -notmatch '^[a-z0-9][a-z0-9-]{0,31}$') {
+                $errors += "githubQueryPreset name '$presetName' must be lowercase kebab-case (a-z, 0-9, -, max 32 chars)"
+                continue
+            }
+            $presetByName[$presetName] = @{ Name = $presetName; Query = $parts[1].Trim(); Default = $false }
+        }
+    }
+    if ($presetByName.Count -gt 0) {
+        $libPath = Join-Path -Path $PSScriptRoot -ChildPath 'query-composition-lib.ps1'
+        if (-not (Test-Path -LiteralPath $libPath)) {
+            $errors += "githubQueryPresets validation library not found: $libPath"
+        }
+        else {
+            . $libPath
+            foreach ($preset in $presetByName.Values) {
+                $queryCheck = Test-GithubIssueQuery -Query $preset.Query
+                if (-not $queryCheck.IsValid) {
+                    foreach ($queryError in $queryCheck.Errors) { $errors += "githubQueryPresets[$($preset.Name)]: $queryError" }
+                }
+            }
+            $defaultCount = @($presetByName.Values | Where-Object { $_.Default }).Count
+            if (-not [string]::IsNullOrWhiteSpace($DefaultQueryPreset)) {
+                $wanted = $DefaultQueryPreset.Trim()
+                if (-not $presetByName.Contains($wanted)) {
+                    $errors += "defaultQueryPreset '$wanted' is not one of the configured presets: $($presetByName.Keys -join ', ')"
+                }
+                else {
+                    foreach ($preset in $presetByName.Values) { $preset.Default = ($preset.Name -eq $wanted) }
+                    $defaultCount = 1
+                }
+            }
+            if ($defaultCount -gt 1) {
+                $errors += 'at most one githubQueryPresets entry may set default: true (or pass -DefaultQueryPreset <name>)'
+            }
+            elseif ($defaultCount -eq 0 -and $presetByName.Count -eq 1) {
+                ($presetByName.Values | Select-Object -First 1).Default = $true
+            }
+            $defaultPreset = $presetByName.Values | Where-Object { $_.Default } | Select-Object -First 1
+            if ($null -ne $defaultPreset -and $PSBoundParameters.ContainsKey('IssueQuery') -and
+                $IssueQuery.Trim() -ne $defaultPreset.Query.Trim()) {
+                $errors += "issueQuery '$IssueQuery' must equal the default preset's query '$($defaultPreset.Query)' (or omit -IssueQuery)"
+            }
+        }
+    }
+    elseif ($PSBoundParameters.ContainsKey('DefaultQueryPreset')) {
+        $errors += "-DefaultQueryPreset requires -GithubQueryPreset entries (or a persisted preset list with -Force)"
+    }
 
 if ($Tracker -eq 'local-markdown') {
     if ($PSBoundParameters.ContainsKey('IssueTemplateOverride')) {
@@ -624,6 +705,21 @@ function Add-JsonStringArrayPair {
     $entries = foreach ($value in @($Values)) {
         $escaped = ([string]$value).Replace('\', '\\').Replace('"', '\"')
         '    "{0}"' -f $escaped
+    }
+    $script:jsonPairs.Add(('  "{0}": [{1}{2}{1}  ]' -f $Key, $innerNl, ($entries -join (',' + $innerNl))))
+}
+
+function Add-JsonObjectArrayPair {
+    # JSON array of preset objects (used for githubQueryPresets); one object
+    # per line for a deterministic, byte-stable manifest.
+    param([string]$Key, [object[]]$Presets)
+    $innerNl = [Environment]::NewLine
+    $entries = foreach ($preset in @($Presets)) {
+        $escapedName = ([string]$preset.Name).Replace('\', '\\').Replace('"', '\"')
+        $escapedQuery = ([string]$preset.Query).Replace('\', '\\').Replace('"', '\"')
+        $defaultField = ''
+        if ([bool]$preset.Default) { $defaultField = ', "default": true' }
+        '    {{ "name": "{0}", "query": "{1}"{2} }}' -f $escapedName, $escapedQuery, $defaultField
     }
     $script:jsonPairs.Add(('  "{0}": [{1}{2}{1}  ]' -f $Key, $innerNl, ($entries -join (',' + $innerNl))))
 }
@@ -768,6 +864,9 @@ if ($Tracker -eq 'github') {
     }
     if ($PSBoundParameters.ContainsKey('IssueQuery')) {
         Add-JsonPair -Key 'issueQuery' -Value $IssueQuery
+    }
+    if ($presetByName.Count -gt 0) {
+        Add-JsonObjectArrayPair -Key 'githubQueryPresets' -Presets @($presetByName.Values)
     }
 }
 

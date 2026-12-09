@@ -189,6 +189,15 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   .pwrap .pbar { display: none; }
   .toolbar { position: static; }
 }
+.presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.presets:empty { display: none; }
+.preset {
+  border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+  border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer;
+}
+.preset:hover { border-color: var(--accent); color: var(--text); }
+.preset[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.preset .n { font-variant-numeric: tabular-nums; opacity: .8; margin-left: 4px; }
 </style>
 </head>
 <body>
@@ -210,6 +219,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   </div>
 
   <div class="toolbar">
+    <div class="presets" id="presets" role="group" aria-label="Issue query preset"></div>
     <input id="q" type="search" placeholder="Search id or title…  (press /)" autocomplete="off">
     <div class="chips" id="status-chips" aria-label="Filter by status"></div>
     <div class="chips" id="prio-chips" aria-label="Filter by priority"></div>
@@ -237,6 +247,18 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
 (function () {
   "use strict";
   var DATA = JSON.parse(document.getElementById("issue-tree-data").textContent);
+  // Preset resolution: dataJson carries one snapshot per preset when the
+  // manifest registers several (render-issue-tree.ps1). Each preset keeps its
+  // own summary/next/filter/themes, so switching rebuilds the page from that
+  // snapshot instead of filtering one shared fetch.
+  var PRESETS = Array.isArray(DATA.presets) && DATA.presets.length ? DATA.presets : [DATA];
+  var activePreset = PRESETS[0];
+  PRESETS.forEach(function (p) { if (p.name && p.name === DATA.defaultPreset) activePreset = p; });
+  function viewOf(preset) {
+    // A preset entry carries its own snapshot; the legacy single-object data
+    // already IS the snapshot.
+    return preset === DATA ? DATA : preset;
+  }
 
   var STATUSES = ["open", "in-progress", "blocked", "done", "dropped"];
   var PRIOS = ["P0", "P1", "P2", "P3"];
@@ -267,246 +289,251 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   // with K = 0 (cap crowd-out) the toggle would be a no-op, so - same
   // data-driven rule as the banner clause - it stays hidden.
   var closedRowCount = 0;
-  (function countClosedRows(nodes) {
-    (nodes || []).forEach(function (n) {
-      if (n.status === "done" || n.status === "dropped") closedRowCount++;
-      countClosedRows(n.children);
-    });
-  })((DATA.themes || []).map(function (t) { return t.children || []; })
+  function countClosedRowsFor(view) {
+    closedRowCount = 0;
+    (function countClosedRows(nodes) {
+      (nodes || []).forEach(function (n) {
+        if (n.status === "done" || n.status === "dropped") closedRowCount++;
+        countClosedRows(n.children);
+      });
+    })((view.themes || []).map(function (t) { return t.children || []; })
       .reduce(function (acc, rows) { return acc.concat(rows); }, []));
+  }
+  countClosedRowsFor(activePreset);
+  function renderAll() {
+    // ---- summary + next -------------------------------------------------------
+    (function renderSummary() {
+      var box = document.getElementById("summary");
+      var order = ["themes", "issues", "P0", "P1", "P2", "P3", "blocked", "total", "asOfEpoch"];
+      order.forEach(function (k) {
+        if (!(k in activePreset.summary)) return;
+        var value = String(activePreset.summary[k]);
+        var label = k === "themes" ? "themes" : k === "issues" ? "issues" : k === "blocked" ? "blocked" : k;
+        if (k === "asOfEpoch") {
+          value = fmtDate(activePreset.summary[k]);
+          if (!value) return;          // non-numeric epoch: skip the badge
+          label = "as of";
+        }
+        var b = el("span", "badge");
+        b.appendChild(el("b", null, value));
+        b.appendChild(document.createTextNode(" " + label));
+        box.appendChild(b);
+      });
+      var src = activePreset.source || "";
+      document.getElementById("src").textContent = src;
+      document.getElementById("foot-src").textContent = src;
+    })();
 
-  // ---- summary + next -------------------------------------------------------
-  (function renderSummary() {
-    var box = document.getElementById("summary");
-    var order = ["themes", "issues", "P0", "P1", "P2", "P3", "blocked", "total", "asOfEpoch"];
-    order.forEach(function (k) {
-      if (!(k in DATA.summary)) return;
-      var value = String(DATA.summary[k]);
-      var label = k === "themes" ? "themes" : k === "issues" ? "issues" : k === "blocked" ? "blocked" : k;
-      if (k === "asOfEpoch") {
-        value = fmtDate(DATA.summary[k]);
-        if (!value) return;          // non-numeric epoch: skip the badge
-        label = "as of";
-      }
-      var b = el("span", "badge");
-      b.appendChild(el("b", null, value));
-      b.appendChild(document.createTextNode(" " + label));
-      box.appendChild(b);
-    });
-    var src = DATA.source || "";
-    document.getElementById("src").textContent = src;
-    document.getElementById("foot-src").textContent = src;
-  })();
-
-  // Snapshot banner (sketch §1.6): frozen bounds of the data - shown-count
-  // with total floor, cap, lookback window, as-of date, draft caveat + query
-  // echo. Every segment is read only from keys that are present; the extra
-  // K>0 segment is appended by the clause below this builder. Wording is
-  // deliberately apart from the live #count counter ("showing N of M issues
-  // (filtered)").
-  (function renderBanner() {
-    var banner = document.getElementById("banner");
-    var summary = DATA.summary || {};
-    var issues = "issues" in summary && isFinite(Number(summary.issues)) ? Number(summary.issues) : null;
-    var total = "total" in summary && isFinite(Number(summary.total)) ? Number(summary.total) : null;
-    var cap = "cap" in summary && isFinite(Number(summary.cap)) ? Number(summary.cap) : null;
-    var lookback = "lookback" in summary && isFinite(Number(summary.lookback)) ? Number(summary.lookback) : null;
-    var asOf = "asOfEpoch" in summary ? fmtDate(summary.asOfEpoch) : "";
-    // Query echo (may carry quotes/backslashes/< > and an @me->identity
-    // suffix appended by the sync): render as text, never markup.
-    var filter = typeof DATA.filter === "string" ? DATA.filter : "";
-    // Snapshot inputs only: a bare local summary never unhides the banner -
-    // local mode stays exactly as before.
-    if (total === null && cap === null && lookback === null && !asOf && !filter) return;
-    var parts = [];
-    if (issues !== null && total !== null) parts.push(issues + " of ≥" + total + " issues");
-    else if (issues !== null) parts.push(issues + " issues");
-    else if (total !== null) parts.push("of ≥" + total + " issues");
-    if (cap !== null) parts.push("cap " + cap);
-    if (lookback !== null) parts.push("created within " + lookback + " days");
-    if (asOf) parts.push("as of " + asOf);
-    if (filter) {
+    // Snapshot banner (sketch §1.6): frozen bounds of the data - shown-count
+    // with total floor, cap, lookback window, as-of date, draft caveat + query
+    // echo. Every segment is read only from keys that are present; the extra
+    // K>0 segment is appended by the clause below this builder. Wording is
+    // deliberately apart from the live #count counter ("showing N of M issues
+    // (filtered)").
+    (function renderBanner() {
+      var banner = document.getElementById("banner");
+      var summary = activePreset.summary || {};
+      var issues = "issues" in summary && isFinite(Number(summary.issues)) ? Number(summary.issues) : null;
+      var total = "total" in summary && isFinite(Number(summary.total)) ? Number(summary.total) : null;
+      var cap = "cap" in summary && isFinite(Number(summary.cap)) ? Number(summary.cap) : null;
+      var lookback = "lookback" in summary && isFinite(Number(summary.lookback)) ? Number(summary.lookback) : null;
+      var asOf = "asOfEpoch" in summary ? fmtDate(summary.asOfEpoch) : "";
+      // Query echo (may carry quotes/backslashes/< > and an @me->identity
+      // suffix appended by the sync): render as text, never markup.
+      var filter = typeof activePreset.filter === "string" ? activePreset.filter : "";
+      // Snapshot inputs only: a bare local summary never unhides the banner -
+      // local mode stays exactly as before.
+      if (total === null && cap === null && lookback === null && !asOf && !filter) return;
+      var parts = [];
+      if (issues !== null && total !== null) parts.push(issues + " of ≥" + total + " issues");
+      else if (issues !== null) parts.push(issues + " issues");
+      else if (total !== null) parts.push("of ≥" + total + " issues");
+      if (cap !== null) parts.push("cap " + cap);
+      if (lookback !== null) parts.push("created within " + lookback + " days");
+      if (asOf) parts.push("as of " + asOf);
+      if (filter) {
       parts.push("excludes drafts");
       parts.push("filter: " + filter);
     }
-    banner.hidden = false;
-    banner.textContent = parts.join(" · ");
-  })();
+      banner.hidden = false;
+      banner.textContent = parts.join(" · ");
+    })();
 
-  // Conditional K>0 segment (§1.6, appended outside the builder): shown only
-  // when the shipped data contains rows with status done/dropped; at K = 0
-  // (cap crowd-out) the clause stays absent so the banner never promises a
-  // control the view does not offer.
-  (function appendClosedClause() {
-    if (closedRowCount <= 0) return;
-    var banner = document.getElementById("banner");
-    if (banner.hidden) return;
-    banner.textContent += " · closed: " + closedRowCount + " shown";
-  })();
+    // Conditional K>0 segment (§1.6, appended outside the builder): shown only
+    // when the shipped data contains rows with status done/dropped; at K = 0
+    // (cap crowd-out) the clause stays absent so the banner never promises a
+    // control the view does not offer.
+    (function appendClosedClause() {
+      if (closedRowCount <= 0) return;
+      var banner = document.getElementById("banner");
+      if (banner.hidden) return;
+      banner.textContent += " · closed: " + closedRowCount + " shown";
+    })();
 
-  // Footer hint: local trees keep "edit issues, not this file"; github-style
-  // data (non-empty filter) points at the sync + render pair instead.
-  (function renderFooter() {
-    if (!(typeof DATA.filter === "string" && DATA.filter)) return;
-    document.getElementById("foot-gen").textContent =
-      "edit issues in the repo — regenerate: sync-github-tree.ps1 first, then render-issue-tree.ps1";
-    document.getElementById("foot-sep").textContent = "";
-  })();
+    // Footer hint: local trees keep "edit issues, not this file"; github-style
+    // data (non-empty filter) points at the sync + render pair instead.
+    (function renderFooter() {
+      if (!(typeof DATA.filter === "string" && DATA.filter)) return;
+      document.getElementById("foot-gen").textContent =
+        "edit issues in the repo — regenerate: sync-github-tree.ps1 first, then render-issue-tree.ps1";
+      document.getElementById("foot-sep").textContent = "";
+    })();
 
-  (function renderNext() {
-    if (!DATA.next) return;
-    var n = DATA.next;
-    var box = document.getElementById("next");
-    box.hidden = false;
-    var idEl = document.getElementById("next-id");
-    idEl.textContent = n.id;
-    idEl.addEventListener("click", function () { copyText(n.id, "copied " + n.id); });
-    document.getElementById("next-title").textContent = n.title;
-    var st = document.getElementById("next-status");
-    st.textContent = n.status;
-    st.className = "st badge st-" + n.status;
-    var pr = document.getElementById("next-prio");
-    pr.textContent = n.priority;
-    pr.className = "prio";
-    pr.setAttribute("style", cssPrio(n.priority));
-    box.addEventListener("click", function (e) {
-      if (e.target === idEl) return;
-      location.hash = n.id;
-    });
-  })();
+    (function renderNext() {
+      if (!activePreset.next) return;
+      var n = activePreset.next;
+      var box = document.getElementById("next");
+      box.hidden = false;
+      var idEl = document.getElementById("next-id");
+      idEl.textContent = n.id;
+      idEl.addEventListener("click", function () { copyText(n.id, "copied " + n.id); });
+      document.getElementById("next-title").textContent = n.title;
+      var st = document.getElementById("next-status");
+      st.textContent = n.status;
+      st.className = "st badge st-" + n.status;
+      var pr = document.getElementById("next-prio");
+      pr.textContent = n.priority;
+      pr.className = "prio";
+      pr.setAttribute("style", cssPrio(n.priority));
+      box.addEventListener("click", function (e) {
+        if (e.target === idEl) return;
+        location.hash = n.id;
+      });
+    })();
 
-  // ---- tree ----------------------------------------------------------------
-  function buildRow(node, depth) {
-    var row = el("div", "row");
-    row.style.setProperty("--depth", String(depth));
-    row.dataset.id = node.id;
-    row.dataset.status = node.status;
-    row.dataset.prio = node.priority;
-    row.id = "issue-" + node.id;
+    // ---- tree ----------------------------------------------------------------
+    function buildRow(node, depth) {
+      var row = el("div", "row");
+      row.style.setProperty("--depth", String(depth));
+      row.dataset.id = node.id;
+      row.dataset.status = node.status;
+      row.dataset.prio = node.priority;
+      row.id = "issue-" + node.id;
 
-    var dot = el("span", "sdot");
-    dot.setAttribute("style", cssStatus(node.status));
-    row.appendChild(dot);
+      var dot = el("span", "sdot");
+      dot.setAttribute("style", cssStatus(node.status));
+      row.appendChild(dot);
 
-    var pid = el("span", "pid", node.id);
-    pid.title = "click to copy " + node.id;
-    pid.addEventListener("click", function (e) {
-      e.stopPropagation();
-      copyText(node.id, "copied " + node.id);
-    });
-    row.appendChild(pid);
+      var pid = el("span", "pid", node.id);
+      pid.title = "click to copy " + node.id;
+      pid.addEventListener("click", function (e) {
+        e.stopPropagation();
+        copyText(node.id, "copied " + node.id);
+      });
+      row.appendChild(pid);
 
-    row.appendChild(el("span", "title", node.title));
-    row.appendChild(el("span", "st", node.status));
-    var prio = el("span", "prio", node.priority);
-    prio.setAttribute("style", cssPrio(node.priority));
-    row.appendChild(prio);
+      row.appendChild(el("span", "title", node.title));
+      row.appendChild(el("span", "st", node.status));
+      var prio = el("span", "prio", node.priority);
+      prio.setAttribute("style", cssPrio(node.priority));
+      row.appendChild(prio);
 
-    if (node.parent && node.parent !== "-") {
-      var p = el("span", "parent");
-      var a = el("a", null, "↳ " + node.parent);
-      a.href = "#issue-" + node.parent;
-      p.appendChild(a);
-      row.appendChild(p);
+      if (node.parent && node.parent !== "-") {
+        var p = el("span", "parent");
+        var a = el("a", null, "↳ " + node.parent);
+        a.href = "#issue-" + node.parent;
+        p.appendChild(a);
+        row.appendChild(p);
+      }
+      nodesById[node.id] = { row: row };
+      return row;
     }
-    nodesById[node.id] = { row: row };
-    return row;
-  }
 
-  // Completion progress for a theme = status breakdown of its whole subtree
-  // (the theme row itself is not counted; dropped is tracked but excluded from
-  // the percentage denominator - it is not remaining work).
-  function subtreeStats(node) {
-    var s = { total: 0, done: 0, open: 0, inprogress: 0, blocked: 0, dropped: 0 };
-    (function walk(n) {
-      (n.children || []).forEach(function (c) {
-        s.total++;
-        if (c.status === "done") s.done++;
-        else if (c.status === "in-progress") s.inprogress++;
-        else if (c.status === "blocked") s.blocked++;
-        else if (c.status === "dropped") s.dropped++;
-        else s.open++;
-        walk(c);
+    // Completion progress for a theme = status breakdown of its whole subtree
+    // (the theme row itself is not counted; dropped is tracked but excluded from
+    // the percentage denominator - it is not remaining work).
+    function subtreeStats(node) {
+      var s = { total: 0, done: 0, open: 0, inprogress: 0, blocked: 0, dropped: 0 };
+      (function walk(n) {
+        (n.children || []).forEach(function (c) {
+          s.total++;
+          if (c.status === "done") s.done++;
+          else if (c.status === "in-progress") s.inprogress++;
+          else if (c.status === "blocked") s.blocked++;
+          else if (c.status === "dropped") s.dropped++;
+          else s.open++;
+          walk(c);
+        });
+      })(node);
+      return s;
+    }
+
+    function buildTheme(theme) {
+      var sec = el("section", "theme");
+      sec.dataset.theme = theme.id;
+
+      var head = el("button", "head");
+      head.type = "button";
+      head.appendChild(el("span", "chev", "▼"));
+      head.appendChild(el("span", "tid", theme.id));
+      var t = el("span", "ttitle", theme.title);
+      head.appendChild(t);
+
+      // Completion progress: stacked status bar + percentage of countable issues
+      // (done / total-minus-dropped) with a full breakdown in the tooltip.
+      var stats = subtreeStats(theme);
+      var denom = stats.total - stats.dropped;
+      var pct = denom <= 0 ? 100 : Math.round(stats.done * 100 / denom);
+      var pwrap = el("span", "pwrap");
+      if (pct >= 100) pwrap.classList.add("complete");
+      var bar = el("span", "pbar");
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", "100");
+      bar.setAttribute("aria-valuenow", String(pct));
+      bar.setAttribute("aria-label", "completion for theme " + theme.id);
+      bar.title = stats.total + " issues: " + stats.done + " done, " + stats.inprogress +
+        " in progress, " + stats.blocked + " blocked, " + stats.open + " open" +
+        (stats.dropped ? ", " + stats.dropped + " dropped" : "");
+      [["done", stats.done], ["in-progress", stats.inprogress], ["blocked", stats.blocked],
+       ["open", stats.open], ["dropped", stats.dropped]].forEach(function (seg) {
+        if (seg[1] <= 0) return;
+        var i = el("i");
+        i.style.width = (seg[1] * 100 / stats.total) + "%";
+        i.style.background = "var(--st-" + seg[0] + ")";
+        bar.appendChild(i);
       });
-    })(node);
-    return s;
-  }
+      pwrap.appendChild(bar);
+      var pctEl = el("span", "pct", pct + "%");
+      pctEl.title = stats.done + " of " + denom + " countable issues done" +
+        (stats.dropped ? " (" + stats.dropped + " dropped excluded)" : "");
+      pwrap.appendChild(pctEl);
+      head.appendChild(pwrap);
 
-  function buildTheme(theme) {
-    var sec = el("section", "theme");
-    sec.dataset.theme = theme.id;
+      head.appendChild(el("span", "tcount", ""));
+      head.querySelector(".tcount").hidden = true;   // shown only while filtering
+      var hp = el("span", "prio", theme.priority);
+      hp.setAttribute("style", cssPrio(theme.priority));
+      head.appendChild(hp);
+      var hs = el("span", "st", theme.status);
+      hs.className = "st badge st-" + theme.status;
+      head.appendChild(hs);
 
-    var head = el("button", "head");
-    head.type = "button";
-    head.appendChild(el("span", "chev", "▼"));
-    head.appendChild(el("span", "tid", theme.id));
-    var t = el("span", "ttitle", theme.title);
-    head.appendChild(t);
+      var rowsBox = el("div", "rows");
+      var entries = [];
+      (function addChildren(parent, depth) {
+        (parent.children || []).forEach(function (c) {
+          var row = buildRow(c, depth);
+          rowsBox.appendChild(row);
+          entries.push({ el: row, node: c });
+          addChildren(c, depth + 1);
+        });
+      })(theme, 0);
 
-    // Completion progress: stacked status bar + percentage of countable issues
-    // (done / total-minus-dropped) with a full breakdown in the tooltip.
-    var stats = subtreeStats(theme);
-    var denom = stats.total - stats.dropped;
-    var pct = denom <= 0 ? 100 : Math.round(stats.done * 100 / denom);
-    var pwrap = el("span", "pwrap");
-    if (pct >= 100) pwrap.classList.add("complete");
-    var bar = el("span", "pbar");
-    bar.setAttribute("role", "progressbar");
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", "100");
-    bar.setAttribute("aria-valuenow", String(pct));
-    bar.setAttribute("aria-label", "completion for theme " + theme.id);
-    bar.title = stats.total + " issues: " + stats.done + " done, " + stats.inprogress +
-      " in progress, " + stats.blocked + " blocked, " + stats.open + " open" +
-      (stats.dropped ? ", " + stats.dropped + " dropped" : "");
-    [["done", stats.done], ["in-progress", stats.inprogress], ["blocked", stats.blocked],
-     ["open", stats.open], ["dropped", stats.dropped]].forEach(function (seg) {
-      if (seg[1] <= 0) return;
-      var i = el("i");
-      i.style.width = (seg[1] * 100 / stats.total) + "%";
-      i.style.background = "var(--st-" + seg[0] + ")";
-      bar.appendChild(i);
+      head.addEventListener("click", function () { toggleTheme(theme.id); });
+      sec.appendChild(head);
+      sec.appendChild(rowsBox);
+      nodesById[theme.id] = { row: head, section: sec };
+      return { el: sec, theme: theme, head: head, rows: entries, countEl: head.querySelector(".tcount") };
+    }
+
+    var treeBox = document.getElementById("tree");
+    activePreset.themes.forEach(function (th) {
+      var s = buildTheme(th);
+      sections.push(s);
+      treeBox.appendChild(s.el);
     });
-    pwrap.appendChild(bar);
-    var pctEl = el("span", "pct", pct + "%");
-    pctEl.title = stats.done + " of " + denom + " countable issues done" +
-      (stats.dropped ? " (" + stats.dropped + " dropped excluded)" : "");
-    pwrap.appendChild(pctEl);
-    head.appendChild(pwrap);
-
-    head.appendChild(el("span", "tcount", ""));
-    head.querySelector(".tcount").hidden = true;   // shown only while filtering
-    var hp = el("span", "prio", theme.priority);
-    hp.setAttribute("style", cssPrio(theme.priority));
-    head.appendChild(hp);
-    var hs = el("span", "st", theme.status);
-    hs.className = "st badge st-" + theme.status;
-    head.appendChild(hs);
-
-    var rowsBox = el("div", "rows");
-    var entries = [];
-    (function addChildren(parent, depth) {
-      (parent.children || []).forEach(function (c) {
-        var row = buildRow(c, depth);
-        rowsBox.appendChild(row);
-        entries.push({ el: row, node: c });
-        addChildren(c, depth + 1);
-      });
-    })(theme, 0);
-
-    head.addEventListener("click", function () { toggleTheme(theme.id); });
-    sec.appendChild(head);
-    sec.appendChild(rowsBox);
-    nodesById[theme.id] = { row: head, section: sec };
-    return { el: sec, theme: theme, head: head, rows: entries, countEl: head.querySelector(".tcount") };
   }
-
-  var treeBox = document.getElementById("tree");
-  DATA.themes.forEach(function (th) {
-    var s = buildTheme(th);
-    sections.push(s);
-    treeBox.appendChild(s.el);
-  });
 
   // ---- filtering -----------------------------------------------------------
   function textHit(node, q) {
@@ -699,7 +726,36 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     document.body.removeChild(ta);
   }
 
+  // ---- preset switcher ------------------------------------------------------
+  function renderPresetChips() {
+    var box = document.getElementById("presets");
+    if (!box || PRESETS.length < 2) return;
+    PRESETS.forEach(function (p) {
+      var b = el("button", "preset");
+      b.type = "button";
+      b.textContent = p.name || "default";
+      if (p.summary && typeof p.summary.issues === "number") {
+        b.appendChild(el("span", "n", String(p.summary.issues)));
+      }
+      b.setAttribute("aria-pressed", p === activePreset ? "true" : "false");
+      b.title = typeof p.filter === "string" && p.filter ? p.filter : p.name || "default";
+      b.addEventListener("click", function () {
+        if (p === activePreset) return;
+        activePreset = p;
+        state.collapsed.clear();
+        sections.length = 0;
+        treeBox.textContent = "";
+        closedRowCount = countClosedRowsFor(activePreset);
+        renderAll();
+        renderPresetChips();
+        applyFilters();
+      });
+      box.appendChild(b);
+    });
+  }
+  renderAll();
   applyFilters();
+  renderPresetChips();
   goToHash();
 })();
 </script>

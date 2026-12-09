@@ -54,7 +54,7 @@ foreach ($m in [regex]::Matches($fieldsMatch.Groups[1].Value, '(?m)^\|\s*`([A-Za
 
 $codeText = Get-Content -LiteralPath $initScript -Raw -Encoding utf8
 $codeKeys = [System.Collections.Generic.List[string]]::new()
-foreach ($m in [regex]::Matches($codeText, "Add-Json(?:StringArray|Object)?Pair\s+-Key\s+'([A-Za-z][A-Za-z0-9]*)'")) {
+foreach ($m in [regex]::Matches($codeText, "Add-Json(?:StringArray|Object|ObjectArray)?Pair\s+-Key\s+'([A-Za-z][A-Za-z0-9]*)'")) {
     if (-not $codeKeys.Contains($m.Groups[1].Value)) { $codeKeys.Add($m.Groups[1].Value) }
 }
 

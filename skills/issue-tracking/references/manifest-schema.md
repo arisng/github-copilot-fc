@@ -50,7 +50,8 @@ writes it after validating against this document. The companion renderer
 | `treeIncludeClosed` | `github`: no (always written) | `true` | closed issues ship in the data; hiding them is a view toggle (JSON boolean) |
 | `treeMinPriority` | `github`: no | — | opt-in priority floor (tree grammar values `P0`–`P3`) |
 | `treeFreshnessHours` | `github`: no | absent = no freshness enforcement | optional freshness threshold in hours |
-| `issueQuery` | `github`: no | absent = knob-built defaults | single-line GitHub search query deciding membership (which issues are candidates) — composed with the fixed knobs sync-side, never delegated to gh |
+| `issueQuery` | `github`: no | absent = knob-built defaults | single-line GitHub search query deciding membership (which issues are candidates) — composed with the fixed knobs sync-side, never delegated to gh. When `githubQueryPresets` is present it is the `default` preset's query (backward compatible: an old manifest keeps syncing the same view) |
+| `githubQueryPresets` | `github`: no | absent = one implicit preset named `default` built from `issueQuery` | named membership presets for the local tree view: an array of `{ "name": "<slug>", "query": "<search>", "default": true? }`. Each preset syncs to its own snapshot file (`tree.<name>.md` beside `treeFile`) and `tree.html` embeds them all behind a switcher. Names are lowercase kebab-case, unique, at most 32 chars; every `query` runs through the same reject list as `issueQuery`; at most one entry may set `default` (the sync target when no `-Preset` is passed). When `issueQuery` is also present it must equal the default preset's query |
 | `repo` | `github`: **yes** | — | `owner/name` of the GitHub repository |
 | `org` | `azure-devops`: **yes** | — | Azure DevOps organization |
 | `project` | `azure-devops`: **yes** | — | Azure DevOps project |
@@ -77,8 +78,17 @@ writes it after validating against this document. The companion renderer
   Paths must be repo-relative — no rooted paths, no `..`.
 - The GitHub tree fields (`treeSource`, `treeMaxIssues`, `treeLookbackDays`,
   `treeIncludeClosed`, `treeMinPriority`, `treeFreshnessHours`, `issueQuery`,
-  plus the `-NoTree` opt-out) apply to `github` only — rejected for
-  `local-markdown` and `azure-devops`.
+  `githubQueryPresets`, plus the `-NoTree` opt-out) apply to `github` only —
+  rejected for `local-markdown` and `azure-devops`.
+- `githubQueryPresets` is an array of objects, each with a `name` (lowercase
+  kebab-case, unique, ≤ 32 chars), a `query` validated by the same
+  `Test-GithubIssueQuery` reject list as `issueQuery`, and an optional boolean
+  `default`. At most one preset may be the default; a duplicate name, an unknown
+  key, a non-boolean `default`, or an `issueQuery` that disagrees with the default
+  preset's query fails the write. Supplied as repeatable
+  `-GithubQueryPreset name=query[:default]` (or `name=query` plus
+  `-DefaultQueryPreset <name>`); a `-Force` rewrite carries the persisted list
+  over, merging new entries by name.
 - `treeSource` must be `local-markdown` or `github`; `-NoTree` (omit the key) and an
   explicit `-TreeSource` are mutually exclusive.
 - `treeMaxIssues`, `treeLookbackDays` and `treeFreshnessHours` must be positive
@@ -105,7 +115,8 @@ writes it after validating against this document. The companion renderer
   extending this schema first (re-running `-Apply -Force` rewrites the manifest in
   canonical form **without stripping the GitHub tree fields**: the writer emits
   every key it validates, so `treeSource` and the limits survive a rewrite;
-  `treeFile`, `treeMinPriority`, `treeFreshnessHours` and `issueQuery` come only
+  `treeFile`, `treeMinPriority`, `treeFreshnessHours`, `issueQuery` and
+  `githubQueryPresets` come only
   from the current invocation — re-pass them to keep them).
 - The script refuses to overwrite an existing manifest unless `-Force`.
 
@@ -134,14 +145,18 @@ apply to each tracker) is tabulated in [tracker-matrix.md](tracker-matrix.md).
 Support for the `github` and `azure-devops` routes is incremental: the manifest
 fields above are validated today; label triage routes to the user-level
 `triage-backlog` skill, while the github tree view is refreshed by this skill's
-own `scripts/sync-github-tree.ps1` (network: composes `issueQuery` with the
-limit knobs, fetches via `gh`, rewrites `treeFile`; its summary prints the
-composed `query:`, `skipped knobs:` and a `warning:` per caveat — read them).
-The synced `treeFile` carries a single-line `FILTER|<payload>` record (the
+own `scripts/sync-github-tree.ps1` (network: composes each preset's query with
+the limit knobs, fetches via `gh`, rewrites one snapshot per preset; its
+summary prints the composed `query:`, `skipped knobs:` and a `warning:` per
+caveat — read them).
+Each synced snapshot carries a single-line `FILTER|<payload>` record (the
 composed query, plus the resolved `@me→<login>` marker when the query used
 `@me`/`@team`) ahead of `SUMMARY|`, which the renderer maps to the page's
-`filter` dataJson field — grammar-optional, absent → empty. Azure workflows
-still live outside this skill.
+`filter` dataJson field — grammar-optional, absent → empty. With
+`githubQueryPresets` the renderer embeds every preset's snapshot in one
+`tree.html` and the page switches between them client-side; each preset keeps
+its own banner, so a partially re-synced set shows each preset's own as-of
+date. Azure workflows still live outside this skill.
 The local tree view (`issue-tree.ps1`, `render-issue-tree.ps1`) follows an explicit
 compound guard — never `treeSource` alone: it runs for `local-markdown`, or for
 `github` **with** `treeSource: github`. `azure-devops` and a `github` manifest

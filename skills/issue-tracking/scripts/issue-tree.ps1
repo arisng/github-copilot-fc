@@ -315,26 +315,45 @@ if ($githubMode) {
         "github tree source: run sync-github-tree.ps1 to regenerate"
         exit 0
     }
-    $absGithubTree = Join-Path -Path (Get-Location).Path -ChildPath $treePath
-    if (-not (Test-Path -LiteralPath $absGithubTree)) {
-        "TREE    $treeLabel is missing - run: pwsh <skill-folder>/scripts/sync-github-tree.ps1"
-        exit 1
-    }
-    $parsed = Read-GithubTreeFile -Path $absGithubTree
-    if ($parsed.Fail) {
-        "TREE    ${treeLabel}: $($parsed.Fail)"
-        "issue-tree: FAILED - fix the TREE errors above, then re-run"
-        exit 1
-    }
-    if ($Inventory) {
-        if ($Brief) {
-            "SUMMARY|themes=$($parsed.ThemeTotal)|issues=$($parsed.RowTotal)"
-            exit 0
+    # One snapshot per preset when the manifest registers several: treeFile is
+    # the base, each preset syncs to tree.<name>.md (references/manifest-schema.md).
+    $githubTreePaths = @($treePath)
+    $presetNames = @()
+    if ($names -contains 'githubQueryPresets') {
+        foreach ($rawPreset in @($manifest.githubQueryPresets)) {
+            if ($null -eq $rawPreset -or [string]::IsNullOrWhiteSpace([string]$rawPreset.name)) { continue }
+            $presetNames += ([string]$rawPreset.name).Trim()
         }
-        foreach ($dataLine in $parsed.DataLines) { $dataLine }
-        exit 0
     }
-    "issue-tree: OK ($($parsed.ThemeTotal) themes, $($parsed.RowTotal) issues, tree.md structurally consistent)"
+    if ($presetNames.Count -gt 1) {
+        $githubTreePaths = @()
+        foreach ($presetName in $presetNames) { $githubTreePaths += (($treePath -replace '\.md$', '') + '.' + $presetName + '.md') }
+    }
+    foreach ($githubTreeCandidate in $githubTreePaths) {
+        $githubTreePath = [string]$githubTreeCandidate
+        $absGithubTree = Join-Path -Path (Get-Location).Path -ChildPath $githubTreePath
+        if (-not (Test-Path -LiteralPath $absGithubTree)) {
+        $githubTreeLabel = $githubTreePath -replace '\\', '/'
+            "TREE    $githubTreeLabel is missing - run: pwsh <skill-folder>/scripts/sync-github-tree.ps1"
+            exit 1
+        }
+        $parsed = Read-GithubTreeFile -Path $absGithubTree
+        if ($parsed.Fail) {
+            "TREE    ${githubTreeLabel}: $($parsed.Fail)"
+            "issue-tree: FAILED - fix the TREE errors above, then re-run"
+            exit 1
+        }
+        if ($Inventory) {
+            if ($Brief) {
+                "SUMMARY|themes=$($parsed.ThemeTotal)|issues=$($parsed.RowTotal)"
+            }
+            else {
+                foreach ($dataLine in $parsed.DataLines) { $dataLine }
+            }
+            continue
+        }
+        "issue-tree: OK ($($parsed.ThemeTotal) themes, $($parsed.RowTotal) issues, $githubTreeLabel structurally consistent)"
+    }
     exit 0
 }
 
@@ -342,7 +361,6 @@ if (-not (Test-Path -LiteralPath $issuesDir)) {
     "issue-tree: issue store '$issuesLabel' not found - create it, or point .github/issue-tracker.json issuesDir at it"
     exit 1
 }
-
 # Enums and the frontmatter contract live in issue-template-lib.ps1 (single
 # source shared with the template CLI and the manifest writer).
 $validStatus = $issueValidStatus

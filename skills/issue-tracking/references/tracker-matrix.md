@@ -111,7 +111,7 @@ Enforced by `issue-tracker-init.ps1`. Reference: [manifest-schema.md](manifest-s
 | `issueTemplatesDir`, `issueTemplateOverrides` | yes | rejected | rejected |
 | `treeSource` | rejected | yes (`github`) | rejected |
 | `treeFile` | yes (default) | yes (committed snapshot; default `.issues/tree.md`) | rejected |
-| `treeMaxIssues`, `treeLookbackDays`, `treeIncludeClosed`, `treeMinPriority`, `issueQuery` | rejected | yes | rejected |
+| `treeMaxIssues`, `treeLookbackDays`, `treeIncludeClosed`, `treeMinPriority`, `issueQuery`, `githubQueryPresets` | rejected | yes | rejected |
 | `treeFreshnessHours` | rejected | **stored-only** — no script reads it, so it gates nothing | rejected |
 | `repo` | **ignored** | required | **ignored** |
 | `org`, `project` | **ignored** | **ignored** | required |
@@ -216,7 +216,7 @@ in every mode: `issue-tree.ps1` (plain, `-Check`, `-Inventory`, both together),
 `render-issue-tree.ps1` (plain, `-Check`, `-Out`), `issue-new-id.ps1` (plain,
 `-List`, `-Release`, `-TtlHours`), `issue-template.ps1` (`-Validate`, `-List`,
 `-Show`, mode exclusivity), `sync-github-tree.ps1` (plain, `-Check`, `-FromJson`,
-`-Repo`), `issue-tracker-init.ps1` (`-Probe`, `-Apply` per tracker, and
+`-Repo`, `-Preset`), `issue-tracker-init.ps1` (`-Probe`, `-Apply` per tracker, and
 deliberately misfiled flags), and `bump-tree-template-version.ps1` — capturing
 exit codes, messages, and whether files were written.
 

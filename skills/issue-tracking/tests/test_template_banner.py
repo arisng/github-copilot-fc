@@ -377,3 +377,22 @@ def test_banner_shown_count_branches_when_total_or_issues_missing() -> None:
     [a, b] = node_render([{"data": no_issues}, {"data": no_total}])
     assert a["bannerText"] == "of ≥40 issues · cap 300"
     assert b["bannerText"] == "5 issues · cap 300"
+
+# --- preset switcher ---------------------------------------------------------
+
+def test_preset_switcher_static_contract() -> None:
+    text = read()
+    # Chips render only for real multi-preset data, and each chip carries its
+    # own snapshot count - the switch rebuilds from that preset, never filters.
+    assert 'if (!box || PRESETS.length < 2) return;' in text
+    assert "var PRESETS = Array.isArray(DATA.presets) && DATA.presets.length ? DATA.presets : [DATA];" in text
+    assert 'PRESETS.forEach(function (p) { if (p.name && p.name === DATA.defaultPreset) activePreset = p; });' in text
+    assert 'activePreset.themes.forEach(function (th) {' in text
+    assert '<div class="presets" id="presets" role="group" aria-label="Issue query preset"></div>' in text
+
+
+def test_preset_switch_redraws_from_the_selected_snapshot() -> None:
+    text = read()
+    assert 'activePreset = p;' in text
+    assert 'closedRowCount = countClosedRowsFor(activePreset);' in text
+    assert 'renderAll();' in text

@@ -36,8 +36,12 @@ files; `archiveDir` holds retired ones.
 ## Stage 2 — sync (github only)
 
 Network stage. Refuses unless `tracker: github` **and** `treeSource: github`.
-Composes the membership query from `issueQuery` + the limit knobs, fetches via
-`gh`, and rewrites `treeFile`.
+Composes the membership query of each selected preset (`githubQueryPresets`,
+or `issueQuery` as the single default preset) with the limit knobs, fetches via
+`gh`, and rewrites one snapshot per preset (`treeFile`, or `tree.<name>.md`
+beside it when several presets are registered). `-Preset <name>` selects
+presets (repeatable, comma-joined accepted), `-Preset all` means every preset,
+and a plain run syncs the default preset only. One run shares one `asOf` anchor.
 
 | Script | Role |
 |---|---|
@@ -83,7 +87,8 @@ NEXT|id|theme|priority|status|title          (absent when nothing actionable)
 ```
 
 - `issue-tree.ps1` writes it (local-markdown) and parses it in github mode.
-- `render-issue-tree.ps1` parses it for the HTML view.
+- `render-issue-tree.ps1` parses it for the HTML view (one file per preset,
+  embedded together when `githubQueryPresets` registers several).
 - `sync-github-tree.ps1` writes it (github).
 
 The `id|type|...` line of `issue-tree.ps1 -Inventory` is a **different**,
