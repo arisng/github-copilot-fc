@@ -49,6 +49,8 @@ PowerShell scripts in infrastructure projects need to be:
 ### ✅ Do
 - Write modular, single-purpose functions
 - Quote git revision expressions containing `@{...}` (e.g. `'HEAD...@{u}'`) — PowerShell parses a bare `@{u}` as a hashtable literal and git fails with "ambiguous argument"
+- Assign loop variables names that differ from any `param()` name in the same script: parameter binding is case-insensitive, so `foreach ($preset in $PresetList)` silently overwrites a `-Preset` argument (the linter flags the clobber class; this is the case it came from)
+- Treat an explicit cast as suspect when the target is an interface or a collection: `$x = [System.Collections.IDictionary]$y` can come back as a different runtime type than the cast suggests. If the value's shape matters, check it (`$y -is [System.Collections.IDictionary]`) instead of casting, and write hashtable keys with `$h['key'] = ...` (dot assignment cannot add a key)
 - Include parameter validation with [Validate*] attributes
 - Use Pester for unit testing
 - Mock external commands and APIs

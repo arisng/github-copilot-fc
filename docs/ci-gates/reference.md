@@ -29,7 +29,7 @@ the push deliberately skips.
 
 | Mode | Switch | Invoked by | Checks run |
 |---|---|---|---|
-| Quick | `-Quick` | `task lint`, `.githooks/pre-commit` | Markdown lint, Consistency, PowerShell lint, Skill version bump |
+| Quick | `-Quick` | `task lint`, `.githooks/pre-commit` | Markdown lint, Consistency, PowerShell lint, Issue tree, Skill version bump |
 | Push | `-SkipAdvisoryWaza` | `.githooks/pre-push` (prints a banner first, then runs) | full suite minus advisory `waza check`; **3–6 min**, pytest and Pester dominate |
 | Full | (none) | `task check` (and `task` with no args), CI | full suite |
 
@@ -40,6 +40,7 @@ the push deliberately skips.
 | Markdown lint | yes | yes | yes |
 | Consistency | yes | yes | yes |
 | PowerShell lint | yes | yes | yes |
+| Issue tree | yes | yes | yes |
 | Skill version bump | yes | yes | yes |
 | waza pin parity | — | yes | yes |
 | waza check (advisory) | — | — | yes |
@@ -66,6 +67,13 @@ The **Consistency** lane also compares the manifest key table
 `scripts/workspace/check-manifest-keys.ps1`; a key in one and not the other is a
 FAIL in both directions. `SKILL.md` is deliberately not compared — it delegates
 the table by reference.
+
+The **Issue tree** lane runs `issue-tree.ps1 -Check` then
+`render-issue-tree.ps1 -Check` for the configured tracker (also available as
+`task lint:issues`). Both are offline and fast: the first is structural
+self-consistency of the committed snapshot, the second byte-compares
+`.issues/tree.html` against it plus the template fingerprint. In `github` mode
+a plain `issue-tree.ps1` run is a pointer no-op, so the gate never uses it.
 
 ## Severity semantics
 
@@ -159,7 +167,7 @@ the first (2026-11-21); the growth is the skill test suites, which dominate.
 
 | Mode | Wall clock |
 |---|---|
-| Quick | ~7 s |
+| Quick | ~11 s |
 | Push | **3–6 min** — measured 278 s and 329 s on 2026-12-06 (pytest ~255 s + Pester ~60 s dominate) |
 | Full | ~103 s (2026-11-21 baseline; superseded by the Push row above — the same test suites run in both) |
 
