@@ -75,6 +75,15 @@ self-consistency of the committed snapshot, the second byte-compares
 `.issues/tree.html` against it plus the template fingerprint. In `github` mode
 a plain `issue-tree.ps1` run is a pointer no-op, so the gate never uses it.
 
+## Priority convention
+
+One scale, two spellings, mapped 1:1: the local issue store carries
+`priority: P0`–`P3` in frontmatter, and GitHub Issues carries the matching
+`priority:P0`–`P3` label (`P0` = most urgent, unlabeled = `none`). Both ends
+validate against the same four values, and `.issues/README.md` documents the
+mapping; a triage that changes one must change the other or the tree view and
+the store will disagree.
+
 ## Severity semantics
 
 - **WARN** = ratchet-pending legacy backlog; never blocks in any gate, in either

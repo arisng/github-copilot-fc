@@ -16,3 +16,19 @@ the `Issue tree` gate (`task lint:issues`, also in the quick suite) fails when
 Live issues are not stored here. The tracker is GitHub Issues in
 `arisng/github-copilot-fc` (see `.github/issue-tracker.json`); this folder holds
 only the archived documents and the rendered tree view.
+
+## Priority convention
+
+One scale, two spellings, mapped 1:1:
+
+| Level | Local issue store (frontmatter) | GitHub Issues (label) |
+|---|---|---|
+| P0 | `priority: P0` | `priority:P0` |
+| P1 | `priority: P1` | `priority:P1` |
+| P2 | `priority: P2` | `priority:P2` |
+| P3 | `priority: P3` | `priority:P3` |
+
+P0 is the most urgent. The local store validates the frontmatter value against
+`P0`–`P3`; the GitHub sync reads the `priority:<level>` label (an unlabeled issue
+renders `none`). Keep the label description in GitHub matching the table above so
+a triager sees the same meaning as the tree.

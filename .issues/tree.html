@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="issue-tracking skill - render-issue-tree.ps1">
-<meta name="tree-template-version" content="1.3.1">
+<meta name="tree-template-version" content="1.3.5">
 <title>Issue tree</title>
 <style>
 :root {
@@ -237,12 +237,12 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   <footer>
     <span id="foot-gen">Generated from <code id="foot-src"></code> — edit issues, not this file.</span><span id="foot-sep"><br>
     Regenerate: <code>pwsh &lt;skill-folder&gt;/scripts/render-issue-tree.ps1</code></span>
-    — template v<code>1.3.1</code>
+    — template v<code>1.3.5</code>
   </footer>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script id="issue-tree-data" type="application/json">{"source":".issues/tree.all.md","summary":{"themes":2,"issues":4,"total":6,"asOfEpoch":1796795703,"P0":0,"P1":0,"P2":0,"P3":0,"blocked":0,"cap":300,"lookback":365},"next":null,"filter":"is:issue AND created:\u003e=2025-12-09","themes":[{"id":"0007","priority":"none","status":"open","title":"Harness telemetry and instruction discovery","children":[{"id":"0005","theme":"0007","parent":"0007","priority":"none","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason","children":[]},{"id":"0006","theme":"0007","parent":"0007","priority":"none","status":"open","title":"Instruction discovery applies once per registered working-directory root, duplicating instructions across git worktrees","children":[]}]},{"id":"0008","priority":"none","status":"open","title":"Skill verification","children":[{"id":"0002","theme":"0008","parent":"0008","priority":"none","status":"done","title":"[verification] github-pr-media end-to-end test","children":[]},{"id":"0003","theme":"0008","parent":"0008","priority":"none","status":"done","title":"[verification] github-pr-media VISIBLE image test","children":[]}]}],"defaultPreset":"all","presets":[{"name":"all","source":".issues/tree.all.md","summary":{"themes":2,"issues":4,"total":6,"asOfEpoch":1796795703,"P0":0,"P1":0,"P2":0,"P3":0,"blocked":0,"cap":300,"lookback":365},"next":{"id":"0005","theme":"0007","priority":"none","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason"},"filter":"is:issue AND created:\u003e=2025-12-09","themes":[{"id":"0007","priority":"none","status":"open","title":"Harness telemetry and instruction discovery","children":[{"id":"0005","theme":"0007","parent":"0007","priority":"none","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason","children":[]},{"id":"0006","theme":"0007","parent":"0007","priority":"none","status":"open","title":"Instruction discovery applies once per registered working-directory root, duplicating instructions across git worktrees","children":[]}]},{"id":"0008","priority":"none","status":"open","title":"Skill verification","children":[{"id":"0002","theme":"0008","parent":"0008","priority":"none","status":"done","title":"[verification] github-pr-media end-to-end test","children":[]},{"id":"0003","theme":"0008","parent":"0008","priority":"none","status":"done","title":"[verification] github-pr-media VISIBLE image test","children":[]}]}]},{"name":"open","source":".issues/tree.open.md","summary":{"themes":2,"issues":4,"total":6,"asOfEpoch":1796795703,"P0":0,"P1":0,"P2":0,"P3":0,"blocked":0,"cap":300,"lookback":365},"next":{"id":"0005","theme":"0007","priority":"none","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason"},"filter":"is:issue AND created:\u003e=2025-12-09","themes":[{"id":"0007","priority":"none","status":"open","title":"Harness telemetry and instruction discovery","children":[{"id":"0005","theme":"0007","parent":"0007","priority":"none","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason","children":[]},{"id":"0006","theme":"0007","parent":"0007","priority":"none","status":"open","title":"Instruction discovery applies once per registered working-directory root, duplicating instructions across git worktrees","children":[]}]},{"id":"0008","priority":"none","status":"open","title":"Skill verification","children":[{"id":"0002","theme":"0008","parent":"0008","priority":"none","status":"done","title":"[verification] github-pr-media end-to-end test","children":[]},{"id":"0003","theme":"0008","parent":"0008","priority":"none","status":"done","title":"[verification] github-pr-media VISIBLE image test","children":[]}]}]}]}</script>
+<script id="issue-tree-data" type="application/json">{"source":".issues/tree.all.md","summary":{"themes":2,"issues":4,"total":6,"asOfEpoch":1796801594,"P0":0,"P1":2,"P2":0,"P3":2,"blocked":0,"cap":300,"lookback":365},"next":null,"filter":"is:issue AND created:\u003e=2025-12-09","themes":[{"id":"0007","priority":"P1","status":"open","title":"Harness telemetry and instruction discovery","children":[{"id":"0005","theme":"0007","parent":"0007","priority":"P1","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason","children":[]},{"id":"0006","theme":"0007","parent":"0007","priority":"P1","status":"open","title":"Instruction discovery applies once per registered working-directory root, duplicating instructions across git worktrees","children":[]}]},{"id":"0008","priority":"P2","status":"done","title":"Skill verification","children":[{"id":"0003","theme":"0008","parent":"0008","priority":"P3","status":"done","title":"[verification] github-pr-media VISIBLE image test","children":[]},{"id":"0002","theme":"0008","parent":"0008","priority":"P3","status":"done","title":"[verification] github-pr-media end-to-end test","children":[]}]}],"defaultPreset":"all","presets":[{"name":"all","source":".issues/tree.all.md","summary":{"themes":2,"issues":4,"total":6,"asOfEpoch":1796801594,"P0":0,"P1":2,"P2":0,"P3":2,"blocked":0,"cap":300,"lookback":365},"next":{"id":"0005","theme":"0007","priority":"P1","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason"},"filter":"is:issue AND created:\u003e=2025-12-09","themes":[{"id":"0007","priority":"P1","status":"open","title":"Harness telemetry and instruction discovery","children":[{"id":"0005","theme":"0007","parent":"0007","priority":"P1","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason","children":[]},{"id":"0006","theme":"0007","parent":"0007","priority":"P1","status":"open","title":"Instruction discovery applies once per registered working-directory root, duplicating instructions across git worktrees","children":[]}]},{"id":"0008","priority":"P2","status":"done","title":"Skill verification","children":[{"id":"0003","theme":"0008","parent":"0008","priority":"P3","status":"done","title":"[verification] github-pr-media VISIBLE image test","children":[]},{"id":"0002","theme":"0008","parent":"0008","priority":"P3","status":"done","title":"[verification] github-pr-media end-to-end test","children":[]}]}]},{"name":"open","source":".issues/tree.open.md","summary":{"themes":1,"issues":2,"total":3,"asOfEpoch":1796801594,"P0":0,"P1":2,"P2":0,"P3":0,"blocked":0,"cap":300,"lookback":365},"next":{"id":"0005","theme":"0007","priority":"P1","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason"},"filter":"is:issue state:open AND created:\u003e=2025-12-09","themes":[{"id":"0007","priority":"P1","status":"open","title":"Harness telemetry and instruction discovery","children":[{"id":"0005","theme":"0007","parent":"0007","priority":"P1","status":"open","title":"Session event telemetry gaps: completion events lack toolName and durationMs, model_change lacks reason","children":[]},{"id":"0006","theme":"0007","parent":"0007","priority":"P1","status":"open","title":"Instruction discovery applies once per registered working-directory root, duplicating instructions across git worktrees","children":[]}]}]}]}</script>
 <script>
 (function () {
   "use strict";
@@ -265,6 +265,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   var state = { q: "", status: new Set(), prio: new Set(), collapsed: new Set(), hideClosed: false };
   var nodesById = {};          // id -> {row, section?} for deep links
   var sections = [];           // {el, theme, rows: [{el, node}]}
+  var treeBox = document.getElementById("tree");
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -304,6 +305,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     // ---- summary + next -------------------------------------------------------
     (function renderSummary() {
       var box = document.getElementById("summary");
+      box.textContent = "";
       var order = ["themes", "issues", "P0", "P1", "P2", "P3", "blocked", "total", "asOfEpoch"];
       order.forEach(function (k) {
         if (!(k in activePreset.summary)) return;
@@ -321,7 +323,10 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
       });
       var src = activePreset.source || "";
       document.getElementById("src").textContent = src;
-      document.getElementById("foot-src").textContent = src;
+      // #foot-src may already be gone: renderFooter replaced #foot-gen's
+      // contents on the first render of github-style data.
+      var footSrc = document.getElementById("foot-src");
+      if (footSrc) footSrc.textContent = src;
     })();
 
     // Snapshot banner (sketch §1.6): frozen bounds of the data - shown-count
@@ -371,7 +376,9 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     })();
 
     // Footer hint: local trees keep "edit issues, not this file"; github-style
-    // data (non-empty filter) points at the sync + render pair instead.
+    // data (non-empty filter) points at the sync + render pair instead. It
+    // rewrites `#foot-gen` wholesale, which removes `#foot-src` from the DOM -
+    // so a preset switch must never touch `#foot-src` afterwards.
     (function renderFooter() {
       if (!(typeof DATA.filter === "string" && DATA.filter)) return;
       document.getElementById("foot-gen").textContent =
@@ -527,7 +534,6 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
       return { el: sec, theme: theme, head: head, rows: entries, countEl: head.querySelector(".tcount") };
     }
 
-    var treeBox = document.getElementById("tree");
     activePreset.themes.forEach(function (th) {
       var s = buildTheme(th);
       sections.push(s);
@@ -605,6 +611,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
   // ---- chips ----------------------------------------------------------------
   function makeChips(boxId, values, set, colorFn) {
     var box = document.getElementById(boxId);
+    box.textContent = "";
     values.forEach(function (v) {
       var c = el("button", "chip");
       c.type = "button";
@@ -623,15 +630,37 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
       box.appendChild(c);
     });
   }
-  var presentStatuses = STATUSES.filter(function (st) {
-    return DATA.themes.some(function (t) {
-      return t.status === st || (t.children || []).some(function deep(c) {
-        return c.status === st || (c.children || []).some(deep);
+  // Every row a preset carries, themes included - the filter chips and the
+  // closed-row count both derive from THIS view, so switching a preset cannot
+  // leave a chip that matches nothing in the new snapshot.
+  function allNodesOf(view) {
+    var out = [];
+    (function walk(nodes) {
+      (nodes || []).forEach(function (n) { out.push(n); walk(n.children); });
+    })(view.themes || []);
+    return out;
+  }
+  function presentStatusesFor(view) {
+    var seen = allNodesOf(view).map(function (n) { return n.status; });
+    return STATUSES.filter(function (st) { return seen.indexOf(st) !== -1; });
+  }
+  function renderFilterChips() {
+    makeChips("status-chips", presentStatusesFor(activePreset), state.status, function (v) { return cssStatus(v); });
+    makeChips("prio-chips", PRIOS, state.prio, function (v) { return cssPrio(v); });
+    // A selection carried over from the previous preset may match nothing here;
+    // keeping it would silently hide every row, so it is dropped on switch.
+    var present = allNodesOf(activePreset);
+    [["status", "status-chips"], ["prio", "prio-chips"]].forEach(function (pair) {
+      var set = state[pair[0]];
+      Array.from(set).forEach(function (v) {
+        if (!present.some(function (n) { return pair[0] === "status" ? n.status === v : n.priority === v; })) set.delete(v);
+      });
+      document.querySelectorAll("#" + pair[1] + " .chip").forEach(function (c) {
+        c.setAttribute("aria-pressed", set.has(c.textContent) ? "true" : "false");
       });
     });
-  });
-  makeChips("status-chips", presentStatuses, state.status, function (v) { return cssStatus(v); });
-  makeChips("prio-chips", PRIOS, state.prio, function (v) { return cssPrio(v); });
+  }
+  renderFilterChips();
 
   // Exclusive hide-closed toggle (default off: closed rows shown). Not a
   // status chip - it hides rather than selects, so no mirrored chip row.
@@ -745,9 +774,11 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
         state.collapsed.clear();
         sections.length = 0;
         treeBox.textContent = "";
-        closedRowCount = countClosedRowsFor(activePreset);
+        countClosedRowsFor(activePreset);
         renderAll();
         renderPresetChips();
+        renderFilterChips();
+        hideClosedBtn.hidden = closedRowCount === 0;
         applyFilters();
       });
       box.appendChild(b);
