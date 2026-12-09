@@ -3,7 +3,7 @@ name: copilot-tools-inventory-refresh
 description: '**REFRESH SKILL** — Keep `tools/inventory.yaml` (the workspace cross-runtime tools inventory) accurate across every Copilot runtime: Copilot CLI, VS Code (extension host and Agent Host / Agents window), the GitHub Copilot app, and the GitHub.com cloud agent. USE FOR: refreshing the tools inventory after any runtime update; validating the inventory YAML schema; checking that runtime spellings are current; detecting drift between the inventory and a live runtime surface (CLI --available-tools/--excluded-tools, agent tools: aliases, built-in MCP servers, Agent Host session tools); keeping the vscode vs Agents window vs Agent Host terminology correct; recording cli_version and last_verified metadata. DO NOT USE FOR: authoring new Copilot customization files (use copilot-cli-agent-customization instead); general coding.'
 metadata:
   author: arisng
-  version: 0.2.0
+  version: 0.3.0
 ---
 
 # Copilot Tools Inventory Refresh

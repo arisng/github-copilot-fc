@@ -16,6 +16,9 @@ Checks:
   - sources: non-empty list, each entry non-empty; file-like sources exist
     (workspace-relative tools/, scripts/, skills/ paths) unless --strict is off
   - notes, when present, is a string
+  - notes do not repeat a version the metadata already records: a semver
+    literal equal to cli_version (or listed in runtime_versions) is stale by
+    construction, so reference the metadata instead of restating it
   - accepted encodings for runtime-specific / (closest) / runtime-dependent
     (recorded in notes per the SKILL value-encoding rules)
 
@@ -59,6 +62,19 @@ KUBE_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 # Sentinel values accepted inside list fields (not real tool names).
 RUNTIME_DEPENDENT = "runtime-dependent"
+
+SEMVER_RE = re.compile(r"(?<![\d.])(\d+\.\d+\.\d+)(?![\d.])")
+
+
+def recorded_versions(data):
+    """Versions the metadata already owns: cli_version plus runtime_versions values."""
+    versions = set()
+    if isinstance(data.get("cli_version"), str):
+        versions.add(data["cli_version"])
+    runtime_versions = data.get("runtime_versions")
+    if isinstance(runtime_versions, dict):
+        versions.update(v for v in runtime_versions.values() if isinstance(v, str))
+    return versions
 
 
 def fail(errors, message):
@@ -143,6 +159,7 @@ def validate(inventory_path, strict):
         return 1
 
     tool_ids = set()
+    versions = recorded_versions(data)
     for i, tool in enumerate(data["tools"]):
         where = f"tools[{i}]"
         if not isinstance(tool, dict):
@@ -211,6 +228,17 @@ def validate(inventory_path, strict):
         notes = tool.get("notes")
         if notes is not None and not isinstance(notes, str):
             fail(errors, f"{where} ('{tid}'): notes must be a string")
+        elif isinstance(notes, str):
+            # A version literal in notes duplicates metadata and goes stale
+            # silently: the metadata moves, the prose does not (a note kept
+            # "the CLI 1.0.98 binary" after cli_version reached 1.0.119).
+            for pinned in sorted(set(SEMVER_RE.findall(notes)) & versions):
+                fail(
+                    errors,
+                    f"{where} ('{tid}'): notes repeat version {pinned}, which the "
+                    "metadata already records - reference the metadata instead of "
+                    "restating it",
+                )
 
         sources = tool.get("sources")
         if sources is not None:

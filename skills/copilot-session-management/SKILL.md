@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.1.0
+  version: 0.1.1
   status: candidate
 ---
 
@@ -110,7 +110,7 @@ Activation is not visible in a transcript, so confirm it in the target chat's UI
 
 ## Inspect and discover
 
-- `get_session_context(session, detail, transcriptLimit)` reads a transcript. Long replies come back `truncated`; page them with `responseTurnId` plus `responseOffset` until `truncated: false`.
+- `get_session_context(session, detail, transcriptLimit)` reads a transcript. Long replies come back `truncated`; page them with `responseTurnId` plus `responseOffset` until `truncated: false`. It shows messages, not loaded skills, so confirm a skill's activation in the target chat's UI rather than from its transcript.
 - `list_sessions` accepts filters: `workspace`, `status`, `unread`, `withPullRequest`, `includeArchived`, `createdAfter`, `createdBefore`, or a single `session` link (which ignores the other filters). An unknown link returns an empty list, not an error.
 - `list_sessions` on a session also returns its `chats`, each with `title`, `openLink`, and status (`idle`, `idle,archived`, `inProgress`).
 - `readSessionsList` reads the Sessions list presentation (grouping, sorting, filters, sections such as `pinned`, `inbox:working`, `archived`, with capping and `omittedSessions`).

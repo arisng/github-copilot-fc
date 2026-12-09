@@ -11,6 +11,12 @@
              version-bump gate, and the supply-chain reference scan.
              Wired to .githooks/pre-commit and `task lint`.
 
+    -StagedOnly : scope the tree-scanning checks (markdown, consistency,
+             supply-chain) to the staged files instead of the whole tree, so
+             unrelated dirty work in a shared checkout cannot block a commit.
+             The pre-commit hook passes it; an empty staged set falls back to
+             the whole tree.
+
     -SkipAdvisoryWaza : full suite minus the advisory waza check (~21 s,
              never blocks). Wired to .githooks/pre-push so pushes stay fast;
              `task check` and CI keep it for full coverage.
@@ -114,6 +120,13 @@ param(
     # pre-push passes this so the push gate keeps enforcement minus the
     # slowest non-blocking check; task check / CI still run it.
     [switch]$SkipAdvisoryWaza,
+    # Gate only what a commit or push carries: the markdown, consistency, and
+    # supply-chain checks scan the staged set instead of the whole tree, so
+    # unrelated dirty work in a shared checkout cannot block someone else's
+    # commit (retro 2026-12-09: it did, and the bypass became --no-verify).
+    # The cheap whole-repo checks (PowerShell lint, history, identity, parity,
+    # issue tree, version bump) still run. Empty staged set = whole tree.
+    [switch]$StagedOnly,
     # Rewrite the markdown debt baseline from the current scan output; run
     # only to accept a reviewed change (the diff then shows every entry).
     [switch]$UpdateMarkdownBaseline
@@ -123,6 +136,18 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+
+# -StagedOnly scopes the tree-scanning checks to the staged set. An empty
+# staged set (a bare run, or a push with nothing staged) falls back to the
+# whole tree, so the flag never turns the gate into a no-op.
+$stagedFiles = @()
+if ($StagedOnly) {
+    $stagedFiles = @(& git -C $repoRoot diff --cached --name-only --diff-filter=ACMR 2>$null | Where-Object { $_ })
+    if ($stagedFiles.Count -eq 0) {
+        Write-Host 'workspace-check: -StagedOnly with an empty staged set - scanning the whole tree' -ForegroundColor DarkGray
+    }
+}
+$treeScan = -not ($StagedOnly -and $stagedFiles.Count -gt 0)
 $failures = [System.Collections.Generic.List[string]]::new()
 
 function Write-CheckResult {
@@ -152,6 +177,14 @@ function Test-MarkdownLint {
     $linter = 'markdownlint-cli2@0.24.2'
     $baselinePath = Join-Path $repoRoot 'scripts/workspace' 'markdown-debt-baseline.txt'
 
+    # Scope: the whole tree, or (with -StagedOnly) only the staged markdown.
+    # Wrapped in @() at the call site: a one-item collection collapses to a
+    # scalar, and splatting a scalar passes one argument per character.
+    $mdTargets = @(if ($treeScan) { '**/*.md' } else { $stagedFiles | Where-Object { $_ -match '\.md$' } })
+    if (-not $treeScan -and $mdTargets.Count -eq 0) {
+        return @{ Status = 'PASS'; Detail = 'no staged markdown files' }
+    }
+
     # Probe first: markdownlint-cli2 bootstraps through npx on first use, so an
     # offline environment downgrades to a warning instead of blocking the hook.
     & npx --yes $linter --version *> $null
@@ -168,7 +201,7 @@ function Test-MarkdownLint {
     # any count increase or any file missing from the baseline FAILs.
     Push-Location $repoRoot
     try {
-        $lintOutput = @(& npx --yes $linter "**/*.md" 2>&1)
+        $lintOutput = @(& npx --yes $linter @(@($mdTargets)) 2>&1)
         $code = $LASTEXITCODE
     }
     finally {
@@ -235,6 +268,7 @@ function Test-MarkdownLint {
     foreach ($path in $baseline.Keys) {
         if (-not $violations.ContainsKey($path)) { $stale++ }
     }
+    if (-not $treeScan) { $stale = 0 }  # a partial scan cannot judge baseline staleness
 
     $total = if ($violations.Count -gt 0) { [int]($violations.Values | Measure-Object -Sum).Sum } else { 0 }
     if ($offenders.Count -gt 0) {
@@ -254,15 +288,42 @@ function Test-Consistency {
         return @{ Status = 'FAIL'; Detail = 'pwsh not found on PATH (required to run the consistency checker)' }
     }
     $tempOut = Join-Path ([System.IO.Path]::GetTempPath()) ("consistency-" + [guid]::NewGuid().ToString() + '.txt')
+    # -StagedOnly: the checker lists the whole tree via Get-ChildItem, so it is
+    # scoped by a sandbox holding the committed tree with the staged files
+    # overlaid. Unchanged files keep their committed state, so unrelated dirty
+    # work cannot fail this commit.
+    $sandbox = $null
+    $checkRoot = $repoRoot
+    if (-not $treeScan) {
+        $sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ("staged-consistency-" + [guid]::NewGuid().ToString())
+        $sandbox = (New-Item -ItemType Directory -Path $sandbox).FullName
+        $zipFile = Join-Path $sandbox 'head.zip'
+        # Zip, not tar: extraction then happens in PowerShell (Expand-Archive),
+        # so it does not depend on the msys tar the git hook's sh exposes,
+        # which misreads a Windows drive path (C:...) as a remote host.
+        & git -C $repoRoot archive --format=zip -o $zipFile HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'git archive HEAD failed (cannot build the staged-check sandbox)' }
+        Expand-Archive -LiteralPath $zipFile -DestinationPath $sandbox -Force
+        Remove-Item -LiteralPath $zipFile -Force
+        foreach ($f in $stagedFiles) {
+            $src = Join-Path $repoRoot $f
+            if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }
+            $dst = Join-Path $sandbox $f
+            New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath $src -Destination $dst -Force
+        }
+        $checkRoot = $sandbox
+    }
     try {
         # Child process on purpose: the checker ends with `exit`, which would
         # otherwise take this gate down with it.
-        & pwsh -NoProfile -File $checker *> $tempOut
+        & pwsh -NoProfile -File $checker -RepoRoot $checkRoot *> $tempOut
         $code = $LASTEXITCODE
         $lines = @(Get-Content -Path $tempOut -ErrorAction SilentlyContinue)
     }
     finally {
         Remove-Item -Path $tempOut -ErrorAction SilentlyContinue
+        if ($sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     $summary = if ($lines.Count -gt 0) { $lines[$lines.Count - 1] } else { 'checker produced no output' }
@@ -400,15 +461,33 @@ function Test-SupplyChain {
         return @{ Status = 'FAIL'; Detail = 'python3 not found on PATH (required for the supply-chain check)' }
     }
     $tempOut = Join-Path ([System.IO.Path]::GetTempPath()) ("supply-chain-" + [guid]::NewGuid().ToString() + '.txt')
+    $scanRoot = if ($treeScan) { $repoRoot } else { $null }
+    # -StagedOnly: scan a sandbox copy of the staged files (same paths), so only
+    # the content being committed is judged.
+    $sandbox = $null
+    if (-not $treeScan) {
+        $sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ("staged-supply-chain-" + [guid]::NewGuid().ToString())
+        $sandbox = (New-Item -ItemType Directory -Path $sandbox).FullName
+        foreach ($f in $stagedFiles) {
+            $src = Join-Path $repoRoot $f
+            if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }
+            $dst = Join-Path $sandbox $f
+            New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath $src -Destination $dst -Force
+        }
+        $scanRoot = $sandbox
+    }
+    $checkerArgs = if ($scanRoot) { @('--root', $scanRoot) } else { @() }
     try {
         # Default mode exits 0 even with warnings (warn-first); nonzero means
         # the tool itself broke (git listing failure) or --strict leaked in.
-        & python3 $checker *> $tempOut
+        & python3 $checker @checkerArgs *> $tempOut
         $code = $LASTEXITCODE
         $lines = @(Get-Content -Path $tempOut -ErrorAction SilentlyContinue)
     }
     finally {
         Remove-Item -Path $tempOut -ErrorAction SilentlyContinue
+        if ($sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     $summary = if ($lines.Count -gt 0) { $lines[$lines.Count - 1] } else { 'checker produced no output' }

@@ -193,7 +193,7 @@ tools:
     vscode: ["runtime-dependent"]
     github_copilot: ["playwright/*"]
     default: "runtime-dependent"
-    notes: GitHub's custom-agent docs list playwright/* as an out-of-the-box namespace for Copilot cloud agent. The current CLI command reference also lists playwright as a built-in CLI MCP server, but the locally installed CLI 1.0.98 registers only github-mcp-server as a builtin, so keep the CLI spelling runtime-dependent rather than guaranteed.
+    notes: GitHub's custom-agent docs list playwright/* as an out-of-the-box namespace for Copilot cloud agent. The current CLI command reference also lists playwright as a built-in CLI MCP server, but the locally installed CLI registers only github-mcp-server as a builtin, so keep the CLI spelling runtime-dependent rather than guaranteed.
     sources:
       - "https://docs.github.com/en/copilot/reference/custom-agents-configuration"
       - "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
@@ -264,7 +264,7 @@ tools:
     vscode: ["runtime-dependent"]
     github_copilot: []
     default: "runtime-dependent"
-    notes: official_alias is runtime-specific. The current CLI command reference lists fetch as a built-in MCP server that provides HTTP requests via the fetch tool. The locally installed CLI 1.0.98 does not register it as a builtin, so the CLI spelling stays runtime-dependent. The VS Code closest equivalent is the fetch_content MCP tool in the web toolset. The cloud agent out-of-the-box MCP servers are limited to github and playwright.
+    notes: official_alias is runtime-specific. The current CLI command reference lists fetch as a built-in MCP server that provides HTTP requests via the fetch tool. The locally installed CLI does not register it as a builtin, so the CLI spelling stays runtime-dependent. The VS Code closest equivalent is the fetch_content MCP tool in the web toolset. The cloud agent out-of-the-box MCP servers are limited to github and playwright.
     sources:
       - "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
       - "https://docs.github.com/en/copilot/reference/custom-agents-configuration"
@@ -276,7 +276,7 @@ tools:
     vscode: ["runtime-dependent"]
     github_copilot: []
     default: "runtime-dependent"
-    notes: official_alias is runtime-specific. The current CLI command reference lists time as a built-in MCP server providing get_current_time and convert_time. The locally installed CLI 1.0.98 does not register it as a builtin, so the CLI spelling stays runtime-dependent. The cloud agent out-of-the-box MCP servers are limited to github and playwright.
+    notes: official_alias is runtime-specific. The current CLI command reference lists time as a built-in MCP server providing get_current_time and convert_time. The locally installed CLI does not register it as a builtin, so the CLI spelling stays runtime-dependent. The cloud agent out-of-the-box MCP servers are limited to github and playwright.
     sources:
       - "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
       - "https://docs.github.com/en/copilot/reference/custom-agents-configuration"

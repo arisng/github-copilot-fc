@@ -1,9 +1,11 @@
 #!/bin/sh
 # Pre-commit: quick lint gate (changed markdown + schema/consistency engine).
+# -StagedOnly scopes it to the staged files, so unrelated dirty work in a
+# shared checkout cannot block this commit.
 # Blocks the commit on lint violations; skips cleanly when pwsh is missing so
 # a clone without PowerShell is never bricked by the hook.
 if ! command -v pwsh >/dev/null 2>&1; then
   echo "pre-commit: pwsh not found on PATH - skipping lint" >&2
   exit 0
 fi
-exec pwsh -NoProfile -File scripts/workspace/workspace-check.ps1 -Quick
+exec pwsh -NoProfile -File scripts/workspace/workspace-check.ps1 -Quick -StagedOnly

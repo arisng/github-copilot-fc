@@ -42,6 +42,14 @@
 .PARAMETER NoReport
     Skip writing report files; only print to the console.
 
+.PARAMETER AgentHostToolsFile
+    Optional JSON file holding the live Agent Host tool names (a JSON array of
+    strings, as captured from an Agents window session). When given, the drift
+    diff also compares the inventory's agent_host entries against it, closing
+    the gap that left the session-management entry stale (13 tools listed, 16
+    live). Without it, the Agent Host surface is skipped, because this script
+    cannot call the agent's own tools.
+
 .PARAMETER CliCommand
     The command used to invoke copilot. Default: "copilot". Override for test
     fixtures (e.g. a wrapper that echoes fixed output).
@@ -60,6 +68,7 @@ param(
     [string]$ReportPath,
     [switch]$ApplyMetadata,
     [switch]$NoReport,
+    [string]$AgentHostToolsFile,
     [string]$CliCommand = "copilot"
 )
 
@@ -141,6 +150,13 @@ $signals = [ordered]@{
     plugins_text  = $pluginsText
     docs_text     = $docsBody
     docs_error    = $docsError
+    agent_host_tools = @(if ($AgentHostToolsFile) {
+        if (-not (Test-Path -LiteralPath $AgentHostToolsFile)) {
+            throw "AgentHostToolsFile not found: $AgentHostToolsFile"
+        }
+        $parsed = Get-Content -LiteralPath $AgentHostToolsFile -Raw | ConvertFrom-Json
+        @($parsed) | ForEach-Object { "$_" }
+    })
     # Known concrete CLI built-in names accepted by --available-tools / --excluded-tools
     known_concrete_tools = @(
         "bash", "powershell", "read_bash", "read_powershell", "write_bash", "write_powershell",
@@ -194,6 +210,18 @@ def main():
     # inventory is a candidate addition.
     additions = sorted(seen_set - inv_cli)
 
+    # Agent Host surface: compared only when a live tool list was supplied.
+    # It shares no names with the CLI list, so it is diffed separately against
+    # the inventory's agent_host entries.
+    live_ah = set(signals.get("agent_host_tools") or [])
+    inv_ah = set()
+    for tool in inv.get("tools", []):
+        for name in tool.get("agent_host", []) or []:
+            if name and name != "runtime-dependent":
+                inv_ah.add(name)
+    ah_additions = sorted(live_ah - inv_ah) if live_ah else []
+    ah_not_confirmed = sorted(inv_ah - live_ah) if live_ah else []
+
     # LOW-CONFIDENCE: a tool in the inventory not seen in the grounding scan.
     # Absence from a docs HTML page or from --help (which lists flags, not
     # tools) does NOT prove removal. Report as informational only; never
@@ -210,6 +238,9 @@ def main():
         "seen_mcp_namespaces": seen_mcp,
         "additions": additions,
         "not_confirmed": not_confirmed,
+        "agent_host_checked": bool(live_ah),
+        "agent_host_additions": ah_additions,
+        "agent_host_not_confirmed": ah_not_confirmed,
     }
     json.dump(report, sys.stdout, indent=2)
 
@@ -235,6 +266,24 @@ if ($drift.not_confirmed.Count -gt 0) {
     Write-Host ""
     Write-Host "Not confirmed in grounding (informational, DO NOT auto-delete): $($drift.not_confirmed -join ', ')" -ForegroundColor DarkGray
     Write-Host "Absence from the docs page / --help does not prove removal. Verify manually before any deletion." -ForegroundColor DarkGray
+}
+
+if ($drift.agent_host_checked) {
+    Write-Host ""
+    if ($drift.agent_host_additions.Count -eq 0) {
+        Write-Host "Agent Host: no high-confidence additions between the live tool list and the inventory." -ForegroundColor Green
+    }
+    else {
+        Write-Host "Agent Host proposed additions : $($drift.agent_host_additions -join ', ')" -ForegroundColor Yellow
+        Write-Host "Review these before editing tools/inventory.yaml (curated, not auto-applied)." -ForegroundColor Yellow
+    }
+    if ($drift.agent_host_not_confirmed.Count -gt 0) {
+        Write-Host "Agent Host not confirmed (informational, DO NOT auto-delete): $($drift.agent_host_not_confirmed -join ', ')" -ForegroundColor DarkGray
+    }
+}
+else {
+    Write-Host ""
+    Write-Host "Agent Host surface skipped (pass -AgentHostToolsFile with a captured live tool list to check it)." -ForegroundColor DarkGray
 }
 
 # 5. Optional metadata apply
@@ -276,6 +325,9 @@ if (-not $NoReport) {
 - CLI version: $($drift.cli_version)
 - Proposed additions: $($drift.additions -join ', ')
 - Not confirmed in grounding (informational): $($drift.not_confirmed -join ', ')
+- Agent Host checked: $($drift.agent_host_checked)
+- Agent Host proposed additions: $($drift.agent_host_additions -join ', ')
+- Agent Host not confirmed (informational): $($drift.agent_host_not_confirmed -join ', ')
 - Docs fetch error: $($drift.docs_error)
 
 See $(Split-Path $ReportPath -Leaf) for machine-readable output.
