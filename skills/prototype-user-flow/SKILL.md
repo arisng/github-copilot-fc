@@ -1,0 +1,168 @@
+---
+name: prototype-user-flow
+description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flow-manifest.json mutations via script. Use when creating, updating, or mutating flow-manifest.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or bridging mifi prototypes through OpenPencil.
+metadata:
+  version: 1.0.0
+  author: arisng
+---
+
+# prototype-user-flow
+
+Map `User Role -> User Flow -> Page -> Screen -> Screen Variant -> Component -> Component Variant` into a validated `flow-manifest.json`, then build self-contained HTML prototypes through `lofi`, `mifi`, and `hifi` fidelity stages. Never hand-edit structural manifest fields; use the bundled CLI so ids, parent links, variants, and transitions stay consistent.
+
+Use `references/manifest-schema.md` for the full data model, validation rules, folder convention, and fixture convention.
+
+Commands below assume the skill directory is the working directory. Use `python3` (on Windows the launcher may be `python`).
+
+## 1. Initialize or Mutate `flow-manifest.json`
+
+Starting from scratch (a new `prototypes/` folder): create the manifest with `init` (below), then scaffold the flow-map hub from this skill's `assets/hub-template.html`, filling its placeholders from the manifest (a hub generator script of your own, or a copy-and-edit pass). After that the hub is regenerated from the manifest, never hand-edited.
+
+Initialize a new manifest (refuses to overwrite an existing file unless `--force`):
+
+```bash
+python3 scripts/manifest_cli.py init --file flow-manifest.json --fidelity lofi --viewport responsive --title "Feature Prototype"
+```
+
+Add entities in hierarchy order:
+
+```bash
+python3 scripts/manifest_cli.py add-role --file flow-manifest.json --id role_admin --name "Admin" --summary "Manages workspace access and settings"
+python3 scripts/manifest_cli.py add-flow --file flow-manifest.json --id flow_invite --role role_admin --name "Invite Member" --goal "Send and track workspace invitations"
+python3 scripts/manifest_cli.py add-page --file flow-manifest.json --id page_team --flow flow_invite --route "/team" --title "Team Management"
+python3 scripts/manifest_cli.py add-screen --file flow-manifest.json --id scr_team_dir --page page_team --name "Team Directory"
+python3 scripts/manifest_cli.py add-screen-variant --file flow-manifest.json --id svar_populated --screen scr_team_dir --name "populated" --description "Active members listed"
+python3 scripts/manifest_cli.py add-screen-variant --file flow-manifest.json --id svar_empty --screen scr_team_dir --name "empty" --description "No active members yet"
+python3 scripts/manifest_cli.py add-component --file flow-manifest.json --id comp_invite_btn --screen scr_team_dir --name "Invite CTA"
+python3 scripts/manifest_cli.py add-component-variant --file flow-manifest.json --id cvar_primary --component comp_invite_btn --name "primary" --state "default"
+python3 scripts/manifest_cli.py add-transition --file flow-manifest.json --id tr_last_remove --from-variant svar_populated --to-variant svar_empty --trigger "remove_last_member"
+```
+
+Ids must match `^[A-Za-z0-9][A-Za-z0-9_.-]*$` and be unique within their collection. Required text arguments cannot be empty. Parent references must already exist; a failed mutation leaves the manifest unchanged.
+
+Optional fields: `--prototype <path>` on `add-page` and `add-screen` records the HTML file that implements the entity; `--fidelity <stage>` on `add-screen-variant` overrides the manifest fidelity for that variant (never lower than the manifest default).
+
+Validate after every mutation:
+
+```bash
+python3 scripts/manifest_cli.py validate --file flow-manifest.json
+```
+
+`validate` exits `1` and prints one `ERROR:` line per issue (bad schema version, invalid fidelity/viewport, missing collections or fields, duplicate ids, invalid id format, dangling parent references or transition endpoints).
+
+## 2. Execute Fidelity Stages in Order
+
+1. **`lofi`** — information architecture: role-to-flow coverage, navigation routing, structural blocks, placeholder copy, and screen/variant switches. No heavy styling or state logic.
+2. **`mifi`** — look and feel: typography, color tokens, spacing, iconography, and realistic fixture data via `window.__PROTO_FIXTURES__`. Keep JavaScript minimal so visual states are easy to inspect and adjust.
+3. **`hifi`** — full interactive behavior: form validation, filtering, `localStorage` persistence, and executing `transitions`. Treat the approved `mifi` tokens and layout as frozen unless an interaction requires a targeted DOM addition.
+
+Advance one stage at a time:
+
+```bash
+python3 scripts/manifest_cli.py set-fidelity --file flow-manifest.json --fidelity mifi
+```
+
+Skipping a stage or moving backward is rejected unless `--force` is passed.
+
+## 3. Bridge `mifi` Through OpenPencil Before `hifi`
+
+Use OpenPencil as a visual checkpoint before writing stateful JavaScript:
+
+- Import the `mifi` HTML with design variables extracted (`--variables`) so tokens map cleanly.
+- Review screen variants (`populated`, `empty`, `error`, `loading`, `restricted`) on the canvas and fix spacing or alignment in the `mifi` stylesheet.
+- Run OpenPencil lint and export checks when available.
+- Freeze the approved CSS variables and layout classes so `hifi` behavior cannot drift the visuals.
+
+## 4. Generate Self-Contained HTML with Variant Switcher
+
+Produce a self-contained HTML file that reads or embeds the validated `flow-manifest.json` and includes a compact switcher HUD to jump across `role`, `flow`, `screen`, `screen_variant`, and `fidelity` views during review. Drive screen variants from fixture data keyed by `screen_variant` name rather than hardcoding variant text in every DOM block.
+
+## 5. Promote Screens Into Their Page (hifi only)
+
+Integration is a hifi activity - a promoted screen is a finished screen. Author the page with one placeholder per promoted screen:
+
+```html
+<!-- screen:edit -->
+<!-- /screen:edit -->
+```
+
+and fill the placeholders with a build step of your own: it must refuse anything below hifi, read each promoted screen from the manifest (screen `status: integrated`, its `prototype` and `anchor`), and write the result to an ignored `build/` folder rather than over the authored page. In `iframe` mode the screen stays a separate file and is hosted by the page; in `inline` mode its markup is pasted in (only for screens that are truly static HTML - a JS-rendered drawer cannot be inlined).
+
+## Standard Flows
+
+Three worked scenarios. They share one loop: one manifest mutation at a time, validate, then open the hub.
+
+**Commands:** `CLI` is `python3 ~/.agents/skills/prototype-user-flow/scripts/manifest_cli.py`. `M` is `prototypes/flow-manifest.json`. `HUB` is `prototypes/index.html`.
+
+### A. Getting started from scratch
+
+```bash
+# 1. Registry (lofi is the default starting stage)
+python3 CLI init --file M --fidelity lofi --viewport responsive --title "My Feature"
+
+# 2. Hierarchy, in order: role -> flow -> page -> screen -> variant -> component
+python3 CLI add-role  --file M --id role_agent --name "Agent"
+python3 CLI add-flow  --file M --id flow_invite --role role_agent --name "Invite member"
+python3 CLI add-page  --file M --id page_team --flow flow_invite --route /team --title "Team" --prototype pages/team/index.html
+python3 CLI add-screen --file M --id scr_team_dir --page page_team --name "Team directory" --prototype pages/team/index.html --anchor dir
+python3 CLI add-screen-variant --file M --id svar_populated --screen scr_team_dir --name populated
+python3 CLI add-screen-variant --file M --id svar_empty --screen scr_team_dir --name empty
+python3 CLI add-transition --file M --id tr_remove --from-variant svar_populated --to-variant svar_empty --trigger remove_last_member
+python3 CLI validate --file M
+
+# 3. Scaffold the hub from this skill's template, then generate
+#    (copy assets/hub-template.html to prototypes/index.html and fill it from the manifest)
+python3 CLI validate --file M
+
+# 4. Files: one page file, screens as overlays or standalone
+#    pages/team/index.html        (page + overlay screens)
+#    pages/team/screens/dir.html  (optional standalone screen)
+```
+
+Lofi means structure only: placeholder copy, real routes and blocks, the screen/variant switches working. Do not spend time on styling yet.
+
+### B. Iterating lofi -> mifi -> hifi
+
+```bash
+# Lofi review is done: one stage at a time, never skip
+python3 CLI set-fidelity --file M --fidelity mifi
+# ...style the screens with the shared tokens, realistic fixtures...
+#    re-check the hub against the manifest
+
+# mifi review is done: visual lock in OpenPencil, then freeze the tokens
+python3 CLI set-fidelity --file M --fidelity hifi
+# ...add interactive behaviour, validation, localStorage, transitions...
+#    re-check the hub against the manifest
+```
+
+Each stage may take many edits and browser reviews. The manifest stage changes only when the whole prototype is ready for the next kind of review, and the hub check plus the link check run after every round.
+
+### C. Many iterations of one screen (standalone -> promoted)
+
+```bash
+# 1. Prototype the screen alone, uncoupled from its page
+#    pages/team/screens/dir.html   (+ its own variants)
+# 2. Point the manifest at it (empty anchor = standalone)
+#    edit that screen's prototype field to pages/team/screens/dir.html and clear its anchor,
+#    then validate (no remove/edit command exists, so this one field is a JSON edit)
+python3 CLI validate --file M
+
+# 3. Iterate the file freely; the page never changes
+# 4. The winner: put the anchors back and promote at hifi
+#    status: integrated, prototype: pages/team/index.html, anchor: dir
+python3 CLI validate --file M
+#    then run your placeholder build step
+
+# 5. Retire the standalone file (no remove command: edit the JSON atomically, then validate)
+python3 CLI validate --file M
+```
+
+Rule of thumb: while a screen is still changing shape, keep it standalone. Promote when it has stopped changing, and only at hifi.
+
+## Gotchas
+
+- **Hand-editing nested JSON**: manual edits leave dangling ids or skip transitions. Always run `manifest_cli.py validate` after any change.
+- **Skipping validation after edits**: `add-*` commands reject bad parent links locally, but structural integrity across the whole file is proven only by `validate`.
+- **Rewriting CSS during `hifi`**: adding interactive JavaScript tempts CSS refactoring. Keep `mifi` styling intact unless a specific interaction demands a new visual state.
+- **`init --force` destroys content**: it replaces the whole manifest, including all entities and transitions.
+- **No remove command**: the CLI can add but not delete entries. To retire one (a promoted screen's standalone file, a test variant), edit the JSON and run `validate` - it is the only way back, and it must still be atomic (write a temp file, then replace).

@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Flows · Flow map</title>
+    <link rel="stylesheet" href="assets/proto-base.css" />
+    <style>
+        body { min-height: 100vh; overflow: hidden; }
+
+        .app-bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+        .app-bar-inner { display: flex; align-items: center; gap: 12px; padding: 10px 20px; }
+        .brand-lockup img { height: 28px; }
+        .crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+        .crumbs [aria-current='page'] { color: var(--ink); font-weight: 700; }
+        .spacer { flex: 1; }
+
+        .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .role-filter { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--surface-3); }
+        .role-filter button { border: none; background: transparent; border-radius: var(--radius-pill); padding: 4px 10px; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--ink-3); cursor: pointer; }
+        .role-filter button[aria-pressed='true'] { background: var(--surface); color: var(--brand-text); box-shadow: var(--shadow-1); }
+
+        .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; height: calc(100vh - 59px); }
+
+        /* ---------- Canvas ---------- */
+        .canvas-wrap { position: relative; overflow: hidden; background: radial-gradient(circle at 20% 10%, var(--brand-tint), transparent 50%), var(--surface-2); cursor: grab; }
+        .canvas-wrap.is-panning { cursor: grabbing; }
+        .canvas { position: absolute; inset: 0; transform-origin: 0 0; }
+        .edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+        .edges path { fill: none; stroke: var(--line-strong); stroke-width: 1.6; marker-end: url(#arrow); }
+        .edges path.handoff { stroke: var(--brand); stroke-dasharray: 5 4; }
+        .edges path.contains { stroke-dasharray: 2 3; opacity: .7; marker-end: none; }
+        .edges path.step { stroke: #7a4fa3; stroke-dasharray: 6 3; opacity: .85; }
+        .edges path.opens, .edges path.returns { stroke-dasharray: 4 3; }
+        .edges text { font-size: 10.5px; fill: var(--ink-3); font-family: var(--font-body); }
+        .edges text.edge-label { font-size: 9.5px; fill: #7a4fa3; font-weight: 700; }
+
+        .node {
+            position: absolute;
+            width: 196px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius-md);
+            background: var(--surface);
+            box-shadow: var(--shadow-1);
+            padding: 8px 10px;
+            display: grid;
+            gap: 2px;
+            cursor: grab;
+            user-select: none;
+        }
+        .node:hover { border-color: var(--brand); }
+        .node.is-dragging { cursor: grabbing; box-shadow: var(--shadow-3); z-index: 5; }
+        .node .n-kind { font-size: 9.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); display: flex; align-items: center; gap: 4px; }
+        .node .n-kind .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+        .node.kind-page .n-kind .dot { background: var(--brand); }
+        .node.kind-screen .n-kind .dot { background: #2f6f8f; }
+        .node.kind-variant .n-kind .dot { background: #6b8f2f; }
+        .node.kind-role .n-kind .dot { background: #b26a00; }
+        .node.kind-path .n-kind .dot { background: #7a4fa3; }
+        .node.kind-overlay .n-kind .dot { background: #2f6f8f; }
+        .node .n-title { font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+        .node .n-sub { font-size: 10.5px; color: var(--ink-3); }
+        .node .n-links { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+        .node .n-links a { font-size: 10.5px; font-weight: 700; color: var(--brand-text); background: var(--brand-soft); border-radius: var(--radius-pill); padding: 1px 7px; text-decoration: none; }
+        .node .n-links a:hover { text-decoration: underline; }
+        .node.kind-role { width: 150px; background: var(--brand-tint); }
+        .node.hidden { display: none; }
+
+        .legend { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 10px; flex-wrap: wrap; padding: 6px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); font-size: 10.5px; color: var(--ink-2); }
+        .legend span { display: inline-flex; align-items: center; gap: 4px; }
+        .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+        .zoom-hint { position: absolute; right: 14px; bottom: 14px; font-size: 10.5px; color: var(--ink-3); background: color-mix(in srgb, var(--surface) 92%, transparent); padding: 4px 8px; border-radius: var(--radius-pill); border: 1px solid var(--line); }
+
+        /* ---------- Directory rail ---------- */
+        .rail { border-left: 1px solid var(--line); background: var(--surface); overflow-y: auto; padding: 12px; display: grid; gap: 12px; align-content: start; }
+        .rail h2 { margin: 0 0 2px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+        .rail .group { display: grid; gap: 4px; }
+        .rail a { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--radius-sm); font-size: 12px; color: var(--ink); text-decoration: none; border: 1px solid transparent; }
+        .rail a:hover { background: var(--surface-2); border-color: var(--line); }
+        .rail a .tag { margin-left: auto; font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: var(--ink-3); }
+        .rail p { margin: 0; font-size: 11px; color: var(--ink-3); line-height: 1.45; }
+        .rail-paths { display: grid; gap: 4px; }
+        .rail-path { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 11.5px; }
+        .rail-path a { display: inline; padding: 0; border: none; font-weight: 700; color: var(--brand-text); text-decoration: none; }
+        .rail-path a:hover { text-decoration: underline; }
+        .rail-path .tag { font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: var(--ink-3); }
+        .rail-path .chain { grid-column: 1 / -1; color: var(--ink-2); font-size: 10.5px; }
+        .rail-path .modes { grid-column: 1 / -1; color: var(--ink-3); font-size: 10px; }
+        .rail-tree ul { list-style: none; margin: 0; padding-left: 10px; display: grid; gap: 2px; }
+        .rail-tree > ul, .rail-tree details > ul { padding-left: 2px; }
+        .rail-tree li { min-width: 0; }
+        .rail-tree details > summary { list-style: none; cursor: pointer; }
+        .rail-tree details > summary::-webkit-details-marker { display: none; }
+        .rail-tree summary > a, .rail-tree summary > .rail-label { display: inline-flex; flex: 1; }
+        .rail-tree details > summary { display: flex; align-items: center; gap: 4px; }
+        .rail-tree details > summary::before { content: '\25B8'; color: var(--ink-3); font-size: 10px; transition: transform .12s; }
+        .rail-tree details[open] > summary::before { transform: rotate(90deg); }
+        .rail-label { padding: 5px 8px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+        .rail-controls { display: flex; gap: 2px; justify-content: flex-end; }
+        .rail-controls .mud-button { min-height: 24px; padding: 0 6px; font-size: 11px; }
+        .rail-tree ul ul { border-left: 1px dashed var(--line); margin-left: 4px; }
+
+        @media (max-width: 1000px) {
+            .layout { grid-template-columns: minmax(0, 1fr); }
+            .rail { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <header class="app-bar">
+        <div class="app-bar-inner">
+            <a class="brand-lockup" href="pages/index.html" aria-label="Prototype pages">
+                <img data-tenant-logo data-logo-base="assets" alt="" />
+            </a>
+            <nav class="crumbs" aria-label="Breadcrumb">
+                <a href="pages/index.html">Pages</a>
+                <svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                <span aria-current="page">Flow map</span>
+            </nav>
+            <span class="spacer"></span>
+            <div class="toolbar">
+                <div class="role-filter" role="group" aria-label="Filter by role">
+                    <!-- roles:begin -->
+<!-- roles:end -->
+                </div>
+                <button class="mud-button mud-button--text mud-button--sm" type="button" id="btnResetLayout">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"></use></svg> Reset layout
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="layout">
+        <div class="canvas-wrap" id="canvasWrap">
+            <div class="canvas" id="canvas">
+                <svg class="edges" id="edges" aria-hidden="true">
+                    <defs>
+                        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--line-strong)"></path>
+                        </marker>
+                    </defs>
+                </svg>
+            </div>
+            <div class="legend" aria-hidden="true">
+                <span><i style="background:var(--brand)"></i>Page</span>
+                <span><i style="background:#2f6f8f"></i>Screen / overlay</span>
+                <span><i style="background:#6b8f2f"></i>Variant</span>
+                <span><i style="background:#b26a00"></i>Role</span>
+                <span><i style="background:#7a4fa3"></i>Path / step</span>
+                <span>navigates solid &middot; step ordinal dashed &middot; contains dotted &middot; handoff long-dash</span>
+            </div>
+            <div class="zoom-hint">Drag background to pan · wheel to zoom · drag a card to move it</div>
+        </div>
+
+        <aside class="rail" aria-label="Directory">
+            <div class="group rail-tree">
+                <h2>Directory</h2>
+                <div class="rail-controls"><button type="button" class="mud-button mud-button--text mud-button--sm" data-rail-toggle="all">Expand all</button><button type="button" class="mud-button mud-button--text mud-button--sm" data-rail-toggle="none">Collapse all</button></div>
+            <!-- rail:begin -->
+<!-- rail:end -->
+            </div>
+            <div class="group">
+                <h2>Reference</h2>
+                <a href="glossary.md">Glossary</a>
+                <a href="flow-manifest.json">Manifest</a>
+                <a href="flows/index.md">Path index</a>
+                <a href="flow-map.json">Flow map data <span class="tag">generated</span></a>
+            </div>
+            <div class="group">
+                <h2>Paths</h2>
+<!-- paths:begin -->
+<!-- paths:end -->
+            </div>
+            <p>OpenPencil is optional tooling for visual variants of a screen; this map stays our own HTML so the flow is never locked to a tool. <code>openpencil import</code> / <code>export</code> work on a self-contained copy of a screen.</p>
+        </aside>
+    </div>
+
+    <script src="assets/proto.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            /* Nodes: kind | title | sub | position | links | roles.
+               Generated from flow-manifest.json (and any flow narratives you keep)
+               by a hub generator - edit those, then regenerate this map. */
+            /* flow-map:begin -->
+/* flow-map:end */
+
+            var STORE = 'flow-map-positions-v1';
+            var positions = {};
+            try { positions = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) { positions = {}; }
+
+            NODES.forEach(function (n) { if (positions[n.id]) { n.x = positions[n.id][0]; n.y = positions[n.id][1]; } });
+
+            var canvas = document.getElementById('canvas');
+            var wrap = document.getElementById('canvasWrap');
+            var edgesSvg = document.getElementById('edges');
+            var nodeEls = {};
+
+            NODES.forEach(function (n) {
+                var el = document.createElement('div');
+                el.className = 'node kind-' + n.kind;
+                el.setAttribute('data-node', n.id);
+                el.setAttribute('data-roles', n.roles.join(' '));
+                el.style.left = n.x + 'px';
+                el.style.top = n.y + 'px';
+                el.innerHTML = '<div class="n-kind"><span class="dot"></span>' + n.kind + '</div>' +
+                    '<div class="n-title">' + n.title + '</div>' +
+                    '<div class="n-sub">' + n.sub + '</div>' +
+                    (n.links ? '<div class="n-links">' + n.links.map(function (l) { return '<a href="' + l[1] + '" draggable="false">' + l[0] + '</a>'; }).join('') + '</div>' : '');
+                canvas.appendChild(el);
+                nodeEls[n.id] = el;
+            });
+
+            function drawEdges() {
+                var paths = EDGES.map(function (e) {
+                    var a = NODES.filter(function (n) { return n.id === e[0]; })[0];
+                    var b = NODES.filter(function (n) { return n.id === e[1]; })[0];
+                    if (!a || !b) { return ''; }
+                    var ax = a.x + 98, ay = a.y + 40;
+                    var bx = b.x + 98, by = b.y + 40;
+                    var mx = (ax + bx) / 2;
+                    var line = '<path class="' + e[2] + '" d="M_' + ax + '_' + ay + ' C_' + mx + '_' + ay + '_' + mx + '_' + by + '_' + bx + '_' + by + '"></path>';
+                    if (e[3]) {
+                        line += '<text class="edge-label" x="' + mx + '" y="' + ((ay + by) / 2 - 4) + '" text-anchor="middle">' + e[3] + '</text>';
+                    }
+                    return line;
+                }).join('');
+                edgesSvg.innerHTML = '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--line-strong)"></path></marker></defs>' + paths.replace(/_/g, ' ');
+            }
+
+            drawEdges();
+
+            /* ---------- Pan & zoom ---------- */
+            var view = { x: 0, y: 0, k: 1 };
+
+            function applyView() {
+                canvas.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.k + ')';
+            }
+
+            wrap.addEventListener('wheel', function (e) {
+                if (e.ctrlKey || e.metaKey || true) {
+                    e.preventDefault();
+                    var factor = e.deltaY < 0 ? 1.1 : 0.9;
+                    var k2 = Math.min(2, Math.max(0.4, view.k * factor));
+                    var rect = wrap.getBoundingClientRect();
+                    var px = e.clientX - rect.left;
+                    var py = e.clientY - rect.top;
+                    view.x = px - (px - view.x) * (k2 / view.k);
+                    view.y = py - (py - view.y) * (k2 / view.k);
+                    view.k = k2;
+                    applyView();
+                }
+            }, { passive: false });
+
+            /* Background drag = pan; node drag = move the node. */
+            wrap.addEventListener('pointerdown', function (e) {
+                var nodeEl = e.target.closest('.node');
+                if (nodeEl && !e.target.closest('a')) { startNodeDrag(e, nodeEl); return; }
+                if (e.target.closest('.node')) { return; }
+                var sx = e.clientX, sy = e.clientY, ox = view.x, oy = view.y;
+                wrap.classList.add('is-panning');
+                function move(ev) { view.x = ox + ev.clientX - sx; view.y = oy + ev.clientY - sy; applyView(); }
+                function up() { wrap.classList.remove('is-panning'); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); }
+                document.addEventListener('pointermove', move);
+                document.addEventListener('pointerup', up);
+            });
+
+            function startNodeDrag(e, el) {
+                var id = el.getAttribute('data-node');
+                var node = NODES.filter(function (n) { return n.id === id; })[0];
+                var sx = e.clientX, sy = e.clientY, ox = node.x, oy = node.y;
+                el.classList.add('is-dragging');
+                function move(ev) {
+                    node.x = ox + (ev.clientX - sx) / view.k;
+                    node.y = oy + (ev.clientY - sy) / view.k;
+                    el.style.left = node.x + 'px';
+                    el.style.top = node.y + 'px';
+                    drawEdges();
+                }
+                function up() {
+                    el.classList.remove('is-dragging');
+                    document.removeEventListener('pointermove', move);
+                    document.removeEventListener('pointerup', up);
+                    positions[id] = [Math.round(node.x), Math.round(node.y)];
+                    localStorage.setItem(STORE, JSON.stringify(positions));
+                }
+                document.addEventListener('pointermove', move);
+                document.addEventListener('pointerup', up);
+            }
+
+            /* ---------- Role filter ---------- */
+            document.querySelectorAll('[data-role-filter]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var role = btn.getAttribute('data-role-filter');
+                    document.querySelectorAll('[data-role-filter]').forEach(function (b) { b.setAttribute('aria-pressed', b === btn); });
+                    Object.keys(nodeEls).forEach(function (id) {
+                        var roles = nodeEls[id].getAttribute('data-roles');
+                        nodeEls[id].classList.toggle('hidden', role !== 'all' && roles.indexOf(role) === -1);
+                    });
+                });
+            });
+
+            document.getElementById('btnResetLayout').addEventListener('click', function () {
+                localStorage.removeItem(STORE);
+                location.reload();
+            });
+
+            /* Rail tree: expand all / collapse all (the tree is generated, so this is pure state). */
+            var RAIL_STORE = 'flow-rail-open-v1';
+            var railTree = document.querySelector('.rail-tree');
+            var railDetails = Array.prototype.slice.call(railTree.querySelectorAll('details'));
+            function setRail(open) {
+                railDetails.forEach(function (d) { d.open = open; });
+                saveRail();
+            }
+            function saveRail() {
+                localStorage.setItem(RAIL_STORE, railDetails.map(function (d) { return d.open ? '1' : '0'; }).join(''));
+            }
+            railTree.addEventListener('click', function (e) {
+                var btn = e.target.closest('[data-rail-toggle]');
+                if (!btn) { return; }
+                setRail(btn.getAttribute('data-rail-toggle') === 'all');
+            });
+            railTree.addEventListener('toggle', function (e) {
+                if (e.target.tagName === 'DETAILS') { saveRail(); }
+            }, true);
+            var savedRail = localStorage.getItem(RAIL_STORE);
+            if (savedRail && savedRail.length === railDetails.length) {
+                railDetails.forEach(function (d, i) { d.open = savedRail.charAt(i) === '1'; });
+            }
+
+            /* Fit the board on first load. */
+            view.k = 0.8; view.x = 20; view.y = 10;
+            applyView();
+        })();
+    </script>
+</body>
+</html>
