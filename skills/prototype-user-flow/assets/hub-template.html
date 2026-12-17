@@ -102,9 +102,22 @@
         .rail-controls .mud-button { min-height: 24px; padding: 0 6px; font-size: 11px; }
         .rail-tree ul ul { border-left: 1px dashed var(--line); margin-left: 4px; }
 
+        /* On a phone the canvas is unusable (it opens zoomed to a corner) and the
+           top bar overflows, so the mobile view is the readable part: the top
+           bar and the Directory rail, with the canvas hidden and the rail shown
+           full width. */
         @media (max-width: 1000px) {
-            .layout { grid-template-columns: minmax(0, 1fr); }
-            .rail { display: none; }
+            /* The page scrolls on a phone: body is overflow:hidden for the canvas,
+               which would otherwise leave the directory unreachable. */
+            body { overflow: auto; }
+            .app-bar { position: static; }
+            .layout { grid-template-columns: minmax(0, 1fr); height: auto; overflow: visible; }
+            .rail { display: grid; border-left: 0; overflow: visible; }
+            .canvas-wrap { display: none; }
+            .app-bar-inner { flex-wrap: wrap; row-gap: 6px; }
+            .crumbs { display: none; }
+            .spacer { display: none; }
+            .toolbar { flex-wrap: wrap; row-gap: 6px; }
         }
     </style>
 </head>

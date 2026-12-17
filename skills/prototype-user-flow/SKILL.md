@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flow-manifest.json mutations via script. Use when creating, updating, or mutating flow-manifest.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   author: arisng
 ---
 
@@ -17,6 +17,8 @@ Commands below assume the skill directory is the working directory. Use `python3
 ## 1. Initialize or Mutate `flow-manifest.json`
 
 Starting from scratch (a new `prototypes/` folder): create the manifest with `init` (below), then scaffold the flow-map hub from this skill's `assets/hub-template.html`, filling its placeholders from the manifest (a hub generator script of your own, or a copy-and-edit pass). After that the hub is regenerated from the manifest, never hand-edited.
+
+The hub has two layouts, and a change to one must keep the other working. On a wide screen it is the canvas plus the Directory rail. On a phone (below 1000px) the canvas is hidden and only the top bar and the rail show, in full width and scrollable: the rail is the readable part, and `body` must allow the page to scroll there because it is `overflow: hidden` for the canvas. When you change the hub's layout, check both widths.
 
 Initialize a new manifest (refuses to overwrite an existing file unless `--force`):
 
