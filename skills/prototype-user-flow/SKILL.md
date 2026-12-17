@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flow-manifest.json mutations via script. Use when creating, updating, or mutating flow-manifest.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 1.0.0
+  version: 1.1.0
   author: arisng
 ---
 
@@ -64,14 +64,23 @@ python3 scripts/manifest_cli.py set-fidelity --file flow-manifest.json --fidelit
 
 Skipping a stage or moving backward is rejected unless `--force` is passed.
 
-## 3. Bridge `mifi` Through OpenPencil Before `hifi`
+## 3. Bridge `mifi` Through OpenPencil Before `hifi` (optional, recommended)
 
-Use OpenPencil as a visual checkpoint before writing stateful JavaScript:
+OpenPencil is an **optional** visual checkpoint before writing stateful JavaScript: use it when it is available and the visuals are still moving, and skip it without ceremony when it is not. It is never a gate - the `mifi` stage passes on the prototype's own review.
 
-- Import the `mifi` HTML with design variables extracted (`--variables`) so tokens map cleanly.
-- Review screen variants (`populated`, `empty`, `error`, `loading`, `restricted`) on the canvas and fix spacing or alignment in the `mifi` stylesheet.
-- Run OpenPencil lint and export checks when available.
-- Freeze the approved CSS variables and layout classes so `hifi` behavior cannot drift the visuals.
+What it adds: a browser only shows that a page looks plausible, while OpenPencil turns the same page into an auditable design document - tokens become variables bound to layers, the screen becomes an inspectable tree, and lint rules catch contrast, text-size and touch-target defects that are invisible in a screenshot.
+
+Procedure:
+
+1. **Snapshot the rendered DOM.** A static importer never runs the page's JavaScript, so importing the page's HTML directly captures only empty frames. Serve the prototypes over HTTP, let each screen render, then save `document.documentElement.outerHTML` in the same folder depth as the page (so relative assets still resolve), for example `node tools/capture-rendered.mjs --base http://127.0.0.1:8765` writing `.rendered/<screen>/index.html`.
+2. **Import each snapshot** with `--variables` (and `--modes` for light/dark if the prototype has a dark theme) so tokens map as design variables: `openpencil import .rendered/<screen>/index.html -o .openpencil/<screen>.fig --variables`.
+3. **Lint and fix in the prototype**, never in the design document: `openpencil lint .openpencil/<screen>.fig --preset accessibility --json`. Fix contrast, small text and touch targets in the `mifi` stylesheet or the token layer, then recapture and re-import. Treat the `recommended` preset's `prefer-auto-layout` items as informational (an HTML import cannot know auto layout) and the `accessibility` preset's errors as worth fixing.
+4. **Export for review**: `openpencil export .openpencil/<screen>.fig -f png -o review/<screen>.png`.
+5. **Freeze the approved CSS variables and layout classes** so `hifi` behavior cannot drift the visuals.
+
+Keep the artifacts derived, never edited: `.openpencil/`, `.rendered/` and the exported images are gitignored capture output. A change made by hand in a `.fig` is lost on the next import, and an import approximation (icons drawn from an `<svg><use>` sprite, for example) never flows back into the prototype. Edit the sources, then regenerate.
+
+Detect drift instead of remembering it: stamp the source hashes at capture time and compare them with the artifacts, for example `node tools/check-artifacts.mjs` reporting when a source changed after the stamp or an artifact predates it. A passing drift check proves the artifact was regenerated, not that it is correct, so keep the variant sweep (page errors, overflow, unresolved icons) as the independent verification.
 
 ## 4. Generate Self-Contained HTML with Variant Switcher
 
@@ -129,7 +138,7 @@ python3 CLI set-fidelity --file M --fidelity mifi
 # ...style the screens with the shared tokens, realistic fixtures...
 #    re-check the hub against the manifest
 
-# mifi review is done: visual lock in OpenPencil, then freeze the tokens
+# mifi review is done: optional OpenPencil checkpoint passed or skipped, tokens frozen
 python3 CLI set-fidelity --file M --fidelity hifi
 # ...add interactive behaviour, validation, localStorage, transitions...
 #    re-check the hub against the manifest
