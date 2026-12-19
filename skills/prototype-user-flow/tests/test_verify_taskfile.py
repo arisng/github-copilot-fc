@@ -1,0 +1,102 @@
+"""Tests for verify_taskfile.py (the Taskfile wiring check of the prototype workflow).
+
+Only the pure parts run here (include and task extraction, workflow defaults,
+and the missing-Taskfile failure); the PATH checks depend on the machine.
+"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import verify_taskfile as vt  # noqa: E402
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "verify_taskfile.py"
+
+
+TASKFILE = """version: '3'
+includes:
+  proto: ./taskfiles/proto.yml
+  other: ./taskfiles/other.yml
+
+tasks:
+  root-task:
+    cmds:
+      - echo hi
+"""
+
+PROTO = """version: '3'
+
+tasks:
+
+  serve:
+    cmds:
+      - python -m http.server
+
+  sweep:
+    cmds:
+      - node tools/sweep-variants.mjs
+
+  map:check:
+    cmds:
+      - python tools/generate_flow_map.py --check
+
+  artifacts:check:
+    cmds:
+      - node tools/check-artifacts.mjs
+
+  capture:
+    cmds:
+      - node tools/capture-rendered.mjs
+"""
+
+
+def test_included_files_reads_only_the_includes_block():
+    assert vt.included_files(TASKFILE) == ["./taskfiles/proto.yml", "./taskfiles/other.yml"]
+
+
+def test_defined_tasks_lists_two_space_indented_task_names():
+    tasks = vt.defined_tasks(PROTO)
+    assert {"serve", "sweep", "map:check", "artifacts:check", "capture"} <= tasks
+    # A command line is not a task.
+    assert "- python -m http.server" in PROTO
+    assert "python" not in tasks
+
+
+def test_load_workflow_defaults_when_absent(tmp_path):
+    wf = vt.load_workflow(tmp_path)
+    assert wf["openpencil"] is False
+    assert wf["taskfile"] == {"enabled": True, "include": "./taskfiles/proto.yml"}
+
+
+def test_load_workflow_reads_partial_taskfile_object(tmp_path):
+    (tmp_path / "prototype-workflow.json").write_text(json.dumps({"openpencil": True, "taskfile": {"include": "./taskfiles/x.yml"}}), encoding="utf-8")
+    wf = vt.load_workflow(tmp_path)
+    assert wf["openpencil"] is True
+    # A partial object fills the missing field from the defaults.
+    assert wf["taskfile"] == {"enabled": True, "include": "./taskfiles/x.yml"}
+
+
+def test_missing_taskfile_fails_when_enabled(tmp_path):
+    passes, failures = vt.verify(tmp_path)
+    assert any("Taskfile.yml is missing" in f for f in failures)
+
+
+def test_disabled_taskfile_skips_the_check(tmp_path):
+    (tmp_path / "prototype-workflow.json").write_text(json.dumps({"taskfile": {"enabled": False}}), encoding="utf-8")
+    passes, failures = vt.verify(tmp_path)
+    assert failures == []
+    assert any("disabled" in p for p in passes)
+
+
+def test_include_not_listed_fails(tmp_path):
+    (tmp_path / "Taskfile.yml").write_text("includes:\n  other: ./taskfiles/other.yml\n", encoding="utf-8")
+    passes, failures = vt.verify(tmp_path)
+    assert any("does not include ./taskfiles/proto.yml" in f for f in failures)
+
+
+def test_script_exits_one_on_a_missing_taskfile(tmp_path):
+    result = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "FAIL taskfile" in result.stdout

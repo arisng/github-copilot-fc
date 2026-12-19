@@ -16,6 +16,21 @@ SCHEMA_VERSION = "1.0"
 VALID_FIDELITIES = ("lofi", "mifi", "hifi")
 VALID_VIEWPORTS = ("desktop", "mobile", "responsive")
 
+# The repo-level workflow manifest (prototype-workflow.json) is separate from the
+# IA manifest above: it records how the prototype workflow runs in this repo
+# (which optional tools are in play), not what the prototype contains. It starts
+# with one switch and grows a key at a time as the workflow gains options.
+WORKFLOW_SCHEMA_VERSION = "1.0"
+WORKFLOW_DEFAULTS: dict[str, Any] = {
+    "openpencil": False,
+    "taskfile": {"enabled": True, "include": "./taskfiles/proto.yml"},
+}
+# Each configurable key: its allowed values (None = any bool/string) and its shape.
+WORKFLOW_KEYS: dict[str, Any] = {
+    "openpencil": {"type": "bool", "help": "Use the OpenPencil visual checkpoint (off by default)"},
+    "taskfile": {"type": "object", "help": "Taskfile wiring: {\"enabled\": bool, \"include\": path}"},
+}
+
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 COLLECTIONS = (
@@ -440,7 +455,6 @@ def cmd_validate(args: argparse.Namespace) -> int:
     path = Path(args.file)
     data = load_manifest(path)
     errors = validate_manifest(data)
-
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -454,6 +468,113 @@ def cmd_validate(args: argparse.Namespace) -> int:
         f"{counts['component_variants']} component_variants, "
         f"{counts['transitions']} transitions"
     )
+    return 0
+
+
+# ── prototype-workflow.json ────────────────────────────────────────────────
+# A repo-level record of how the prototype workflow runs here. Absent means
+# the defaults, so a repo that never opts in keeps working unchanged.
+
+def validate_workflow(data: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if data.get("schema_version") != WORKFLOW_SCHEMA_VERSION:
+        errors.append(
+            f"schema_version must be '{WORKFLOW_SCHEMA_VERSION}', got {data.get('schema_version')!r}"
+        )
+    for key, rule in WORKFLOW_KEYS.items():
+        if key not in data:
+            continue
+        value = data[key]
+        if rule["type"] == "bool" and not isinstance(value, bool):
+            errors.append(f"'{key}' must be true or false, got {value!r}")
+        elif rule["type"] == "object":
+            if not isinstance(value, dict):
+                errors.append(f"'{key}' must be an object, got {value!r}")
+                continue
+            extra = set(value) - {"enabled", "include"}
+            if extra:
+                errors.append(f"'{key}' has unknown field(s): {', '.join(sorted(extra))}")
+            if "enabled" in value and not isinstance(value["enabled"], bool):
+                errors.append(f"'{key}.enabled' must be true or false, got {value['enabled']!r}")
+            if "include" in value and not (isinstance(value["include"], str) and value["include"].strip()):
+                errors.append(f"'{key}.include' must be a non-empty string path")
+    return errors
+
+
+def cmd_init_workflow(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    if path.exists() and not args.force:
+        raise ValueError(f"Workflow manifest already exists: {path} (use --force to overwrite)")
+    workflow: dict[str, Any] = {"schema_version": WORKFLOW_SCHEMA_VERSION}
+    if args.openpencil:
+        workflow["openpencil"] = True
+    if args.taskfile_include:
+        workflow["taskfile"] = {"enabled": not args.no_taskfile, "include": args.taskfile_include}
+    errors = validate_workflow(workflow)
+    if errors:
+        raise ValueError("; ".join(errors))
+    save_manifest(path, workflow)
+    print(f"Initialized {path} (openpencil={'on' if workflow.get('openpencil') else 'off'}, taskfile={workflow.get('taskfile', WORKFLOW_DEFAULTS['taskfile'])})")
+    return 0
+
+
+def cmd_set_workflow(args: argparse.Namespace) -> int:
+    """Set one key. A dotted key reaches into an object ('taskfile.enabled')."""
+    path = Path(args.file)
+    data = load_manifest(path)
+    parts = args.key.split(".")
+    if parts[0] not in WORKFLOW_KEYS:
+        raise ValueError(f"Unknown workflow key '{parts[0]}'; known: {', '.join(WORKFLOW_KEYS)}")
+    rule = WORKFLOW_KEYS[parts[0]]
+    raw = args.value
+    if rule["type"] == "bool":
+        if raw.lower() not in ("true", "false"):
+            raise ValueError(f"'{parts[0]}' takes true or false, got {raw!r}")
+        value: Any = raw.lower() == "true"
+    elif len(parts) == 1:
+        raise ValueError(f"'{parts[0]}' is an object; set one of its fields, e.g. --key {parts[0]}.enabled")
+    else:
+        # The only nested switch is an enabled-style boolean; any other field is text.
+        if parts[-1] == "enabled":
+            if raw.lower() not in ("true", "false"):
+                raise ValueError(f"'{args.key}' takes true or false, got {raw!r}")
+            value = raw.lower() == "true"
+        else:
+            value = raw
+    default = WORKFLOW_DEFAULTS.get(parts[0])
+    if len(parts) == 1:
+        data[parts[0]] = value
+    else:
+        target = data.get(parts[0])
+        if not isinstance(target, dict):
+            target = dict(default) if isinstance(default, dict) else {}
+            data[parts[0]] = target
+        target[".".join(parts[1:])] = value
+    errors = validate_workflow(data)
+    if errors:
+        raise ValueError("; ".join(errors))
+    save_manifest(path, data)
+    print(f"Set {args.key}={value!r} in {path}")
+    return 0
+
+
+def cmd_validate_workflow(args: argparse.Namespace) -> int:
+    """Validate a workflow manifest, or report the defaults when it is absent:
+       a repo that never opted in is valid."""
+    path = Path(args.file)
+    if not path.exists():
+        data = {"schema_version": WORKFLOW_SCHEMA_VERSION, **WORKFLOW_DEFAULTS}
+        note = " (absent: using defaults)"
+    else:
+        data = load_manifest(path)
+        note = ""
+    errors = validate_workflow(data)
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 1
+    resolved = {**WORKFLOW_DEFAULTS, **data}
+    print(f"Valid workflow manifest{note}: openpencil={'on' if resolved.get('openpencil') else 'off'}, taskfile={resolved.get('taskfile')}")
     return 0
 
 
@@ -549,6 +670,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_val = sub.add_parser("validate", help="Validate referential integrity of flow-manifest.json")
     p_val.add_argument("--file", required=True)
     p_val.set_defaults(func=cmd_validate)
+
+    p_winit = sub.add_parser("init-workflow", help="Create prototype-workflow.json (repo-level workflow settings)")
+    p_winit.add_argument("--file", default="prototype-workflow.json")
+    p_winit.add_argument("--openpencil", action="store_true", help="Opt in to the OpenPencil visual checkpoint")
+    p_winit.add_argument("--taskfile-include", default="./taskfiles/proto.yml", help="Taskfile included by the root Taskfile.yml")
+    p_winit.add_argument("--no-taskfile", action="store_true", help="Record that this repo has no Taskfile wiring")
+    p_winit.add_argument("--force", action="store_true", help="Overwrite an existing workflow manifest")
+    p_winit.set_defaults(func=cmd_init_workflow)
+
+    p_wset = sub.add_parser("set-workflow", help="Set one key of prototype-workflow.json")
+    p_wset.add_argument("--file", default="prototype-workflow.json")
+    p_wset.add_argument("--key", required=True, help="A key, or a dotted key such as taskfile.enabled")
+    p_wset.add_argument("--value", required=True)
+    p_wset.set_defaults(func=cmd_set_workflow)
+
+    p_wval = sub.add_parser("validate-workflow", help="Validate prototype-workflow.json (absent = defaults)")
+    p_wval.add_argument("--file", default="prototype-workflow.json")
+    p_wval.set_defaults(func=cmd_validate_workflow)
 
     return parser
 

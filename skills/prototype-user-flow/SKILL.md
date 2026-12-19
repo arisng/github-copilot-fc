@@ -1,8 +1,8 @@
 ---
 name: prototype-user-flow
-description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flow-manifest.json mutations via script. Use when creating, updating, or mutating flow-manifest.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or bridging mifi prototypes through OpenPencil.
+description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flow-manifest.json mutations via script. Use when creating, updating, or mutating flow-manifest.json, initializing a repo's prototype-workflow.json (openpencil and taskfile opt-ins), authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or (only when the workflow enables it) bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 1.2.0
+  version: 1.3.0
   author: arisng
 ---
 
@@ -10,7 +10,7 @@ metadata:
 
 Map `User Role -> User Flow -> Page -> Screen -> Screen Variant -> Component -> Component Variant` into a validated `flow-manifest.json`, then build self-contained HTML prototypes through `lofi`, `mifi`, and `hifi` fidelity stages. Never hand-edit structural manifest fields; use the bundled CLI so ids, parent links, variants, and transitions stay consistent.
 
-Use `references/manifest-schema.md` for the full data model, validation rules, folder convention, and fixture convention.
+Use `references/manifest-schema.md` for the full data model, validation rules, folder convention, and fixture convention, and `references/workflow-manifest.md` for the repo-level workflow settings (`prototype-workflow.json`).
 
 Commands below assume the skill directory is the working directory. Use `python3` (on Windows the launcher may be `python`).
 
@@ -24,6 +24,8 @@ Initialize a new manifest (refuses to overwrite an existing file unless `--force
 
 ```bash
 python3 scripts/manifest_cli.py init --file flow-manifest.json --fidelity lofi --viewport responsive --title "Feature Prototype"
+# once per repo: the workflow's own settings (OpenPencil off unless asked for)
+python3 scripts/manifest_cli.py init-workflow --file prototype-workflow.json
 ```
 
 Add entities in hierarchy order:
@@ -66,9 +68,17 @@ python3 scripts/manifest_cli.py set-fidelity --file flow-manifest.json --fidelit
 
 Skipping a stage or moving backward is rejected unless `--force` is passed.
 
-## 3. Bridge `mifi` Through OpenPencil Before `hifi` (optional, recommended)
+## 3. Bridge `mifi` Through OpenPencil Before `hifi` (opt-in)
 
-OpenPencil is an **optional** visual checkpoint before writing stateful JavaScript: use it when it is available and the visuals are still moving, and skip it without ceremony when it is not. It is never a gate - the `mifi` stage passes on the prototype's own review.
+OpenPencil is an **opt-in** visual checkpoint before writing stateful JavaScript, and it is never a gate: the `mifi` stage passes on the prototype's own review. Whether a repo uses it is a workflow setting, not a judgement call at the moment:
+
+```bash
+python3 scripts/manifest_cli.py validate-workflow --file prototype-workflow.json
+# openpencil=off (the default) -> skip this section entirely
+# turn it on:  python3 scripts/manifest_cli.py set-workflow --file prototype-workflow.json --key openpencil --value true
+```
+
+When the resolved `openpencil` is `false`, skip every step below (capture, import, lint, export) without ceremony, and do not add OpenPencil artifacts to the repo. When it is `true`, run the procedure.
 
 What it adds: a browser only shows that a page looks plausible, while OpenPencil turns the same page into an auditable design document - tokens become variables bound to layers, the screen becomes an inspectable tree, and lint rules catch contrast, text-size and touch-target defects that are invisible in a screenshot.
 
@@ -87,6 +97,16 @@ Detect drift instead of remembering it: stamp the source hashes at capture time 
 ## 4. Generate Self-Contained HTML with Variant Switcher
 
 Produce a self-contained HTML file that reads or embeds the validated `flow-manifest.json` and includes a compact switcher HUD to jump across `role`, `flow`, `screen`, `screen_variant`, and `fidelity` views during review. Drive screen variants from fixture data keyed by `screen_variant` name rather than hardcoding variant text in every DOM block.
+
+### Wire the task surface, then verify it
+
+The workflow assumes the go-task CLI is installed on the machine, and the repo exposes its prototype tasks through the root `Taskfile.yml`. When `taskfile.enabled` is true in `prototype-workflow.json`:
+
+1. Include the prototype tasks from the root Taskfile (`includes: { proto: ./taskfiles/proto.yml }`, or whatever `taskfile.include` names).
+2. Start from the skill's `assets/taskfile-proto.yml` and keep the tasks the workflow uses: `serve`, `sweep`, `map:check`, `artifacts:check`, `capture`, and `openpencil:lint` only when OpenPencil is enabled.
+3. Verify the wiring rather than trusting it: `python3 scripts/verify_taskfile.py --root .` checks the include, the tasks, and the binaries on PATH, and prints one `OK`/`FAIL` line per check. It never edits anything.
+
+A remembered one-liner is the thing that rots; a task is what keeps the workflow runnable, so prefer a task for every command the flow needs more than once.
 
 ## 5. Promote Screens Into Their Page (hifi only)
 

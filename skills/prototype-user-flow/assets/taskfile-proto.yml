@@ -1,0 +1,60 @@
+# Prototype task surface for a prototypes/ folder (go-task).
+#
+# Include it from the repository's root Taskfile.yml:
+#   includes:
+#     proto: ./taskfiles/proto.yml
+# and keep the path in prototype-workflow.json (taskfile.include) in sync.
+# scripts/verify-taskfile.py checks that wiring: the include exists, the tasks
+# below are defined, and the binaries they need are on PATH.
+#
+# The paths assume the prototype assets live under prototypes/ (the folder
+# convention in references/manifest-schema.md); adjust PROTO_DIR if yours differ.
+version: '3'
+
+vars:
+  PROTO_DIR: prototypes
+  NPM_GLOBAL: '{{.USERPROFILE}}\AppData\Roaming\npm\node_modules'
+  PROTO_BASE: http://127.0.0.1:8765
+
+tasks:
+
+  serve:
+    desc: Serve the prototypes on http://127.0.0.1:8765
+    dir: '{{.PROTO_DIR}}'
+    cmds:
+      - python -m http.server {{.PORT | default "8765"}} --bind 127.0.0.1
+
+  sweep:
+    desc: Check every manifest variant at 375 and 1440 px (needs serve running)
+    dir: '{{.PROTO_DIR}}'
+    env:
+      NODE_PATH: '{{.NPM_GLOBAL}}'
+    cmds:
+      - node tools/sweep-variants.mjs --base {{.PROTO_BASE}} --widths 375,1440
+
+  map:check:
+    desc: Fail when the flow map is stale against flow-manifest.json
+    dir: '{{.PROTO_DIR}}'
+    cmds:
+      - python tools/generate_flow_map.py --check
+
+  artifacts:check:
+    desc: Fail when the rendered artifacts are stale against their sources
+    dir: '{{.PROTO_DIR}}'
+    cmds:
+      - node tools/check-artifacts.mjs
+
+  capture:
+    desc: Snapshot each screen's rendered DOM (needs serve running; optional tooling)
+    dir: '{{.PROTO_DIR}}'
+    env:
+      NODE_PATH: '{{.NPM_GLOBAL}}'
+    cmds:
+      - node tools/capture-rendered.mjs --base {{.PROTO_BASE}}
+
+  # Only when prototype-workflow.json sets openpencil=true.
+  openpencil:lint:
+    desc: Accessibility findings of the imported OpenPencil documents (openpencil=true only)
+    dir: '{{.PROTO_DIR}}'
+    cmds:
+      - pwsh -NoProfile -File scripts/Invoke-OpenPencilLint.ps1 {{if eq .STRICT "true"}}-Strict{{end}}
