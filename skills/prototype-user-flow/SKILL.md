@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flow-manifest.json mutations via script. Use when creating, updating, or mutating flow-manifest.json, initializing a repo's prototype-workflow.json (openpencil and taskfile opt-ins), authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or (only when the workflow enables it) bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 1.3.0
+  version: 1.4.0
   author: arisng
 ---
 
@@ -67,6 +67,40 @@ python3 scripts/manifest_cli.py set-fidelity --file flow-manifest.json --fidelit
 ```
 
 Skipping a stage or moving backward is rejected unless `--force` is passed.
+
+### Revising after a stage is locked
+
+A stage is locked once it has been approved and the manifest has advanced past
+it. Revisions still arrive then, and each one is classified by what it changes:
+
+- **Information-architecture (IA) revision** - a role, flow, page, screen,
+  screen variant, or transition is added, removed, renamed, or re-parented.
+- **Styling revision** - only tokens, markup, or fixture content change inside
+  an existing screen or variant.
+
+A styling revision stays in the current stage: edit the prototype and re-run
+the stage's checks. An IA revision is structural and propagates upward, because
+the higher-stage work was built on the old structure:
+
+1. Mutate the manifest only through `manifest_cli.py` (`add-*` for a new entity;
+   a rename or removal is the atomic JSON edit described in Gotchas), then
+   `validate`.
+2. Regenerate the flow-map hub from the manifest - it is derived, never
+   hand-edited.
+3. Restyle the new screen or variant at the current fidelity: it enters at the
+   stage's quality, not at `lofi`.
+4. Update the fixtures keyed by the new variant name, and add the transitions
+   that reach it.
+5. Re-run the stage gates that apply: the variant sweep, the artifact drift
+   check, and the OpenPencil checkpoint when the workflow enables it.
+6. Treat every derived artifact - rendered snapshots, OpenPencil imports and
+   exports, the flow map - as stale until it is regenerated.
+
+`set-fidelity --force` backward moves are for re-opening a stage for a whole-stage
+re-review; they are not the mechanism for patching one revision. When you do go
+back, re-derive the stages above from the revised lower stage instead of
+re-authoring them. Commit one revision per commit, so a reviewer sees exactly
+what changed after sign-off.
 
 ## 3. Bridge `mifi` Through OpenPencil Before `hifi` (opt-in)
 

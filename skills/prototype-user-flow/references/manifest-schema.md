@@ -40,7 +40,7 @@ Entities form a strict parent-child hierarchy:
 ## CLI Hardening Rules
 
 - `init` refuses to overwrite an existing manifest unless `--force` is passed.
-- `set-fidelity` advances one stage at a time (`lofi` -> `mifi` -> `hifi`). Skipping a stage or moving backward is rejected unless `--force` is passed; setting the current stage again is a no-op.
+- `set-fidelity` advances one stage at a time (`lofi` -> `mifi` -> `hifi`). Skipping a stage or moving backward is rejected unless `--force` is passed; setting the current stage again is a no-op. `--force` re-opens a stage for re-review; it is not how one revision is patched after sign-off - see "Revising after a stage is locked" in `SKILL.md`.
 - Every mutation validates its new id, required text, parent reference, and uniqueness before writing.
 - Writes are atomic: content is written to a temporary file in the same directory and then renamed over the manifest, so an interrupted command never leaves a half-written JSON file.
 - Failed mutations leave the existing manifest untouched.
