@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.1.2
+  version: 0.1.3
   status: candidate
 ---
 
@@ -52,6 +52,7 @@ The id before `?chat=` is a session id; the id after it is a chat id from a diff
 | `worktree` | no | Boolean; requires `workspace`, and a Git folder with at least one commit |
 
 - The custom agent, reasoning effort, and skills are **not** creation parameters; set them in the chat UI afterwards, or steer the chat.
+- **Agent mode is not a parameter either, but it is inherited:** a nested chat created from an Autopilot parent came up in Autopilot (observed in the Agents window UI). Mode is not exposed to any session tool, so it cannot be read or set from an agent; to run a nested chat unattended, put the parent in Autopilot first.
 - Unknown keys are **silently ignored** (no error), so a typo in an optional parameter fails quietly. Verify with `list_sessions` after creating.
 - To nest under a *different* session, create `independent`, then `move_session` it (see below).
 - `relationship` and `workspace` are **independent axes**: either relationship can be workspace-bound or workspace-less (see [Workspace root](#workspace-root)).
