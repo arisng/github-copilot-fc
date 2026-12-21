@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Deterministic CLI for creating, mutating, and validating flow-manifest.json."""
+"""Deterministic CLI for creating, mutating, and validating flows.json."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -16,8 +17,29 @@ SCHEMA_VERSION = "1.0"
 VALID_FIDELITIES = ("lofi", "mifi", "hifi")
 VALID_VIEWPORTS = ("desktop", "mobile", "responsive")
 
-# The repo-level workflow manifest (prototype-workflow.json) is separate from the
-# IA manifest above: it records how the prototype workflow runs in this repo
+# The design-system lock binding (optional in flows.json; set with
+# set-design-system when the mifi design system is promoted).
+DESIGN_SYSTEM_KEYS = (
+    "app",
+    "appSlug",
+    "variant",
+    "baseline",
+    "tokens",
+    "tokensSha256",
+    "fidelity",
+)
+DESIGN_SYSTEM_FIDELITIES = ("mifi", "hifi")
+HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+ABSOLUTE_PATH = re.compile(r"^(?:[A-Za-z]:|[\\/])")
+
+# The workspace layout manifest (prototypes/manifest.json; design-system uses
+# the same envelope).
+WORKSPACE_SCHEMA_VERSION = "1.0"
+VALID_LAYOUTS = ("single-app", "multi-app")
+APP_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+# The app-level workflow manifest (workflow.json) is separate from the
+# IA manifest above: it records how the prototype workflow runs in this app
 # (which optional tools are in play), not what the prototype contains. It starts
 # with one switch and grows a key at a time as the workflow gains options.
 WORKFLOW_SCHEMA_VERSION = "1.0"
@@ -448,6 +470,35 @@ def validate_manifest(data: dict[str, Any]) -> list[str]:
                     f"Transition '{tr_id}' references missing to_screen_variant '{to_id}'"
                 )
 
+    if "design_system" in data:
+        errors.extend(validate_design_system(data.get("design_system")))
+
+    return errors
+
+
+def validate_design_system(block: Any) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(block, dict):
+        return ["'design_system' must be an object"]
+    for key in DESIGN_SYSTEM_KEYS:
+        value = block.get(key)
+        if not _is_nonempty_str(value):
+            errors.append(f"design_system is missing a non-empty string '{key}'")
+    extra = set(block) - set(DESIGN_SYSTEM_KEYS)
+    if extra:
+        errors.append(f"design_system has unknown field(s): {', '.join(sorted(extra))}")
+    sha = block.get("tokensSha256")
+    if _is_nonempty_str(sha) and not HEX_SHA256.match(sha):
+        errors.append("design_system 'tokensSha256' must be 64 lowercase hex characters")
+    fidelity = block.get("fidelity")
+    if _is_nonempty_str(fidelity) and fidelity not in DESIGN_SYSTEM_FIDELITIES:
+        errors.append(
+            f"design_system 'fidelity' must be one of {', '.join(DESIGN_SYSTEM_FIDELITIES)}, got {fidelity!r}"
+        )
+    for key in ("baseline", "tokens"):
+        value = block.get(key)
+        if _is_nonempty_str(value) and ABSOLUTE_PATH.match(value):
+            errors.append(f"design_system '{key}' must be a repo-relative path, got {value!r}")
     return errors
 
 
@@ -471,8 +522,159 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
-# ── prototype-workflow.json ────────────────────────────────────────────────
-# A repo-level record of how the prototype workflow runs here. Absent means
+# ── design_system binding in flows.json ────────────────────────────────────
+# Records the mifi design-system lock so drift is detectable. The CLI computes
+# tokensSha256 from the promoted tokens file unless it is given explicitly.
+
+def _ordered_manifest(data: dict[str, Any]) -> dict[str, Any]:
+    ordered: dict[str, Any] = {}
+    for key in ("schema_version", "title", "fidelity", "viewport", "design_system"):
+        if key in data:
+            ordered[key] = data[key]
+    for key, value in data.items():
+        if key not in ordered:
+            ordered[key] = value
+    return ordered
+
+
+def cmd_set_design_system(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    data = load_manifest(path)
+    tokens_sha = args.tokens_sha256
+    if not tokens_sha:
+        tokens_path = Path(args.tokens)
+        if not tokens_path.exists():
+            raise ValueError(
+                f"Tokens file not found: {args.tokens} (run from the repo root or pass --tokens-sha256)"
+            )
+        tokens_sha = hashlib.sha256(tokens_path.read_bytes()).hexdigest()
+    block = {
+        "app": args.app,
+        "appSlug": args.app_slug,
+        "variant": args.variant,
+        "baseline": args.baseline,
+        "tokens": args.tokens,
+        "tokensSha256": tokens_sha,
+        "fidelity": args.fidelity,
+    }
+    errors = validate_design_system(block)
+    if errors:
+        raise ValueError("; ".join(errors))
+    data["design_system"] = block
+    data = _ordered_manifest(data)
+    errors = validate_manifest(data)
+    if errors:
+        raise ValueError("; ".join(errors))
+    save_manifest(path, data)
+    print(
+        f"Bound design system {args.app_slug}/{args.variant} (fidelity={args.fidelity}, "
+        f"tokensSha256={tokens_sha[:12]}…) in {path}"
+    )
+    return 0
+
+
+# ── prototypes/manifest.json (workspace layout) ────────────────────────────
+# Shared envelope for the prototypes/ and design-system/ homes. Absent or
+# "single-app" means the native flat shape; "multi-app" nests one folder per app.
+
+def validate_workspace(data: dict[str, Any], root: Path | None = None) -> list[str]:
+    errors: list[str] = []
+    if data.get("schema_version") != WORKSPACE_SCHEMA_VERSION:
+        errors.append(
+            f"schema_version must be '{WORKSPACE_SCHEMA_VERSION}', got {data.get('schema_version')!r}"
+        )
+    layout = data.get("layout", "single-app")
+    if layout not in VALID_LAYOUTS:
+        errors.append(f"layout must be one of {', '.join(VALID_LAYOUTS)}, got {layout!r}")
+        layout = "single-app"
+    raw_apps = data.get("apps", [])
+    if not isinstance(raw_apps, list):
+        errors.append("'apps' must be a list")
+        raw_apps = []
+    if layout == "multi-app" and not raw_apps:
+        errors.append("layout 'multi-app' requires a non-empty 'apps' list")
+
+    seen: set[str] = set()
+    declared: list[tuple[str, str]] = []
+    for index, app in enumerate(raw_apps):
+        if not isinstance(app, dict):
+            errors.append(f"apps[{index}] must be an object")
+            continue
+        slug = app.get("slug")
+        if not isinstance(slug, str) or not APP_SLUG_PATTERN.match(slug):
+            errors.append(
+                f"apps[{index}] 'slug' must be kebab-case matching {APP_SLUG_PATTERN.pattern}"
+            )
+        elif slug in seen:
+            errors.append(f"Duplicate app slug '{slug}'")
+        else:
+            seen.add(slug)
+        name = app.get("name")
+        if not _is_nonempty_str(name):
+            errors.append(f"apps[{index}] 'name' must be a non-empty string")
+        rel = app.get("path", slug if isinstance(slug, str) else None)
+        if rel is not None:
+            if not _is_nonempty_str(rel):
+                errors.append(f"apps[{index}] 'path' must be a non-empty string")
+            else:
+                rel_path = Path(rel)
+                if rel_path.is_absolute() or ".." in rel_path.parts:
+                    errors.append(f"apps[{index}] 'path' must stay inside the workspace root")
+                elif isinstance(slug, str):
+                    declared.append((slug, rel.replace("\\", "/").strip("/")))
+
+    if layout == "multi-app" and root is not None and root.is_dir():
+        for slug, rel in declared:
+            folder = root / rel
+            if not folder.is_dir():
+                errors.append(f"app '{slug}' folder is missing: {root.name}/{rel}")
+            elif not (folder / "flows.json").exists():
+                errors.append(f"app '{slug}' folder has no flows.json: {root.name}/{rel}")
+        declared_paths = {rel for _, rel in declared}
+        for child in sorted(p for p in root.iterdir() if p.is_dir()):
+            name = child.name
+            if name in ("design-system",) or name in declared_paths:
+                continue
+            if (child / "flows.json").exists():
+                errors.append(
+                    f"undeclared app folder '{name}' holds a flows.json; "
+                    "add it to manifest.json or set layout 'single-app'"
+                )
+    return errors
+
+
+def cmd_validate_workspace(args: argparse.Namespace) -> int:
+    if args.file:
+        path = Path(args.file)
+        root = path.parent
+        if not path.exists():
+            raise ValueError(f"Workspace manifest not found: {path}")
+        data = load_manifest(path)
+        note = ""
+    else:
+        root = Path(args.root)
+        path = root / "manifest.json"
+        if not path.exists():
+            print(
+                f"Valid workspace: no manifest.json under {root} (single-app flat layout)"
+            )
+            return 0
+        data = load_manifest(path)
+        note = ""
+    errors = validate_workspace(data, root)
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 1
+    layout = data.get("layout", "single-app")
+    apps = data.get("apps", [])
+    names = ", ".join(app.get("slug", "?") for app in apps if isinstance(app, dict))
+    print(f"Valid workspace manifest{note}: layout={layout}, apps=[{names}]")
+    return 0
+
+
+# ── workflow.json ────────────────────────────────────────────────
+# An app-level record of how the prototype workflow runs here. Absent means
 # the defaults, so a repo that never opts in keeps working unchanged.
 
 def validate_workflow(data: dict[str, Any]) -> list[str]:
@@ -580,11 +782,11 @@ def cmd_validate_workflow(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Mutate and validate flow-manifest.json deterministically."
+        description="Mutate and validate flows.json deterministically."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_init = sub.add_parser("init", help="Create a new flow-manifest.json")
+    p_init = sub.add_parser("init", help="Create a new flows.json")
     p_init.add_argument("--file", required=True)
     p_init.add_argument("--fidelity", choices=VALID_FIDELITIES, default="lofi")
     p_init.add_argument("--viewport", choices=VALID_VIEWPORTS, default="responsive")
@@ -667,26 +869,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--trigger", required=True)
     p_tr.set_defaults(func=cmd_add_transition)
 
-    p_val = sub.add_parser("validate", help="Validate referential integrity of flow-manifest.json")
+    p_val = sub.add_parser("validate", help="Validate referential integrity of flows.json")
     p_val.add_argument("--file", required=True)
     p_val.set_defaults(func=cmd_validate)
 
-    p_winit = sub.add_parser("init-workflow", help="Create prototype-workflow.json (repo-level workflow settings)")
-    p_winit.add_argument("--file", default="prototype-workflow.json")
+    p_ds = sub.add_parser("set-design-system", help="Record the design-system lock binding in flows.json")
+    p_ds.add_argument("--file", required=True)
+    p_ds.add_argument("--app", required=True, help="Human-readable app name (e.g. Playground.Lifeline.V2)")
+    p_ds.add_argument("--app-slug", required=True, help="App folder slug in the workspace manifest")
+    p_ds.add_argument("--variant", required=True, help="Design-system variant (project) slug")
+    p_ds.add_argument("--baseline", required=True, help="Repo-relative path to the durable MASTER.md")
+    p_ds.add_argument("--tokens", required=True, help="Repo-relative path to the durable tokens.json")
+    p_ds.add_argument("--tokens-sha256", default="", help="Hex SHA-256 of tokens.json (computed from --tokens when omitted)")
+    p_ds.add_argument("--fidelity", choices=DESIGN_SYSTEM_FIDELITIES, default="mifi", help="Stage at lock (default: mifi)")
+    p_ds.set_defaults(func=cmd_set_design_system)
+
+    p_ws = sub.add_parser("validate-workspace", help="Validate prototypes/manifest.json and its app folders")
+    p_ws.add_argument("--root", default="prototypes", help="Workspace root holding manifest.json (default: prototypes)")
+    p_ws.add_argument("--file", default="", help="Path to a manifest.json (overrides --root for the file location)")
+    p_ws.set_defaults(func=cmd_validate_workspace)
+
+    p_winit = sub.add_parser("init-workflow", help="Create workflow.json (repo-level workflow settings)")
+    p_winit.add_argument("--file", default="workflow.json")
     p_winit.add_argument("--openpencil", action="store_true", help="Opt in to the OpenPencil visual checkpoint")
     p_winit.add_argument("--taskfile-include", default="./taskfiles/proto.yml", help="Taskfile included by the root Taskfile.yml")
     p_winit.add_argument("--no-taskfile", action="store_true", help="Record that this repo has no Taskfile wiring")
     p_winit.add_argument("--force", action="store_true", help="Overwrite an existing workflow manifest")
     p_winit.set_defaults(func=cmd_init_workflow)
 
-    p_wset = sub.add_parser("set-workflow", help="Set one key of prototype-workflow.json")
-    p_wset.add_argument("--file", default="prototype-workflow.json")
+    p_wset = sub.add_parser("set-workflow", help="Set one key of workflow.json")
+    p_wset.add_argument("--file", default="workflow.json")
     p_wset.add_argument("--key", required=True, help="A key, or a dotted key such as taskfile.enabled")
     p_wset.add_argument("--value", required=True)
     p_wset.set_defaults(func=cmd_set_workflow)
 
-    p_wval = sub.add_parser("validate-workflow", help="Validate prototype-workflow.json (absent = defaults)")
-    p_wval.add_argument("--file", default="prototype-workflow.json")
+    p_wval = sub.add_parser("validate-workflow", help="Validate workflow.json (absent = defaults)")
+    p_wval.add_argument("--file", default="workflow.json")
     p_wval.set_defaults(func=cmd_validate_workflow)
 
     return parser

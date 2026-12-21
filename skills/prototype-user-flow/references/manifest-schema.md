@@ -26,6 +26,7 @@ Entities form a strict parent-child hierarchy:
 - `pages[].prototype` and `screens[].prototype`: path to the HTML file that implements the entity, relative to the manifest (`pages/team/index.html`). Several screens may point at the same page file when they are overlays of it, distinguished by `anchor`; a screen being prototyped standalone points at `pages/<page-id>/screens/<screen-id>.html` with an empty `anchor`.
 - `screens[].anchor`: the deep-link name inside the page file (`screen=edit`), so an overlay is reachable as `pages/team/index.html#member=p1&screen=edit`.
 - `screen_variants[].fidelity`: overrides the manifest `fidelity` for this variant. It may only be equal to or higher than the manifest default (`lofi` < `mifi` < `hifi`); `validate` rejects a lower one.
+- `design_system`: the lock binding written by `set-design-system` when the `mifi` design system is promoted into `design-system/` (see `references/design-system.md`). Shape: `{ "app", "appSlug", "variant", "baseline", "tokens", "tokensSha256", "fidelity" }`; all fields are non-empty strings, `tokensSha256` is 64 lowercase hex characters, and `fidelity` is `"mifi"` or `"hifi"` (`validate` rejects a malformed block). It is required once a registered variant's prototype reaches `mifi` or `hifi`; a prototype not yet registered in `design-system/` carries none.
 
 ## Validation Rules (`manifest_cli.py validate`)
 
@@ -47,21 +48,31 @@ Entities form a strict parent-child hierarchy:
 
 ## Folder Convention
 
-The manifest is the registry of an app-wide `prototypes/` folder at the repo root:
+The manifest is the registry of an `prototypes/` folder at the repo root. In a
+single-app repo the files sit directly under `prototypes/`; in a multi-app repo
+each app folder `prototypes/<app-slug>/` repeats the layout and
+`prototypes/manifest.json` declares the layout (`references/workspace-manifest.md`):
 
 ```text
 prototypes/
-  flow-manifest.json
-  index.html            the flow-map hub (generated from the manifest)
+  manifest.json         workspace layout (optional; absent = single-app)
+  flows.json
+  workflow.json         repo workflow options (optional; absent = defaults)
+  map.json              flow-map data (generated from flows.json)
+  index.html            the flow-map hub (generated from flows.json)
   glossary.md
   assets/               shared CSS, JS, fonts, logos
-  flows/<path>.md       the narrative per path
+  flows/<path>.md       the narrative per path (the folder keeps its name beside flows.json)
   pages/<page-id>/
     index.html          the page prototype (default variant)
     <variant>.html      other page variants
     screens/            standalone screen prototypes for this page
       <screen-id>.html
+  design-system/        gitignored scratch for ui-ux-pro-max exploration (never durable)
 ```
+
+The durable design system lives in the repo-root `design-system/` home; see
+`references/design-system.md`.
 
 A **Page** is a routed destination and owns a file under `pages/`. A **Screen** is a
 surface inside it (an overlay, drawer, dialog) - by default it is addressed in the page

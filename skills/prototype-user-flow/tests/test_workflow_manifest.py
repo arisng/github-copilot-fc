@@ -1,8 +1,8 @@
-"""Tests for the prototype-workflow.json commands in manifest_cli.py.
+"""Tests for the workflow.json commands in manifest_cli.py.
 
 The workflow manifest records how the prototype workflow runs in a repo
 (optional tools such as OpenPencil, the Taskfile wiring). It is separate from
-flow-manifest.json, which records what the prototype contains. An absent file is
+flows.json, which records what the prototype contains. An absent file is
 valid and means the defaults, so these tests pin both the defaults and the
 refusals.
 """
@@ -34,13 +34,13 @@ def test_absent_workflow_manifest_validates_as_defaults(tmp_path):
     assert "absent: using defaults" in result.stdout
     assert "openpencil=off" in result.stdout
     # Nothing is written by a validation.
-    assert not (tmp_path / "prototype-workflow.json").exists()
+    assert not (tmp_path / "workflow.json").exists()
 
 
 def test_init_writes_minimal_manifest_and_refuses_to_overwrite(tmp_path):
     result = run("init-workflow", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
-    data = read(tmp_path / "prototype-workflow.json")
+    data = read(tmp_path / "workflow.json")
     assert data["schema_version"] == "1.0"
     # OpenPencil is opt-in: a default init does not record it at all.
     assert "openpencil" not in data
@@ -53,10 +53,10 @@ def test_init_writes_minimal_manifest_and_refuses_to_overwrite(tmp_path):
 
 def test_init_openpencil_and_force(tmp_path):
     assert run("init-workflow", "--openpencil", cwd=tmp_path).returncode == 0
-    assert read(tmp_path / "prototype-workflow.json")["openpencil"] is True
+    assert read(tmp_path / "workflow.json")["openpencil"] is True
     forced = run("init-workflow", "--force", cwd=tmp_path)
     assert forced.returncode == 0, forced.stderr
-    assert "openpencil" not in read(tmp_path / "prototype-workflow.json")
+    assert "openpencil" not in read(tmp_path / "workflow.json")
 
 
 def test_set_workflow_top_level_and_dotted_keys(tmp_path):
@@ -64,7 +64,7 @@ def test_set_workflow_top_level_and_dotted_keys(tmp_path):
     assert run("set-workflow", "--key", "openpencil", "--value", "true", cwd=tmp_path).returncode == 0
     assert run("set-workflow", "--key", "taskfile.enabled", "--value", "false", cwd=tmp_path).returncode == 0
     assert run("set-workflow", "--key", "taskfile.include", "--value", "./taskfiles/custom.yml", cwd=tmp_path).returncode == 0
-    data = read(tmp_path / "prototype-workflow.json")
+    data = read(tmp_path / "workflow.json")
     assert data["openpencil"] is True
     assert data["taskfile"] == {"enabled": False, "include": "./taskfiles/custom.yml"}
 
@@ -88,7 +88,7 @@ def test_set_workflow_refuses_bad_values_and_unknown_keys(tmp_path):
 
 
 def test_validate_workflow_reports_shape_errors(tmp_path):
-    path = tmp_path / "prototype-workflow.json"
+    path = tmp_path / "workflow.json"
     path.write_text(json.dumps({"schema_version": "1.0", "openpencil": "yes", "taskfile": {"enabled": True, "extra": 1}}), encoding="utf-8")
     result = run("validate-workflow", cwd=tmp_path)
     assert result.returncode == 1

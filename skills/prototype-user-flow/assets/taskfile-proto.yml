@@ -3,12 +3,13 @@
 # Include it from the repository's root Taskfile.yml:
 #   includes:
 #     proto: ./taskfiles/proto.yml
-# and keep the path in prototype-workflow.json (taskfile.include) in sync.
+# and keep the path in workflow.json (taskfile.include) in sync.
 # scripts/verify-taskfile.py checks that wiring: the include exists, the tasks
 # below are defined, and the binaries they need are on PATH.
 #
 # The paths assume the prototype assets live under prototypes/ (the folder
-# convention in references/manifest-schema.md); adjust PROTO_DIR if yours differ.
+# convention in references/manifest-schema.md); adjust PROTO_DIR if yours differ
+# (multi-app workspace: prototypes/<app-slug>).
 version: '3'
 
 vars:
@@ -33,7 +34,7 @@ tasks:
       - node tools/sweep-variants.mjs --base {{.PROTO_BASE}} --widths 375,1440
 
   map:check:
-    desc: Fail when the flow map is stale against flow-manifest.json
+    desc: Fail when the flow map is stale against flows.json
     dir: '{{.PROTO_DIR}}'
     cmds:
       - python tools/generate_flow_map.py --check
@@ -52,7 +53,7 @@ tasks:
     cmds:
       - node tools/capture-rendered.mjs --base {{.PROTO_BASE}}
 
-  # Only when prototype-workflow.json sets openpencil=true.
+  # Only when workflow.json sets openpencil=true.
   openpencil:lint:
     desc: Accessibility findings of the imported OpenPencil documents (openpencil=true only)
     dir: '{{.PROTO_DIR}}'

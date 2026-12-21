@@ -1,12 +1,13 @@
 # Prototype Workflow Manifest
 
-`prototype-workflow.json` records **how the prototype workflow runs in this
-repo**, not what the prototype contains. The IA data (roles, flows, pages,
-screens, variants) stays in `flow-manifest.json`; this file only holds the
+`workflow.json` records **how the prototype workflow runs in this
+app**, not what the prototype contains. The IA data (roles, flows, pages,
+screens, variants) stays in `flows.json`; this file only holds the
 workflow's own options, so a repo can opt into or out of tooling without
 touching the prototype structure.
 
-It lives beside `flow-manifest.json` (normally `prototypes/`) and is optional:
+It lives beside `flows.json` (normally `prototypes/`, or
+`prototypes/<app-slug>/` in a multi-app workspace) and is optional:
 **an absent file means the defaults**, so a repo that never opted in keeps
 working unchanged.
 
@@ -23,7 +24,7 @@ working unchanged.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `schema_version` | string | required once the file exists | `"1.0"` |
-| `openpencil` | boolean | `false` | Use the OpenPencil visual checkpoint (section 3 of the skill). Off means every OpenPencil step is skipped without ceremony. |
+| `openpencil` | boolean | `false` | Use the OpenPencil visual checkpoint (section 4 of the skill). Off means every OpenPencil step is skipped without ceremony. |
 | `taskfile.enabled` | boolean | `true` | The repo exposes the prototype tasks through a Taskfile. |
 | `taskfile.include` | string | `./taskfiles/proto.yml` | The file the root `Taskfile.yml` includes. |
 
@@ -33,9 +34,9 @@ skill, and a key added later needs no migration.
 ## Commands
 
 ```bash
-python3 scripts/manifest_cli.py init-workflow --file prototype-workflow.json [--openpencil]
-python3 scripts/manifest_cli.py set-workflow --file prototype-workflow.json --key taskfile.enabled --value false
-python3 scripts/manifest_cli.py validate-workflow --file prototype-workflow.json
+python3 scripts/manifest_cli.py init-workflow --file workflow.json [--openpencil]
+python3 scripts/manifest_cli.py set-workflow --file workflow.json --key taskfile.enabled --value false
+python3 scripts/manifest_cli.py validate-workflow --file workflow.json
 ```
 
 `set-workflow` takes a dotted key for a nested field (`taskfile.include`). A

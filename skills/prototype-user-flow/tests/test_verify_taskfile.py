@@ -71,7 +71,7 @@ def test_load_workflow_defaults_when_absent(tmp_path):
 
 
 def test_load_workflow_reads_partial_taskfile_object(tmp_path):
-    (tmp_path / "prototype-workflow.json").write_text(json.dumps({"openpencil": True, "taskfile": {"include": "./taskfiles/x.yml"}}), encoding="utf-8")
+    (tmp_path / "workflow.json").write_text(json.dumps({"openpencil": True, "taskfile": {"include": "./taskfiles/x.yml"}}), encoding="utf-8")
     wf = vt.load_workflow(tmp_path)
     assert wf["openpencil"] is True
     # A partial object fills the missing field from the defaults.
@@ -84,7 +84,7 @@ def test_missing_taskfile_fails_when_enabled(tmp_path):
 
 
 def test_disabled_taskfile_skips_the_check(tmp_path):
-    (tmp_path / "prototype-workflow.json").write_text(json.dumps({"taskfile": {"enabled": False}}), encoding="utf-8")
+    (tmp_path / "workflow.json").write_text(json.dumps({"taskfile": {"enabled": False}}), encoding="utf-8")
     passes, failures = vt.verify(tmp_path)
     assert failures == []
     assert any("disabled" in p for p in passes)
@@ -100,3 +100,36 @@ def test_script_exits_one_on_a_missing_taskfile(tmp_path):
     result = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path)], capture_output=True, text=True)
     assert result.returncode == 1
     assert "FAIL taskfile" in result.stdout
+
+
+def test_load_workflow_reads_prototypes_workflow_json(tmp_path):
+    proto = tmp_path / "prototypes"
+    proto.mkdir()
+    (proto / "workflow.json").write_text(json.dumps({"openpencil": True}), encoding="utf-8")
+    wf = vt.load_workflow(tmp_path)
+    assert wf["openpencil"] is True
+
+
+def test_multi_app_workspace_reads_each_app_workflow(tmp_path):
+    proto = tmp_path / "prototypes"
+    (proto / "app-a").mkdir(parents=True)
+    (proto / "app-b").mkdir(parents=True)
+    (proto / "manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "layout": "multi-app",
+                "apps": [
+                    {"slug": "app-a", "name": "App A"},
+                    {"slug": "app-b", "name": "App B"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (proto / "app-a" / "workflow.json").write_text(json.dumps({"openpencil": True}), encoding="utf-8")
+    (proto / "app-b" / "workflow.json").write_text(json.dumps({"taskfile": {"enabled": False}}), encoding="utf-8")
+    scopes = vt.workflow_scopes(tmp_path)
+    assert [label for label, _ in scopes] == ["app-a", "app-b"]
+    assert scopes[0][1]["openpencil"] is True
+    assert scopes[1][1]["taskfile"]["enabled"] is False
