@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.1.1
+  version: 0.1.2
   status: candidate
 ---
 
@@ -31,6 +31,13 @@ If the tools are absent, the skill cannot act. Check availability first (for exa
 
 Get links from `list_sessions`; never hand-build them.
 
+The two layers use different spellings for the same session:
+
+- AHP channel URI (protocol): `ahp-session:/<uuid>` (single slash) and `ahp-chat:/<chat-id>`.
+- Agent Host link (tools/UI): `agent-host-session://ahp-session/<uuid>`, optionally `?chat=<chat-id>`.
+
+The id before `?chat=` is a session id; the id after it is a chat id from a different namespace. Do not try to match these ids against Copilot's on-disk records (see [Id namespaces](#id-namespaces)).
+
 ## Create a session
 
 `create_session` is the only create path. Its parameters:
@@ -39,7 +46,7 @@ Get links from `list_sessions`; never hand-build them.
 |---|---|---|
 | `prompt` | yes | The chat's first message |
 | `title` | no | Chat title, max 200 chars |
-| `relationship` | no | `currentSession` (peer chat in this session, default) or `independent` (new top-level session) |
+| `relationship` | no | `currentSession` (peer chat in this session, default) or `independent` (new top-level session). Any other value (`sibling`, …) is rejected with `Invalid create_session input: relationship must be "currentSession" or "independent"` |
 | `model` | no | Must be an available model id or name for the provider |
 | `workspace` | no | Folder path; must exist |
 | `worktree` | no | Boolean; requires `workspace`, and a Git folder with at least one commit |
@@ -47,6 +54,26 @@ Get links from `list_sessions`; never hand-build them.
 - The custom agent, reasoning effort, and skills are **not** creation parameters; set them in the chat UI afterwards, or steer the chat.
 - Unknown keys are **silently ignored** (no error), so a typo in an optional parameter fails quietly. Verify with `list_sessions` after creating.
 - To nest under a *different* session, create `independent`, then `move_session` it (see below).
+- `relationship` and `workspace` are **independent axes**: either relationship can be workspace-bound or workspace-less (see [Workspace root](#workspace-root)).
+
+### Workspace root
+
+| `workspace` | `relationship: independent` | `relationship: currentSession` |
+|---|---|---|
+| omitted | Rooted in `~/.copilot/chats/<new-session-id>/` | Inherits the parent session's workspace |
+| provided | Rooted in that folder | That folder (accepted; per-chat root override) |
+| provided + `worktree: true` | Isolated Git worktree of that folder | Same, for the chat |
+
+Pass `workspace` explicitly (and `worktree: false` when isolation is not wanted) whenever the working root matters. The `chats/` root for a workspace-less session is what makes a new conversation appear under `~/.copilot/chats/` instead of a project checkout.
+
+### Id namespaces
+
+The AHP ids in links are **not** the Copilot ids used on disk:
+
+- `ahp-session:/<uuid>` / `ahp-chat:/<chat-id>` identify Agent Host objects.
+- The Copilot harness persists each conversation separately, for example `~/.copilot/session-state/<conversation-uuid>/` (with `workspace.yaml`, `events.jsonl`) or `~/.copilot/chats/<id>/`.
+
+A chat running on the Copilot harness can therefore show up as a native Copilot record while its AHP link carries a different id. Use `list_sessions` for Agent Host identity and `workspace.yaml` for Copilot identity; never join the two trees by id.
 
 ### Examples
 
@@ -67,6 +94,8 @@ Get links from `list_sessions`; never hand-build them.
 ```
 
 Or state it in plain language: "Start a nested session under this one titled review-auth-flow, read-only, to review the auth flow and report findings."
+
+Prompt wording matters because there is no `sibling` relationship: say "nested under this one" for `currentSession`, and "independent" or "new top-level session" for `independent`. A bare "create a new agent session" is ambiguous.
 
 ### Activate a skill explicitly with a slash command
 
@@ -129,6 +158,8 @@ Activation is not visible in a transcript, so confirm it in the target chat's UI
 |---|---|---|
 | Optional parameter had no effect | Unknown key ignored silently | Use a supported parameter; verify with `list_sessions` |
 | New session is top-level, not nested | Used `independent` | Use `currentSession`, or nest with `move_session` |
+| `Invalid create_session input: relationship must be ...` | Used an unsupported value such as `sibling` | Use `currentSession` or `independent` |
+| New chat appeared under `~/.copilot/chats/` | `independent` with no `workspace` | Pass `workspace` to root it in the project |
 | `move_session` missing | `chat.agentHost.moveChats.enabled` is off | Turn the setting on |
 | "must use the same agent" | Different harnesses | Move only into a session with the same agent |
 | Move refused | Session has nested chats, is archived, or is changing workspace | Move chats individually or unarchive first |
