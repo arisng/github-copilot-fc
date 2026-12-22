@@ -1,0 +1,53 @@
+{
+  "manifestVersion": 1,
+  "componentLibrary": {
+    "name": "blazorblueprint",
+    "options": [
+      "blazorblueprint",
+      "mudblazor",
+      "fluentui",
+      "radzen",
+      "generic"
+    ]
+  },
+  "project": {
+    "name": "",
+    "host": "",
+    "client": ""
+  },
+  "paths": {
+    "host": "",
+    "client": "",
+    "features_roots": [],
+    "tailwind": {
+      "input": "",
+      "output": ""
+    }
+  },
+  "gates": {},
+  "conventions": {
+    "feature_first": true,
+    "top_down_visibility": true
+  },
+  "attributes": {
+    "server_pinned": "",
+    "server_only": ""
+  },
+  "render_modes": {
+    "page_map": ""
+  },
+  "skills": {
+    "blazor-component-layout": {
+      "enabled": true
+    },
+    "blazor-render-modes": {
+      "enabled": true
+    },
+    "blazorblueprint-project-setup": {
+      "enabled": true
+    },
+    "blazor-skill-router": {
+      "enabled": true
+    }
+  }
+}

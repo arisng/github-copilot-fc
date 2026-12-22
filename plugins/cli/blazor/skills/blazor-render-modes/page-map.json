@@ -1,0 +1,59 @@
+{
+  "sections": {
+    "/admin": {
+      "purpose": "Backoffice: lead pipeline management (staff-only)",
+      "audience": "Internal sales staff"
+    },
+    "/blueprints": {
+      "purpose": "Blueprint/template catalog for quick app starts",
+      "audience": "Evaluating developers"
+    },
+    "/showcase": {
+      "purpose": "Component-library showcase: evaluate what the library can do",
+      "audience": "Evaluating developers"
+    }
+  },
+  "pages": {
+    "/": {
+      "purpose": "App home / product hub",
+      "audience": "Demo visitors and returning users"
+    },
+    "/landing": {
+      "purpose": "Marketing landing page: SEO + lead-magnet funnel (static SSR)",
+      "audience": "Anonymous marketing traffic from search/social"
+    },
+    "/admin": {
+      "purpose": "Lead pipeline dashboard (entry route; same component as /admin/leads)",
+      "audience": "Internal sales staff"
+    },
+    "/admin/leads": {
+      "purpose": "Lead pipeline dashboard: qualify and progress leads",
+      "audience": "Internal sales staff"
+    },
+    "/blueprints/mail": {
+      "purpose": "Mail-app blueprint detail page (template preview)",
+      "audience": "Evaluating developers"
+    },
+    "/showcase/dashboard": {
+      "purpose": "Analytics-style dashboard pattern demo",
+      "audience": "Evaluating developers"
+    }
+  },
+  "journeys": [
+    {
+      "id": "visitor",
+      "title": "Marketing visitor funnel (land -> evaluate -> adopt)",
+      "steps": ["/landing", "/showcase", "/blueprints", "/"]
+    },
+    {
+      "id": "staff",
+      "title": "Backoffice staff daily loop (enter from main nav)",
+      "steps": ["/", "/admin", "/admin/leads"]
+    },
+    {
+      "id": "blueprint-picker",
+      "title": "Blueprint picker (home -> catalog -> detail)",
+      "steps": ["/", "/blueprints", "/blueprints/mail"]
+    }
+  ]
+}

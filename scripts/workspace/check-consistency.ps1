@@ -484,7 +484,7 @@ elseif (-not (Test-Path $verifier)) {
     Add-Finding -Level 'FAIL' -Area 'marketplace' -Detail "verify-version-sync.py missing at $verifier"
 }
 else {
-    $parityOutput = & python3 $verifier 2>&1 | ForEach-Object { "$_" }
+    $parityOutput = & python3 $verifier $repoRoot 2>&1 | ForEach-Object { "$_" }
     if ($LASTEXITCODE -ne 0) {
         Add-Finding -Level 'FAIL' -Area 'marketplace' -Detail (($parityOutput -join ' | ') -replace '\s+', ' ')
     }

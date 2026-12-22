@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "title": "BlazorBlueprint project setup checklist",
+  "groups": [
+    {"id": "SC", "title": "Scaffold", "step": "Step 1"},
+    {"id": "TW", "title": "Tailwind build", "step": "Step 2"},
+    {"id": "CL", "title": "Component layout", "step": "Step 3"},
+    {"id": "RM", "title": "Render modes", "step": "Step 4"},
+    {"id": "VF", "title": "Verification gates", "step": "Step 5"}
+  ],
+  "items": [
+    {
+      "id": "SC-01", "group": "SC", "aspect": "Host project",
+      "requirement": "The Blazor host project exists and owns wwwroot/css/app-input.css.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "glob_exists", "pattern": "**/wwwroot/css/app-input.css"}
+    },
+    {
+      "id": "SC-02", "group": "SC", "aspect": "Client project",
+      "requirement": "The WASM-side project (<Name>.Client) exists next to the host.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "glob_exists", "pattern": "**/*.Client.csproj"}
+    },
+    {
+      "id": "SC-03", "group": "SC", "aspect": "Target framework",
+      "requirement": "Host targets net10.0 (BlazorBlueprint v4 requires .NET 10 or later).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host_csproj}", "regex": "<TargetFramework>net10\\.0</TargetFramework>"}
+    },
+    {
+      "id": "SC-04", "group": "SC", "aspect": "BB packages",
+      "requirement": "Host references BlazorBlueprint.Components (pulls Primitives and Icons.Lucide).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host_csproj}", "regex": "BlazorBlueprint\\.Components"}
+    },
+    {
+      "id": "SC-05", "group": "SC", "aspect": "Showcase",
+      "requirement": "Showcase pages are kept or deliberately removed; if kept, every page under Features/Showcase is listed in NavGroups of _ShowcaseLayout.razor.",
+      "level": "manual", "gate": "-",
+      "check": {"type": "manual", "note": "scaffold with -I false for production, or curate the showcase"}
+    },
+    {
+      "id": "SC-06", "group": "SC", "aspect": "Build",
+      "requirement": "The freshly scaffolded host compiles.",
+      "level": "gates", "gate": "dotnet build",
+      "check": {"type": "command", "command": "dotnet build \"{host_csproj}\" --nologo"}
+    },
+
+    {
+      "id": "TW-01", "group": "TW", "aspect": "Build output",
+      "requirement": "wwwroot/css/app.css (compiled utilities) exists in the host project.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_exists", "path": "{host}/wwwroot/css/app.css"}
+    },
+    {
+      "id": "TW-02", "group": "TW", "aspect": "Output freshness",
+      "requirement": "app.css is at least as new as app-input.css; run `task css` after any source or markup edit.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "mtime_fresh", "path": "{host}/wwwroot/css/app.css", "reference": "{host}/wwwroot/css/app-input.css"}
+    },
+    {
+      "id": "TW-03", "group": "TW", "aspect": "Output committed",
+      "requirement": "app.css is tracked by git so CI and Docker builds never need Node.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "git_tracked", "path": "{host}/wwwroot/css/app.css"}
+    },
+    {
+      "id": "TW-04", "group": "TW", "aspect": "@source resolves",
+      "requirement": "Every @source entry in app-input.css points at an existing file, folder or glob.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "sources_resolve", "path": "{host}/wwwroot/css/app-input.css"}
+    },
+    {
+      "id": "TW-05", "group": "TW", "aspect": "@source coverage",
+      "requirement": "At least one @source entry scans the client project (pages, layouts, razor files).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "source_covers", "path": "{host}/wwwroot/css/app-input.css", "target": "{client}"}
+    },
+    {
+      "id": "TW-06", "group": "TW", "aspect": "@source isolation",
+      "requirement": "No @source entry points into the BlazorBlueprint package (its styles are prebuilt).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_not_contains", "path": "{host}/wwwroot/css/app-input.css", "regex": "@source\\s+\"[^\"]*BlazorBlueprint"}
+    },
+    {
+      "id": "TW-07", "group": "TW", "aspect": "Tailwind import",
+      "requirement": "app-input.css imports Tailwind (v4 is CSS-first: no package.json, no tailwind.config.js).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/wwwroot/css/app-input.css", "regex": "@import\\s+'tailwindcss'"}
+    },
+    {
+      "id": "TW-08", "group": "TW", "aspect": "Theme mapping",
+      "requirement": "@theme maps the shadcn CSS variables to Tailwind tokens (--color-primary: var(--primary)).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/wwwroot/css/app-input.css", "regex": "--color-primary:\\s*var\\(--primary\\)"}
+    },
+    {
+      "id": "TW-09", "group": "TW", "aspect": "Dark mode",
+      "requirement": "Dark variant is class-based (.dark), matching the library's toggle instead of prefers-color-scheme.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/wwwroot/css/app-input.css", "regex": "@custom-variant\\s+dark"}
+    },
+    {
+      "id": "TW-10", "group": "TW", "aspect": "Build task",
+      "requirement": "Taskfile has a `css` task that invokes the tailwindcss CLI (npm --no-save install + npx tailwindcss -i ... -o ... --minify).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "taskfile_task", "task": "css", "includes": "tailwindcss"}
+    },
+    {
+      "id": "TW-11", "group": "TW", "aspect": "Build task location",
+      "requirement": "The `css` task runs in the host project directory (dir: points at {host}).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "taskfile_task", "task": "css", "dir": "{host}"}
+    },
+    {
+      "id": "TW-12", "group": "TW", "aspect": "Node install ignored",
+      "requirement": "node_modules/ is gitignored; the CLI install is throwaway (--no-save) and never committed.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "gitignored", "path": "node_modules"}
+    },
+    {
+      "id": "TW-13", "group": "TW", "aspect": "Stylesheet linked",
+      "requirement": "App.razor links css/app.css.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/App.razor", "regex": "css/app\\.css"}
+    },
+    {
+      "id": "TW-14", "group": "TW", "aspect": "Load order (theme)",
+      "requirement": "app.css loads after styles/themes/default.css so its utilities win on conflicts.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "regex_order", "path": "{host}/App.razor", "first": "styles/themes/default\\.css", "second": "css/app\\.css"}
+    },
+    {
+      "id": "TW-15", "group": "TW", "aspect": "Load order (library)",
+      "requirement": "app.css loads after blazorblueprint.css.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "regex_order", "path": "{host}/App.razor", "first": "blazorblueprint\\.css", "second": "css/app\\.css"}
+    },
+    {
+      "id": "TW-16", "group": "TW", "aspect": "Regeneration discipline",
+      "requirement": "After moving or renaming a razor folder, update @source and re-run `task css`; otherwise the utilities used only there are silently purged.",
+      "level": "manual", "gate": "-",
+      "check": {"type": "manual", "note": "process step - stale @source produces unstyled pages with no error"}
+    },
+
+    {
+      "id": "CL-01", "group": "CL", "aspect": "No Pages/ folder",
+      "requirement": "Routable pages live under Features/, never in a Pages/ folder.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "path_absent", "path": "{client}/Pages"}
+    },
+    {
+      "id": "CL-02", "group": "CL", "aspect": "Landing page",
+      "requirement": "Features/Index.razor exists and serves the root route.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_exists", "path": "{client}/Features/Index.razor"}
+    },
+    {
+      "id": "CL-03", "group": "CL", "aspect": "Feature imports",
+      "requirement": "Each Features/<Feature>/Components/ folder is reachable through a feature-level _Imports.razor.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "component_imports", "path": "{client}"}
+    },
+    {
+      "id": "CL-04", "group": "CL", "aspect": "Layout gate",
+      "requirement": "scripts/check_component_layout.py reports no LAYOUT00x errors.",
+      "level": "gates", "gate": "task lint-components",
+      "check": {"type": "command", "command": "python scripts/check_component_layout.py --root \"{root}\""}
+    },
+    {
+      "id": "CL-05", "group": "CL", "aspect": "Pre-commit hook",
+      "requirement": "core.hooksPath is .githooks so the layout and Python gates run on commit (enable once per clone).",
+      "level": "quick", "severity": "warn", "gate": "git config core.hooksPath .githooks",
+      "check": {"type": "git_config", "key": "core.hooksPath", "equals": ".githooks"}
+    },
+    {
+      "id": "CL-06", "group": "CL", "aspect": "Post-move CSS",
+      "requirement": "Re-run `task css` whenever a razor file moves between feature folders.",
+      "level": "manual", "gate": "-",
+      "check": {"type": "manual", "note": "couples the layout standard with the @source scan"}
+    },
+
+    {
+      "id": "RM-01", "group": "RM", "aspect": "Routes mode",
+      "requirement": "App.razor sets @rendermode on <Routes>.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/App.razor", "regex": "Routes\\s+@rendermode"}
+    },
+    {
+      "id": "RM-02", "group": "RM", "aspect": "HeadOutlet parity",
+      "requirement": "HeadOutlet is present; when Routes carries an explicit @rendermode, verify HeadOutlet renders head content in a compatible mode (the BB template leaves HeadOutlet plain).",
+      "level": "quick", "severity": "warn", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/App.razor", "regex": "<HeadOutlet"}
+    },
+    {
+      "id": "RM-03", "group": "RM", "aspect": "Server components",
+      "requirement": "Program.cs registers AddInteractiveServerComponents (Server and Auto modes).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/Program.cs", "regex": "AddInteractiveServerComponents"}
+    },
+    {
+      "id": "RM-04", "group": "RM", "aspect": "Server mapping",
+      "requirement": "Program.cs maps AddInteractiveServerRenderMode on the Razor components endpoint.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_contains", "path": "{host}/Program.cs", "regex": "AddInteractiveServerRenderMode"}
+    },
+    {
+      "id": "RM-05", "group": "RM", "aspect": "WASM pairing",
+      "requirement": "AddInteractiveWebAssemblyComponents and AddInteractiveWebAssemblyRenderMode are registered together (Auto and WebAssembly modes).",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "paired_contains", "path": "{host}/Program.cs", "if": "AddInteractiveWebAssemblyComponents", "then": "AddInteractiveWebAssemblyRenderMode"}
+    },
+    {
+      "id": "RM-06", "group": "RM", "aspect": "Client DI",
+      "requirement": "The client project has its own Program.cs for browser-side service registration.",
+      "level": "quick", "gate": "check_setup_checklist",
+      "check": {"type": "file_exists", "path": "{client}/Program.cs"}
+    },
+    {
+      "id": "RM-07", "group": "RM", "aspect": "Mode illustration",
+      "requirement": "check_render_modes.py reports the route set and effective render modes.",
+      "level": "gates", "severity": "warn", "gate": "blazor-render-modes",
+      "check": {"type": "command", "command": "python .github/skills/blazor-render-modes/scripts/check_render_modes.py"}
+    },
+    {
+      "id": "RM-08", "group": "RM", "aspect": "Page map",
+      "requirement": "page_map.py --tree prints the page tree with effective modes.",
+      "level": "gates", "severity": "warn", "gate": "blazor-render-modes",
+      "check": {"type": "command", "command": "python .github/skills/blazor-render-modes/scripts/page_map.py --tree"}
+    },
+    {
+      "id": "RM-09", "group": "RM", "aspect": "Page exceptions",
+      "requirement": "Every per-page mode exception (ServerPinned, ExcludeFromInteractiveRouting) has a stated reason.",
+      "level": "manual", "gate": "-",
+      "check": {"type": "manual", "note": "review App.razor PageRenderMode and page attributes"}
+    },
+
+    {
+      "id": "VF-01", "group": "VF", "aspect": "Build gate",
+      "requirement": "task build succeeds (render-mode analyzers RBM001-RBM004 included).",
+      "level": "gates", "gate": "task build",
+      "check": {"type": "command", "command": "task build", "gate_name": "build"}
+    },
+    {
+      "id": "VF-02", "group": "VF", "aspect": "Test gate",
+      "requirement": "task test succeeds (architecture tests, e.g. ServerOnlyLeakTests). Use CONFIG=Release while a dev server runs.",
+      "level": "gates", "gate": "task test",
+      "check": {"type": "command", "command": "task test", "gate_name": "test"}
+    },
+    {
+      "id": "VF-03", "group": "VF", "aspect": "Format gate",
+      "requirement": "task lint reports no formatting drift (dotnet format --verify-no-changes).",
+      "level": "gates", "gate": "task lint",
+      "check": {"type": "command", "command": "task lint", "gate_name": "lint"}
+    },
+    {
+      "id": "VF-04", "group": "VF", "aspect": "Python lint",
+      "requirement": "task lint-python (ruff) passes for scripts/ and the skill scripts.",
+      "level": "gates", "gate": "task lint-python",
+      "check": {"type": "command", "command": "task lint-python", "gate_name": "lint-python"}
+    }
+  ]
+}

@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "blazor_markers": [
+    "blazor",
+    "razor",
+    "webassembly",
+    "wasm",
+    "blazorblueprint",
+    "mudblazor",
+    "agentblazor",
+    "bunit",
+    "igniteui",
+    "blazorise",
+    "radzen",
+    "syncfusion",
+    "telerik"
+  ],
+  "aspects": [
+    {
+      "id": "hosting-render-modes",
+      "name": "Hosting model & render modes",
+      "phase": 10,
+      "recommend": "repo",
+      "description": "InteractiveServer/WebAssembly/Auto wiring, prerendering, per-page render-mode policy, static SSR, routing exclusions.",
+      "repo_signals": [
+        "AddInteractiveServerComponents",
+        "AddInteractiveWebAssemblyComponents",
+        "AddInteractiveAutoComponents",
+        "InteractiveAuto",
+        "InteractiveServer",
+        "InteractiveWebAssembly",
+        "ExcludeFromInteractiveRouting",
+        "@rendermode",
+        "prerender"
+      ],
+      "skill_keywords": [
+        "render mode",
+        "rendermode",
+        "prerender",
+        "interactive server",
+        "interactive webassembly",
+        "interactive auto",
+        "static ssr",
+        "hosting model"
+      ]
+    },
+    {
+      "id": "ui-components-styling",
+      "name": "UI components & styling",
+      "phase": 20,
+      "recommend": "either",
+      "description": "Component library usage, layout, theming, CSS/Tailwind, design systems, icons.",
+      "repo_signals": [
+        "BlazorBlueprint",
+        "MudBlazor",
+        "Radzen",
+        "Syncfusion",
+        "Telerik",
+        "Blazorise",
+        "AntDesign",
+        "tailwind"
+      ],
+      "skill_keywords": [
+        "component",
+        "ui",
+        "styling",
+        "theme",
+        "css",
+        "tailwind",
+        "layout",
+        "design system",
+        "icon",
+        "mudblazor"
+      ]
+    },
+    {
+      "id": "forms-validation",
+      "name": "Forms & validation",
+      "phase": 30,
+      "recommend": "user",
+      "description": "EditForm, DataAnnotations, custom validators, form lifecycle, input components.",
+      "repo_signals": [
+        "EditForm",
+        "DataAnnotations",
+        "ValidationSummary",
+        "ValidationMessage",
+        "InputText",
+        "EditContext"
+      ],
+      "skill_keywords": [
+        "form",
+        "validation",
+        "editform",
+        "dataannotations",
+        "validator",
+        "input component"
+      ]
+    },
+    {
+      "id": "state-mvvm",
+      "name": "State management & MVVM",
+      "phase": 40,
+      "recommend": "either",
+      "description": "Scoped services, cascading values, observable state stores, MVVM baselines, Fluxor-style global state.",
+      "repo_signals": [
+        "CascadingValue",
+        "CascadingParameter",
+        "StateContainer",
+        "INotifyPropertyChanged",
+        "Fluxor",
+        "ObservableObject"
+      ],
+      "skill_keywords": [
+        "state",
+        "mvvm",
+        "fluxor",
+        "observable",
+        "cascading",
+        "store",
+        "timewarp"
+      ]
+    },
+    {
+      "id": "js-interop",
+      "name": "JS interop",
+      "phase": 45,
+      "recommend": "user",
+      "description": "IJSRuntime, JS module imports, [JSInvokable], typed JS interop.",
+      "repo_signals": [
+        "IJSRuntime",
+        "IJSObjectReference",
+        "JSInvokable",
+        "invokeAsync"
+      ],
+      "skill_keywords": [
+        "js interop",
+        "javascript",
+        "ijsruntime",
+        "jsinvokable"
+      ]
+    },
+    {
+      "id": "data-access",
+      "name": "Data access & APIs",
+      "phase": 50,
+      "recommend": "user",
+      "description": "EF Core, Dapper, SQL clients, HttpClient/typed clients, minimal APIs, OData.",
+      "repo_signals": [
+        "EntityFrameworkCore",
+        "DbContext",
+        "Dapper",
+        "AddHttpClient",
+        "SqlConnection",
+        "MapGet",
+        "MapPost"
+      ],
+      "skill_keywords": [
+        "entity framework",
+        "ef core",
+        "data access",
+        "database",
+        "sql",
+        "dapper",
+        "httpclient",
+        "api",
+        "minimal api"
+      ]
+    },
+    {
+      "id": "auth-security",
+      "name": "Auth & security",
+      "phase": 55,
+      "recommend": "user",
+      "description": "Identity, cookie/OIDC auth, AuthorizeView, policies, per-tenant auth, secrets.",
+      "repo_signals": [
+        "AddAuthentication",
+        "AddCascadingAuthenticationState",
+        "AuthorizeView",
+        "AuthorizeRouteView",
+        "AddIdentity",
+        "RequireAuthorization",
+        "AuthenticationStateProvider"
+      ],
+      "skill_keywords": [
+        "auth",
+        "identity",
+        "authorization",
+        "policy",
+        "oidc",
+        "security",
+        "authentication"
+      ]
+    },
+    {
+      "id": "realtime",
+      "name": "Real-time (SignalR)",
+      "phase": 58,
+      "recommend": "user",
+      "description": "SignalR hubs, HubConnection in WASM/server, streaming, backplane concerns.",
+      "repo_signals": [
+        "SignalR",
+        "HubConnection",
+        "MapHub",
+        "AddSignalR",
+        "IHubContext"
+      ],
+      "skill_keywords": [
+        "signalr",
+        "real-time",
+        "realtime",
+        "hub",
+        "websocket",
+        "streaming"
+      ]
+    },
+    {
+      "id": "agentblazor",
+      "name": "AgentBlazor — AI agent chat integration",
+      "phase": 60,
+      "recommend": "either",
+      "description": "Integrating AI Agent Chat into a Blazor web app via the AgentBlazor NuGet package: agent registration, capabilities, tools, chat surfaces, conversation stores, multitenancy. All ab-* skills come from the AgentBlazor plugin and serve this integration.",
+      "repo_signals": [
+        "AgentBlazor",
+        "AgentCapability",
+        "AgentChatSurface",
+        "IAgentRegistry"
+      ],
+      "skill_keywords": [
+        "agentblazor",
+        "agent capability",
+        "agentchat",
+        "agent registry",
+        "capabilityresult",
+        "agent registration",
+        "agent inspector",
+        "ai agent chat",
+        "agent chat"
+      ]
+    },
+    {
+      "id": "testing",
+      "name": "Testing",
+      "phase": 70,
+      "recommend": "either",
+      "description": "bUnit, xUnit/NUnit/MSTest, TestContext, integration tests, test-quality tooling.",
+      "repo_signals": [
+        "bunit",
+        "Bunit",
+        "xunit",
+        "Xunit",
+        "NUnit",
+        "MSTest",
+        ".Tests.csproj",
+        "TestContext"
+      ],
+      "skill_keywords": [
+        "test",
+        "bunit",
+        "xunit",
+        "nunit",
+        "mstest",
+        "eval"
+      ]
+    },
+    {
+      "id": "performance",
+      "name": "Performance",
+      "phase": 80,
+      "recommend": "user",
+      "description": "Virtualize, streaming rendering, byte-array pooling, trimmed/AOT publishing, bundle size.",
+      "repo_signals": [
+        "Virtualize",
+        "StreamRendering",
+        "BenchmarkDotNet",
+        "PublishTrimmed",
+        "PublishAot"
+      ],
+      "skill_keywords": [
+        "performance",
+        "virtualize",
+        "benchmark",
+        "optimization",
+        "aot",
+        "trimming",
+        "memory"
+      ]
+    },
+    {
+      "id": "aspire-cloud",
+      "name": "Aspire & cloud",
+      "phase": 85,
+      "recommend": "either",
+      "description": "Aspire AppHost, ServiceDefaults, orchestration, deployment targets, observability.",
+      "repo_signals": [
+        "Aspire",
+        "AppHost",
+        "ServiceDefaults",
+        "AddProject",
+        "WithReference"
+      ],
+      "skill_keywords": [
+        "aspire",
+        "apphost",
+        "distributed app",
+        "service defaults",
+        "orchestration",
+        "observability"
+      ]
+    },
+    {
+      "id": "deployment-devops",
+      "name": "Deployment & DevOps",
+      "phase": 90,
+      "recommend": "either",
+      "description": "Container publish, Docker/VPS deployment, CI workflows, Taskfile automation, static hosting.",
+      "repo_signals": [
+        "PublishContainer",
+        "ContainerRepository",
+        "Dockerfile",
+        "docker-compose",
+        "deploy-local"
+      ],
+      "skill_keywords": [
+        "deploy",
+        "docker",
+        "container",
+        "ci/cd",
+        "github actions",
+        "publish",
+        "pipeline"
+      ]
+    },
+    {
+      "id": "blueprint-ui",
+      "name": "Blazor Blueprint (repo-specific)",
+      "phase": 25,
+      "recommend": "repo",
+      "description": "This repo's Blazor Blueprint wiring invariants: dual Program.cs registration, _Imports, asset order, providers, Tailwind bb: prefix.",
+      "repo_signals": [
+        "BlazorBlueprint"
+      ],
+      "skill_keywords": [
+        "blazorblueprint",
+        "blueprint ui"
+      ]
+    }
+  ],
+  "ignore_skills": [
+    "blazor-skill-router"
+  ],
+  "skill_prefix_overrides": {
+    "ab-": [
+      "agentblazor"
+    ]
+  },
+  "skill_annotations": {
+    "ab-": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)"
+  },
+  "skill_overrides": {
+    "blazor-blueprint-ui": [
+      "blueprint-ui",
+      "ui-components-styling"
+    ],
+    "blazor-render-modes": [
+      "hosting-render-modes"
+    ],
+    "aspire": [
+      "aspire-cloud"
+    ],
+    "aspire-init": [
+      "aspire-cloud"
+    ],
+    "aspire-orchestration": [
+      "aspire-cloud"
+    ],
+    "aspire-monitoring": [
+      "aspire-cloud"
+    ],
+    "aspire-deployment": [
+      "aspire-cloud"
+    ],
+    "aspireify": [
+      "aspire-cloud"
+    ],
+    "dotnet-webapi": [
+      "data-access"
+    ]
+  }
+}

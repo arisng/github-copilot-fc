@@ -1,0 +1,32 @@
+{
+  "name": "copilot-fc",
+  "owner": {
+    "name": "arisng"
+  },
+  "description": "Canonical Copilot plugin catalog for the github-copilot-fc skills factory.",
+  "version": "1.0.0",
+  "plugins": [
+    {
+      "name": "blazor",
+      "description": "Repo-agnostic Blazor conventions: scaffold a BlazorBlueprint app and wire its Tailwind build, organize feature-first components, manage render modes, route Blazor tasks to the right skill, and read repo-specific wiring from a .blazor/manifest.json generated from a bundled template. BlazorBlueprint is the default component library; others (MudBlazor, Fluent UI, Radzen) are opt-in.",
+      "version": "0.1.0",
+      "source": "./plugins/cli/blazor",
+      "metadata": {
+        "author": {
+          "name": "arisng"
+        },
+        "homepage": "https://github.com/arisng/github-copilot-fc",
+        "repository": "https://github.com/arisng/github-copilot-fc",
+        "license": "MIT",
+        "keywords": [
+          "blazor",
+          "blazorblueprint",
+          "tailwind",
+          "dotnet",
+          "skills"
+        ],
+        "category": "engineering"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1344 @@
+{
+  "generated": "2026-12-04 13:56 UTC",
+  "repo_root": "C:\\Users\\ADMIN\\Workspace\\CodeF\\codef-blazor",
+  "skill_count": 55,
+  "skills": [
+    {
+      "name": "blazor-component-layout",
+      "description": "Organize this repository''s Blazor components with the feature-first folder standard: Features/ tree (Index.razor landing page, sibling routable pages, Components/ folders), strictly top-down visibility with no sibling or downward imports, promotion of shared components to the nearest common ancestor, and feature-scoped _Imports.razor. Use when creating, moving, renaming, splitting, extracting, or promoting a .razor page or component, when a page grows a SubFeature, when deciding where a component belongs, when a Build error or LAYOUT00x report points at a misplaced or cross-imported component, or when asked to audit the component tree against the standard. Covers the task lint-components gate and .githooks/pre-commit wiring.",
+      "source": "repo",
+      "location": "<plugin>/skills/blazor-component-layout",
+      "annotation": "",
+      "primary_aspect": "ui-components-styling",
+      "aspects": [
+        "ui-components-styling"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "blazor-render-modes",
+      "description": "Manage Blazor render modes in this repository (codef-blazor). Switch the whole-app mode (InteractiveAuto, InteractiveServer, InteractiveWebAssembly, static SSR), set per-page or per-component interactivity, force static SSR on selected pages inside an interactive app, toggle prerendering, and keep server Program.cs wiring in sync. Factor-based decision playbook (business use case, user profile, interactivity, data locality, connectivity, SEO, cost) for recommending which mode fits a page or feature with clear analysis. Print a page tree with effective render modes and illustrate curated user journeys with page purposes. Use when the user asks to change, add, remove, select, recommend, or audit render modes or interactivity \u2014 or mentions @rendermode, prerender, HeadOutlet parity, AddInteractive*Components, AddInteractive*RenderMode, ExcludeFromInteractiveRouting, page map, user flow, or render-mode runtime errors such as \"not supported by Interactive Server rendering\".",
+      "source": "repo",
+      "location": "<plugin>/skills/blazor-render-modes",
+      "annotation": "",
+      "primary_aspect": "hosting-render-modes",
+      "aspects": [
+        "hosting-render-modes"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "blazor-skill-router",
+      "description": "Route a Blazor task to the right skill, chain multiple skills into a workflow, and audit skill coverage of a Blazor codebase. Use when the user asks which Blazor skill to use, how to combine or sequence skills for a multi-step Blazor problem, what skills exist for Blazor work, or which repo-level skills to implement / user-level skills to install to close coverage gaps. Also use at the start of non-trivial Blazor tasks whose scope may span several aspects (render modes, UI/styling, forms, state/MVVM, data, auth, JS interop, realtime, testing, performance, deployment, Aspire, AgentBlazor). Do not use for editing skill files themselves (skill-creator) or for tasks already fully owned by one specific skill.",
+      "source": "repo",
+      "location": "<plugin>/skills/blazor-skill-router",
+      "annotation": "",
+      "primary_aspect": null,
+      "aspects": [],
+      "confidence": 0.0
+    },
+    {
+      "name": "blazor-blueprint-ui",
+      "description": "Build and customize .NET 8+ Blazor UIs with BlazorBlueprint. Use when choosing between BlazorBlueprint.Components and BlazorBlueprint.Primitives, wiring setup and providers, using ToastService/DialogService/localization, selecting icon packs, applying shadcn-ui-style theming, or copying and adapting BlazorBlueprint blueprints.",
+      "source": "user",
+      "location": "C:\\Users\\ADMIN\\.agents\\skills\\blazor-blueprint-ui",
+      "annotation": "",
+      "primary_aspect": "blueprint-ui",
+      "aspects": [
+        "blueprint-ui",
+        "ui-components-styling"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "blazor-wasm-aot",
+      "description": "Build and publish Blazor WebAssembly apps with Mono AOT compilation on .NET 7 (net7.0), including toggling AOT on or off and explaining in plain English what the toggle changes (startup speed, publish time, download size, debugging, trimming risk). Use when asked to (1) build, publish or enable AOT / RunAOTCompilation for a Blazor WASM client, (2) turn AOT off or on for a fast vs release build, (3) fix AOT or publish failures such as NETSDK1147 missing wasm-tools workload, emcc/python3 errors, or unexpectedly long publishes, (4) verify an AOT publish really produced native output, or (5) tune Blazor WASM startup performance. Also use when a Blazor WASM build asks for wasm-tools-net7. Not for plain dotnet run dev-loop work, non-Blazor WebAssembly, or .NET 8+ server/MAUI AOT.",
+      "source": "user",
+      "location": "C:\\Users\\ADMIN\\.agents\\skills\\blazor-wasm-aot",
+      "annotation": "",
+      "primary_aspect": "performance",
+      "aspects": [
+        "performance"
+      ],
+      "confidence": 0.83
+    },
+    {
+      "name": "ab-agent-audit",
+      "description": "Audit and assess an agent in a consumer AgentBlazor app \u2014 registration, authoring, and wiring correctness across all aspects \u2014 and produce a detailed, evidence-gated analysis report. Use when asked to audit, assess, verify, or review an app's agent setup \u2014 static AddAgent/AddWorkflow registrations, dynamic/custom IAgentRegistry (store-backed, per-tenant), capability authoring ([AgentCapability]/[AgentAction]/[AgentParam], CapabilityResult, ContextKey, RequiresApproval, AvailableWhen), route prefixes and surface lock consistency, allowed components/actions/capability-actions/data-schemas/tools, the name-consistency contract, provider config, middleware order, and approval gating \u2014 and report findings with severity, file:line evidence, and fixes. Triggers: audit agent, assess agent, verify agent registration, agent setup review, correctness report, agent audit, agent authoring review, check agent config.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-agent-audit",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-agent-builder",
+      "description": "Build an agent-builder feature: let end users author, edit, and delete custom agents at runtime, persisted to SQL Server via EF Core, served through a consumer-owned store-backed IAgentRegistry (the replace path) composed with the IAgentRuntimeCustomizer seam. Use when a consumer app needs runtime agent authoring (create/update/delete agents on demand), a database-backed agent catalog, seeding baseline agents into a store, per-agent persona/tool customization, listing the tool catalog for the picker (IAgentServiceToolRegistry + IAgentCapabilityRegistry), or a store-backed IAgentRegistry implementation as the authoring surface (GetAll/AddOrUpdate/RemoveAgent). Backend/service-focused and UI-library-agnostic: no component-library or UI implementation guidance. Single-tenant by default; defer tenancy to ab-multitenancy. SQL Server only; Postgres deferred. Triggers: agent builder, build agents at runtime, custom agents, database-backed agents, authoring surface, tool picker, enabled tools, persist agents.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-agent-builder",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-agent-registration",
+      "description": "Register agents and workflow-capability agents with AgentBlazor, statically at startup (AddAgent, AddWorkflow, AgentRegistrationBuilder, WithRoutePrefixes, WithAllowedComponents, WithAllowedActions, WithAllowedCapabilityActions, WithDataSchemas, WithInstructions, WithToolsFromAssembly, ConfigureBuilder, AgentBlazorBuilder) or dynamically at runtime via a custom IAgentRegistry (InMemoryAgentRegistry, per-tenant / store-backed / runtime agent sets, TryAddSingleton seam, register IAgentRegistry BEFORE AddAgentBlazor, AddOrUpdate). Use when defining agent names, descriptions, instructions, route bindings, component access, tool access, data schemas, and metadata \u2014 or when agents must be defined/registered at runtime, differ per tenant, or load from a database. Triggers: AddAgent, AddWorkflow, AgentRegistrationBuilder, ConfigureBuilder, AgentBlazorBuilder, IAgentRegistry, InMemoryAgentRegistry, dynamic agents, per-tenant agents, store-backed agents, replace IAgentRegistry.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-agent-registration",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-capability-authoring",
+      "description": "Author semantic capability classes with AgentAction methods for AgentBlazor workflow agents. Use when defining [AgentCapability]-annotated classes, [AgentAction]-annotated methods, [AgentParam]-annotated parameters, returning CapabilityResult, setting approval boundaries, shaping structured outputs, warnings, and next-actions. Triggers: AgentCapabilityAttribute, AgentActionAttribute, AgentParamAttribute, CapabilityResult, RequiresApproval, WithNextActions, WithOutput, WithWarnings, AddCapability, AgentCapabilityDescriptor, ClarificationQuestion, AgentRuntimeContextKeys, ContextKey, AvailableWhen.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-capability-authoring",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-chat-composer",
+      "description": "Wire and diagnose the AgentChatSurface / AgentChatWidget / AgentChatPanel chat composer from a consumer app referencing the public AgentBlazor NuGet package. Use when the host app must reference AgentBlazor static assets (AgentBlazor.min.js via AgentBlazorAssetPaths.Js, .min.css via AgentBlazorAssetPaths.Css), when typed text is retained after Send (composer text retention / prompt not cleared), when diagnosing a missing script tag (AgentBlazor is not defined, setInputValue/getInputValue failing silently), or when toggling Enter-to-send vs Enter-for-newline without modifying the library. Consumer-side only: changes live in the app's host page and wwwroot; never edit package internals. Triggers: AgentBlazor.min.js, AgentBlazorAssetPaths, script loading, static assets, composer text retention, prompt not cleared, Enter to send, Shift+Enter new line, enter key behavior, attachEnterSubmit, setInputValue, getInputValue, ab-chat-surface__input.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-chat-composer",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-chat-session-browser",
+      "description": "Build a master-detail session browser page: session list panel, detail panel with resume or new-chat, agent picker for new conversations, deep-linking via query params, and AgentChatSurface parameter constraints for correct browser hydration. Use when composing a session browsing UI from IConversationStore data + IAgentRegistry agent list, wiring session selection to AgentChatSurface, implementing the new-chat draft lifecycle (mint \u2192 chat \u2192 promote), handling legacy sessions without ::agent:: suffix, or setting up @key strategy for surface instance isolation. UI-implementation agnostic. Triggers: session browser, master-detail, session list, session picker, browse past chats, resume session, new chat page, agent picker for sessions, session browser layout, session deep-link.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-chat-session-browser",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-chat-session-management",
+      "description": "Manage agent chat sessions \u2014 browse past conversations, select and resume sessions, and hydrate chat UI from stored history. Use when building session browser/selector UIs, wiring session selection to AgentChatSurface/AgentChatWidget, querying IConversationStore for active or user-scoped sessions (GetActiveSessionsAsync, GetSessionsForUserAsync, GetHistoryAsync), understanding the session-key isolation model (AgentConversationScope), setting up user-to-session associations (SetUserIdAsync), or working with the AgentChatSurface hydration pipeline (HydrateTimelineFromHistoryAsync, TryResumeActiveRunAsync). Triggers: session browser, session list, resume chat, browse past chats, session selector, chat history browser, switch session, load session, session management.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-chat-session-management",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-cli",
+      "description": "Drive the agentblazor CLI tool (AgentBlazor.Cli NuGet package) to wire AgentBlazor into existing Blazor apps. Use when the user wants to onboard an existing .NET/.sln/.slnx Blazor solution into AgentBlazor, generate a read-only app analysis report (analyze), scaffold baseline AgentBlazor wiring or multi-step workflow onboarding artifacts (scaffold / scaffold workflows), check or validate an AgentBlazor install (doctor / validate), initialize or regenerate .agentblazor/AGENT.md (init / update / watch), or configure .agentblazorc and provider environment variables. Do not use for greenfield AgentBlazor app creation or for authoring [AgentCapability]/[AgentAction] attributes directly \u2014 those use the AgentBlazor library and Starter sample instead.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-cli",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-context-assembly",
+      "description": "Understand and customize how AgentBlazor assembles the full LLM context \u2014 system prompt construction, runtime context injection, user-scoped context, and user message composition \u2014 in a consumer app using the public AgentBlazor NuGet package. Use when customizing agent instructions (WithInstructions), injecting runtime data (AgentRuntimeContextKeys), injecting per-user business data into turns (AgentRuntimeCustomization.UserContext, GetEffectiveUserId, AgentChatSurface.UserId), building a consumer-owned async user-context provider, enriching turns with middleware (IAgentTurnMiddleware, AgentTurnContext), enabling prompt tracing (EnablePromptTracing), replacing the runtime adapter (IAgentRuntimeAdapter, UseRuntimeAdapter), or debugging prompt composition. Consumer-side only. Triggers: system prompt, WithInstructions, AgentRuntimeContextKeys, user context, user-scoped runtime context, UserId, prompt tracing, PromptTracingOptions, runtime context, UseRuntimeAdapter, IAgentTurnMiddleware, context injection.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-context-assembly",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-conversation-store",
+      "description": "Implement conversation history storage for AgentBlazor agents, and enable/persist agent action history to a database. Use when choosing between InMemoryConversationStore, JsonFileConversationStore, or a custom durable EF Core + SQL Server store; implementing incremental persistence (UpdateTurnAsync, DeleteTurnAsync, ReorderTurnsAsync) keyed by TurnId; fetching session summaries via GetSessionSummariesAsync / SessionSummary for session browser list panels; wiring UseJsonFileConversationStore; or enabling action persistence via UseProLicense or implementing IActionHistoryStore. Triggers: IConversationStore, UseConversationStore, UseJsonFileConversationStore, InMemoryConversationStore, JsonFileConversationStore, AppendTurnAsync, UpdateTurnAsync, DeleteTurnAsync, ReorderTurnsAsync, GetSessionSummariesAsync, SessionSummary, TurnId, conversation persistence, incremental persistence, session summaries, IActionHistoryStore, ActionHistoryEntry, SqliteActionHistoryStore, UseProLicense, agent action persistence.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-conversation-store",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-entity-design",
+      "description": "Design EF Core persistence entities for AgentBlazor: abstract base entities ConversationSessionEntity, ConversationTurnEntity, AgentDefinitionEntity. Covers TPC mapping, surrogate int/GUID keys, inheritance patterns, FK cascades, token cost columns, JSON columns, consumer DbContext ownership, extending for multitenancy/soft-delete/audit. Use when modeling persistence entities, creating entity subclasses, configuring TPC, choosing JSON columns vs owned types, or planning EF Core migrations. Triggers: entity design, persistence model, EF Core entities, FK cascade, surrogate key, ConversationSessionEntity, ConversationTurnEntity, AgentDefinitionEntity, TPC mapping, split queries, concurrency token, audit columns, soft delete, abstract base entity.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-entity-design",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-in-chat-features",
+      "description": "Wire and tune AgentBlazor's in-chat interaction features from a consumer app referencing the public AgentBlazor NuGet package \u2014 anything the agent renders in chat that asks the user or responds interactively: approval dialogs (RequiresApproval), clarification (NeedsClarification), handoff approval (RequireHandoffApproval, HandoffApprovalPolicy), generated-UI cards (action.confirmation), suggestion chips, proactive insights, next actions, warnings, reasoning, execution details, slash commands, agent selector, stop button, timeout warning, error boundary, and dev tools (ShowDevTools). Use when enabling/debugging any feature where the agent pauses to ask the user or renders interactive elements in chat, or choosing chat component parameters. Consumer-side only; never edit package internals. Triggers: approval dialog, clarification, handoff approval, generated UI, suggestion chips, proactive insight, slash commands, agent selector, stop button, timeout, error boundary, dev tools.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-in-chat-features",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-inspector",
+      "description": "Enable, wire, and debug the Agent Inspector \u2014 AgentBlazor's built-in in-app developer debugging surface that records every agent run (turn) into an IAgentInspectorStore and renders it in a five-tab panel (Runs, Events, Prompt, State, Components) inside the chat surface. Use when enabling the inspector via UseDevTools (no license) or UseProLicense (durable SqliteAgentInspectorStore), toggling the panel with ShowDevTools/AutoShowDevTools, reading the panel's tabs, understanding recorded event kinds and phases, or correlating multi-agent handoff chains. Consumer-side only; never edit package internals. Triggers: agent inspector, inspector, dev tools, ShowDevTools, AutoShowDevTools, UseDevTools, AgentInspectorPanel, IAgentInspectorStore, InspectorRunRecord, InspectorEvent, SqliteAgentInspectorStore, InMemoryAgentInspectorStore, debug agent runs, event timeline, system prompt replay, handoff chain.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-inspector",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-middleware-authoring",
+      "description": "Author custom middleware in the AgentBlazor agent turn pipeline. Use when implementing IAgentTurnMiddleware, building cross-cutting concerns (logging, cost control, tenant enrichment, audit, rate limiting), working with AgentTurnContext, short-circuiting turns, registering inline delegates or typed middlewares, and understanding execution order and scope resolution. Triggers: IAgentTurnMiddleware, AgentTurnContext, UseMiddleware, AgentMiddlewarePipeline, IAgentExecutionScopeAccessor, short-circuit, middleware pipeline, agent turn middleware.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-middleware-authoring",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-mud-components",
+      "description": "Master all AgentBlazor components built on MudBlazor \u2014 shell providers, chat surfaces, agent-controllable MudBlazor wrappers (AgentDataGrid, AgentForm, AgentDialog, AgentSelect, AgentAutocomplete, AgentDatePicker, AgentDateRangePicker, AgentTreeView, AgentStepper, AgentTabs, AgentCommandBar, AgentNavMenu, AgentFileUpload), generative UI blocks (AgentGenerativeSurface, AgentGeneratedCard/Form/Chart/Table), base classes (AgentControllableComponentBase, AgentFormPageBase), attributes ([AgentAction], [AgentReadable], [AgentParam], [AgentComponent]), action rendering (AgentActionRender, AgentToolRender), AgentProDashboard, and AgentInspectorPanel. Use when building UIs with AgentBlazor's MudBlazor-backed components, wiring agent actions to MudBlazor UI elements, creating custom controllable components, or debugging component-agent interaction. This covers the MudBlazor provider only \u2014 see ab-other-components for other Blazor component libraries.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-mud-components",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-multitenancy",
+      "description": "Enable multi-tenant production deployments of AgentBlazor apps on Blazor Interactive Server with BFF + API + SQL Server. Covers tenant resolution with Finbuckle.MultiTenant, per-tenant LLM provider via proxy IChatClient, per-tenant EF Core conversation/data stores, and AgentBlazor middleware for cost control and tenant enrichment. Consumer apps inherit the library's abstract base entities (ConversationSessionEntity, ConversationTurnEntity, AgentDefinitionEntity) and add TenantId + global query filters. Use when: multi-tenant AgentBlazor, per-tenant AI providers, tenant isolation in agent conversations, Finbuckle setup, or SaaS production deployments. Triggers: multi-tenant, multitenant, SaaS, tenant isolation, Finbuckle, BFF pattern, TenantAwareChatClient, proxy IChatClient, tenant resolution, ITenantContext, ab-multitenancy.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-multitenancy",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-prompt-engineering",
+      "description": "Craft and keep aligned AgentBlazor agent system prompts (WithInstructions) with registered surface \u2014 [AgentCapability]/[AgentAction]/[AgentParam], [AgentComponent] components, service/MCP tools, approval gates, clarifications, data schemas. Use when authoring, refining, or auditing a prompt for hallucinated/omitted/over-used actions, misaligned approval boundaries, or drift after adding capabilities/components/tools. Consumer-side only; never edit package internals. Triggers: system prompt, WithInstructions, align prompt, prompt alignment, agent prompt, refine agent prompt, craft agent prompt, hallucinated action, agent calls wrong action, prompt drift, prompt out of sync, prompt checklist, prompt survey, WithDescription, WithDataSchemas.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-prompt-engineering",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-provider-config",
+      "description": "Configure the AI provider seam for AgentBlazor agents from a consumer app referencing the public AgentBlazor NuGet package \u2014 pinning ChatOptions that flow to the provider on every agent turn. Use when a model rejects function tools (HTTP 400 reasoning_effort), when gpt-5.6-luna/-sol/-terra needs ReasoningEffort.None pinned, wiring ConfigureChatOptions (v0.2.23+), diagnosing per-provider option mapping (OpenAI vs Azure vs Ollama vs OriginAI), or pinning per-tenant options behind a proxy IChatClient. Consumer-side only; never edit package internals. Triggers: reasoning_effort, gpt-5.6, gpt-5.6-luna, gpt-5.6-sol, gpt-5.6-terra, function tools rejected, 400 reasoning_effort, ReasoningEffort, ConfigureChatOptions, ChatOptions, provider options, Responses API, pin reasoning effort.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-provider-config",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-remote-chat",
+      "description": "Host AgentBlazor remote chat in Blazor WebAssembly \u2014 server MapAgentBlazorRemoteChat plus browser-safe AgentBlazor.Client components. Use when wiring /agentblazor/chat/run on the server, mounting AgentRemoteChatSurface/Widget/Panel/Bar in a WASM client, registering WASM HttpClient, choosing SessionId/AgentName/UserId/Context, or diagnosing remote-chat failures. Consumer-side only; never edit package internals. Triggers: MapAgentBlazorRemoteChat, AgentBlazor.Client, AgentRemoteChatSurface, AgentRemoteChatWidget, RemoteChatRunRequest, hosted WebAssembly, browser-safe chat.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-remote-chat",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-skill-selector",
+      "description": "Select the right consumer ab-* skill for an AgentBlazor goal, or chain multiple skills in the correct order. Use when a user asks to build, wire, debug, extend, verify, or audit an AgentBlazor feature and you must decide which skill(s) in skills/ apply \u2014 e.g. adding an approval-gated capability, wiring tools/MCP, chat persistence, session browsing, session browser master-detail page, prompt alignment, provider config, middleware, multi-tenant setup, remote chat, runtime agent authoring (agent builder), UI-library coexistence, CLI onboarding, or auditing/verifying agent registration correctness. Produces a selection plan (skill list, order, handoff notes), loads each skill's SKILL.md before acting, and abstains when no skill applies. Triggers: which skill, select a skill, choose a skill, chain skills, multi-skill goal, ab-* skill selection, AgentBlazor skill selection, AgentBlazor goal, audit agent setup, verify agent registration.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-skill-selector",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-tool-authoring",
+      "description": "Author service tools, connect MCP servers, and configure the tool surface for AgentBlazor agents. Use when adding custom tool functions (AddTool), connecting MCP servers (UseMcpServer), defining tool parameters (AgentToolParameter), building handler delegates with DI access, filtering tools per agent (WithAllowedActions), understanding tool resolution order and execution dispatch, or diagnosing tool errors and approval gates. Triggers: AddTool, UseMcpServer, AgentServiceTool, AgentToolParameter, IAgentServiceToolRegistry, IMcpToolProvider, HttpMcpToolProvider, WithAllowedActions, tool resolution order, tool execution dispatch, EnabledToolIds, IAgentRuntimeCustomizer, RequiresApproval, tool naming, NormalizeToolName, ToolCallStart, ToolCallResult, ToolCallEnd.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-tool-authoring",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-ui-integration",
+      "description": "Integrate AgentBlazor (with its MudBlazor dependency) into a Blazor project that already uses another UI component library \u2014 Telerik, Radzen, Syncfusion, DevExpress, Blazorise, Ant Design Blazor, or custom CSS \u2014 without class-name or style conflicts. Triggers: \\\"CSS conflict\\\", \\\"CSS clash\\\", \\\"MudBlazor conflict\\\", \\\"coexist with [library]\\\", \\\"add AgentBlazor to existing app\\\", \\\"integrate AgentBlazor with [library]\\\", \\\"prevent CSS leaking\\\", \\\"CSS isolation with AgentBlazor\\\", \\\"AgentBlazor and MudBlazor setup\\\", \\\"style collision\\\", \\\"component library conflict\\\", \\\"avoid MudBlazor breaking my UI\\\".",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/skills/ab-ui-integration",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-contribution",
+      "description": "Contributor workflows for AgentBlazor. Use when setting up development environment, creating pull requests, following coding standards, or understanding the fork model. Covers development setup, code review, and contribution guidelines.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/ab-contribution",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-demo-feature-overseer",
+      "description": "Oversee and audit every demoable feature in the AgentBlazor.Demo project (demo/AgentBlazor.Demo) and maintain the evidence-gated features catalog. Use when auditing which AgentBlazor features are implemented in the Demo app, verifying whether a feature is actually wired (agents, workflow capabilities, agent actions, approvals, clarifications, agent-controllable components, chat surfaces, providers, inspector, middleware, logging, routes, launchpad scenarios), updating the Demo features catalog (references/demo-features-catalog.md), or extending the Demo with a new demoable feature. Runs the probe-based audit script (scripts/audit-demo-features.ps1) for evidence and routes implementation detail to the relevant ab-* skill. Triggers: \"what features are demoed\", \"is feature X implemented in the Demo\", \"Demo features catalog\", \"audit the Demo project\", \"verify feature is wired\".",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/ab-demo-feature-overseer",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-licensing",
+      "description": "AgentBlazor licensing tiers (Free/Paid/Premium), entitlement gating, license key activation, and per-tier service mapping. Use when answering questions about what features require a paid license, how to activate a license key, what services change between tiers, or how the entitlement system works. Triggers: license, tier, pricing, paid features, enterprise features, AB-PRO, AB-ENT, entitlement, UseProLicense, AddAgentBlazorLicensing.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/ab-licensing",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-release",
+      "description": "Release workflow and versioning for AgentBlazor. Use when creating releases, updating versions, publishing packages, or managing private feeds. Covers versioning strategy, release notes, and publishing workflows.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/ab-release",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-testing",
+      "description": "Testing patterns and conventions for AgentBlazor projects. Use when writing unit tests, integration tests, or debugging test failures. Covers xUnit, bUnit, coverlet, test organization, and project-specific testing conventions.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/ab-testing",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "ab-uat-spec",
+      "description": "Run the reusable AgentChat full-regression UAT spec against a live FSH environment, organized into focused per-aspect test-case buckets under the AgentBlazor library + AgentChat module. Use when running the AgentChat full-regression suite (51 cases), auditing AgentChat conversation persistence/resource-context behavior, or extending the AgentChat UAT playbook. Load with testing-manual-harness, aspire-cli, playwright-cli, and mssql-cli. Triggers: AgentChat UAT, full-regression UAT, conversation persistence audit, resource-context audit, refresh-persistence, session-tab refresh, browser-list staleness, AgentChatSessionBrowser, 260807-agentchat-full-regression-uat-spec, agentchat-regression-spec, agentchat-regression-bucket, UAT bucket.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/ab-uat-spec",
+      "annotation": "Integrate AI Agent Chat into a Blazor web app (AgentBlazor NuGet package)",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "roadmap-triage",
+      "description": "Triage open issues, PRs, CI, and dependency signals against this fork's committed roadmap (arisng/AgentBlazor) and produce a prioritized next-work-item shortlist, separating signal from noise. Use when triaging the issue/PR queue, prioritizing work, filtering noise, mapping candidates to roadmap items, or classifying items as signal/noise/defer/blocked. Release- and phase-agnostic: reads whatever roadmap is currently committed and derives work order from it. Fork-scoped: triage operates only against arisng/AgentBlazor's roadmap/issues/PRs/CI, never upstream; upstream (ashpeterson/AgentBlazor) is a sync source only, never a planning input. Signal = maps to a roadmap item with an empirical checkpoint and evidence; noise = no roadmap mapping, no checkpoint, out of scope, or churn. Probe-and-report only; never edits issues/PRs/CI. Triggers: triage, prioritize issues, next work items, filter noise, signal noise, roadmap phase, checkpoint gate, issue queue.",
+      "source": "plugin",
+      "location": "agentblazor/agentblazor-skills/.github/skills/roadmap-triage",
+      "annotation": "",
+      "primary_aspect": "agentblazor",
+      "aspects": [
+        "agentblazor"
+      ],
+      "confidence": 0.17
+    },
+    {
+      "name": "aspire",
+      "description": "**WORKFLOW SKILL** - Aspire router. Detects AppHosts, enforces guardrails, and selects the right sub-skill. USE FOR: Aspire AppHost, Aspire CLI, distributed app, cloud-native .NET, aspire start/stop/resource/deploy/destroy/publish/init/new/add/wait/describe/ps/logs/otel, aspire agent init, WithBrowserLogs, WithTerminal, TerminalService, terminal prompts, WithRepl, tapes, Interaction Service, apphost.mts, apphost.go, TS package managers, Yarn Classic, custom resource commands, .aspire/modules recovery, ProjectResource to DotnetProjectResource migration, or Playwright URL discovery. DO NOT USE FOR: non-Aspire projects or ordinary build/test tasks. INVOKES: aspire-init, aspireify, aspire-project-v2-migration, aspire-orchestration, aspire-deployment, aspire-monitoring, aspire-terminals. FOR SINGLE OPERATIONS: Route directly to the matching sub-skill.",
+      "source": "plugin",
+      "location": "aspire-skills/aspire/skills/aspire",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "aspire-deployment",
+      "description": "**WORKFLOW SKILL** \u2014 Deploy Aspire apps from AppHost models to Docker Compose, Kubernetes, Azure, AWS, or preview Radius. WHEN: \\\"deploy Aspire app\\\", \\\"publish Aspire artifacts\\\", \\\"deploy to Azure Container Apps\\\", \\\"generate Kubernetes artifacts\\\", \\\"deploy to Radius\\\", \\\"tear down Aspire deployment\\\". INVOKES: aspire CLI, Aspire docs, target cloud/container CLIs. FOR SINGLE OPERATIONS: use generic Azure, Kubernetes, Docker, AWS, or Radius tools only when no Aspire AppHost exists.",
+      "source": "plugin",
+      "location": "aspire-skills/aspire/skills/aspire-deployment",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "aspire-init",
+      "description": "**WORKFLOW SKILL** - First-run flow for adding Aspire to a repo. Picks `aspire new` (greenfield) or `aspire init` (existing repo), drops the AppHost skeleton, then hands off to `aspireify` for resource wiring. USE FOR: aspire init, aspire new, aspire-starter, aspire-ts-starter, aspire-py-starter, aspire-go-starter, add Aspire to existing repo, scaffold Aspire app, bootstrap Aspire, no AppHost detected, install aspireify, apphost.mts, apphost.go, Go AppHost, generated .aspire/modules. DO NOT USE FOR: AppHost wiring on an existing AppHost (use aspireify), start/stop/wait (use aspire-orchestration), deploy/publish (use aspire-deployment), logs/traces (use aspire-monitoring), repo that already has an AppHost. INVOKES: aspire CLI (init, new, doctor), aspireify (handoff after skeleton drop). FOR SINGLE OPERATIONS: Run `aspire init` or `aspire new TEMPLATE` directly.",
+      "source": "plugin",
+      "location": "aspire-skills/aspire/skills/aspire-init",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "aspire-monitoring",
+      "description": "**ANALYSIS SKILL** - Observe Aspire apps: logs, traces, metrics, resource state, telemetry export, browser telemetry, and the standalone dashboard. Routes between local Aspire CLI, AKS workload diagnostics, and deployed Azure resource health. USE FOR: aspire logs, aspire otel logs, aspire otel traces, aspire otel spans, aspire describe, aspire ps, aspire export, aspire dashboard run, describe --include-hidden, browser logs in dashboard, DevTunnel URLs, WithBrowserLogs, App Insights query, AKS pod logs, container app logs. DO NOT USE FOR: start/stop/wait (use aspire-orchestration), deploy/publish/destroy (use aspire-deployment), AppHost code edits like WithBrowserLogs() (use aspireify), Azure provisioning (use azure-prepare), terminal authoring/input/tapes (use aspire-terminals). INVOKES: aspire CLI, azure-diagnostics (deployed Azure), kubectl + Container Insights. FOR SINGLE OPERATIONS: Run the aspire CLI command directly for quick log or describe lookups.",
+      "source": "plugin",
+      "location": "aspire-skills/aspire/skills/aspire-monitoring",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "aspire-orchestration",
+      "description": "**WORKFLOW SKILL** \u2014 Manage Aspire lifecycle in VS Code or the CLI. WHEN: \"start or stop my Aspire app\", \"aspire_apphost_start\", \"aspire_apphost_stop\", \"notEditorOwned\", \"ambiguousSession\", \"aspire start\", \"aspire stop\", \"aspire wait\", resource restart, file-lock errors (MSB3491 or CS2012), port conflicts, git worktrees, \"--isolated\", \"aspire update --self\", \"aspire update --migrate\", \"aspire describe --include-hidden\", \"aspire stop --force\", \"aspire stop --force --volumes\", integration discovery, default watch, or hot reload. INVOKES: VS Code lifecycle tools first when exposed; Aspire CLI for readiness, inspection, resource operations, isolated worktree starts, and allowed fallbacks. DO NOT USE FOR: deploy/publish/destroy (aspire-deployment), logs/traces/metrics (aspire-monitoring), terminal authoring/attach/tapes (aspire-terminals), or AppHost code and resource wiring (aspireify). FOR SINGLE OPERATIONS: Load the matching editor tool first; follow exact-target, worktree-isolation, and stop-result rules.",
+      "source": "plugin",
+      "location": "aspire-skills/aspire/skills/aspire-orchestration",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "aspireify",
+      "description": "**WORKFLOW SKILL** - Wire Aspire AppHosts or repair TypeScript AppHost toolchains. Scans the repo, proposes a resource graph, edits C#, file-based C#, TypeScript, or Go AppHosts, wires ServiceDefaults + OTel, validates with `aspire start`, then stops. USE FOR: wire/scaffold AppHost, add Postgres/Redis/Rabbit/Mongo, connect frontend to API, after `aspire init`, AddNextJsApp, AddViteApp, WithBrowserLogs, Interaction Service, command arguments, apphost.cs, apphost.mts, apphost.go, unified withEnvironment, .aspire/modules refusal, config/secrets, TS dependency restore, pnpm/yarn/bun, or Yarn Classic. DO NOT USE FOR: skeleton drop (aspire-init), lifecycle-only start/stop/wait/restart or `aspire update --migrate` (aspire-orchestration), publish/deploy/destroy (aspire-deployment), logs/traces (aspire-monitoring), terminal authoring or automation (aspire-terminals). INVOKES: aspire CLI, AppHost source edits, ServiceDefaults wiring. FOR SINGLE OPERATIONS: Run `aspire add PACKAGE` directly for a one-off integration.",
+      "source": "plugin",
+      "location": "aspire-skills/aspire/skills/aspireify",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "csharp-expert",
+      "description": "Route C# and .NET requests to the exact installed specialist or smallest dotnet/skills marketplace plugin. USE FOR: \"which specialist should own this\" or \"how do I add the skill\" requests involving ASP.NET Core endpoints, Blazor, MAUI binding, Windows Forms specialist selection or installation, EF Core queries, test framework migration (NUnit, xUnit, MSTest), framework migration, runtime CPU/allocation evidence, file-based C#, editor/compiler defects, a surviving MSBuild `.binlog`, or a plugin missing from `/skills`; also use for C# semantics when no narrower specialist exists, including \"do I need another specialist?\" questions. DO NOT USE FOR: requests that already name the exact installed specialist to invoke, or work unrelated to C# or .NET.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet/skills/csharp-expert",
+      "annotation": "",
+      "primary_aspect": "testing",
+      "aspects": [
+        "testing"
+      ],
+      "confidence": 0.67
+    },
+    {
+      "name": "convert-blazor-server-to-webapp",
+      "description": "Guides conversion of a pre-.NET 8 Blazor Server app into a .NET 8+ Blazor Web App. USE FOR: migrating apps that use AddServerSideBlazor and MapBlazorHub to the AddRazorComponents/MapRazorComponents model, converting _Host.cshtml to an App.razor root component, replacing blazor.server.js with blazor.web.js, migrating CascadingAuthenticationState to a service, adopting new Blazor Web App features like enhanced navigation and streaming rendering. DO NOT USE FOR: apps that are already Blazor Web Apps (already use AddRazorComponents and MapRazorComponents), Blazor WebAssembly or hosted Blazor WebAssembly apps (different migration path), apps that should stay on the Blazor Server hosting model without converting, or apps still targeting .NET Framework.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-aspnetcore/skills/convert-blazor-server-to-webapp",
+      "annotation": "",
+      "primary_aspect": "hosting-render-modes",
+      "aspects": [
+        "hosting-render-modes",
+        "realtime",
+        "ui-components-styling"
+      ],
+      "confidence": 0.17
+    },
+    {
+      "name": "dotnet-webapi",
+      "description": "Guides creation and modification of ASP.NET Core Web API endpoints with correct HTTP semantics, OpenAPI metadata, and error handling. USE FOR: adding new API endpoints (controllers or minimal APIs), wiring up OpenAPI/Swagger, creating .http test files, setting up global error handling middleware. DO NOT USE FOR: general C# coding style, EF Core data access or query optimization (use optimizing-ef-core-queries), frontend/Blazor work, gRPC services, or SignalR hubs.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-aspnetcore/skills/dotnet-webapi",
+      "annotation": "",
+      "primary_aspect": "data-access",
+      "aspects": [
+        "data-access"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "add-aspire-to-blazor",
+      "description": "Add or complete .NET Aspire integration for an existing browser-hosted Blazor WebAssembly app or ASP.NET Core Blazor Web App. DO NOT USE FOR: .NET MAUI, Blazor Hybrid, BlazorWebView, or native-process telemetry, even if the request mentions Aspire or the Aspire dashboard. USE FOR: \"add Aspire to my Blazor app\", wiring a standalone WebAssembly gateway or a Blazor Web App into an AppHost, configuring service discovery and same-origin API proxying, or exporting OpenTelemetry from these web apps. Also exclude creating a new Blazor app (use create-blazor-project), general HTTP data loading (use fetch-and-send-data), non-Blazor apps, Azure/Kubernetes deployment, or AppHost databases/containers/messaging unrelated to the Blazor front end.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/add-aspire-to-blazor",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud"
+      ],
+      "confidence": 0.67
+    },
+    {
+      "name": "author-component",
+      "description": "Create or review Blazor components (.razor files) with correct architecture. USE FOR: writing new Blazor components that do NOT involve JavaScript interop, implementing parameters and EventCallback, RenderFragment slots, component lifecycle (OnInitializedAsync, OnParametersSet), async patterns, IAsyncDisposable, CancellationToken, CSS isolation, code-behind. DO NOT USE FOR: creating new projects (use create-blazor-project), JavaScript interop or calling browser APIs from Blazor (use use-js-interop), forms and validation (use collect-user-input), prerendering issues (use support-prerendering), HTTP data fetching patterns (use fetch-and-send-data), coordinating state between unrelated components (use coordinate-components).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/author-component",
+      "annotation": "",
+      "primary_aspect": "ui-components-styling",
+      "aspects": [
+        "ui-components-styling"
+      ],
+      "confidence": 0.67
+    },
+    {
+      "name": "collect-user-input",
+      "description": "Build forms, validate data, and react to user input in Blazor. USE FOR adding forms, search boxes, filter panels, inline editing, data-entry UI, file uploads, validation (annotations or custom), handling form submissions, and binding input controls. Covers EditForm, built-in input components, DataAnnotationsValidator, custom validation, SSR form patterns (SupplyParameterFromForm, FormName, AntiforgeryToken, Enhance), and @bind for simple interactive controls. DO NOT USE for project scaffolding (see create-blazor-project) or prerendering issues (see support-prerendering).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/collect-user-input",
+      "annotation": "",
+      "primary_aspect": "forms-validation",
+      "aspects": [
+        "forms-validation"
+      ],
+      "confidence": 0.67
+    },
+    {
+      "name": "configure-auth",
+      "description": "Add authentication and authorization to a Blazor Web App, accounting for the app's render mode. USE WHEN the user needs [Authorize] on pages, AuthorizeView, role or policy-based access, login/logout Identity pages, or AuthenticationStateProvider. Also USE WHEN auth state is null after WebAssembly loads, SignInManager throws in an interactive component, NotAuthorized content never renders in static SSR, or HttpContext.User is null in an interactive component. DO NOT USE for general component authoring (see author-component), for prerendering concerns unrelated to auth (see support-prerendering), or for managing non-auth cascading state (see coordinate-components).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/configure-auth",
+      "annotation": "",
+      "primary_aspect": "auth-security",
+      "aspects": [
+        "auth-security"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "name": "coordinate-components",
+      "description": "Share state between components that don't have a direct parent-child parameter relationship, using cascading values, scoped services with change events, or CascadingValueSource via DI. USE WHEN the user needs a CascadingParameter or CascadingValue that works across render mode boundaries, a shopping cart or notification count accessible from multiple pages, a theme or user preference cascaded app-wide, or when components in different parts of the tree must react when shared data changes. Also USE WHEN cascading values aren't reaching interactive children in per-page interactivity mode, or when the user needs to understand scoped vs singleton service lifetime for state on Blazor Server. DO NOT USE for direct parent-child parameter passing or EventCallback (see author-component), for persisting state across prerender-to-interactive transitions (see support-prerendering), or for service abstractions for data fetching in Auto/WebAssembly (see fetch-and-send-data).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/coordinate-components",
+      "annotation": "",
+      "primary_aspect": "hosting-render-modes",
+      "aspects": [
+        "hosting-render-modes",
+        "state-mvvm",
+        "ui-components-styling"
+      ],
+      "confidence": 0.33
+    },
+    {
+      "name": "create-blazor-project",
+      "description": "Create a new ASP.NET Core web application or web site using Blazor. USE FOR: creating a new Blazor web app, scaffolding a new web project, starting a new web site, choosing render modes (Static SSR, Interactive Server, Interactive WebAssembly, Auto), running dotnet new blazor with the right options, setting up initial project structure. DO NOT USE FOR: adding Aspire to an existing app (use add-aspire-to-blazor), adding features to existing projects, changing how an existing app renders, or component authoring (use author-component).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/create-blazor-project",
+      "annotation": "",
+      "primary_aspect": "hosting-render-modes",
+      "aspects": [
+        "hosting-render-modes"
+      ],
+      "confidence": 0.67
+    },
+    {
+      "name": "fetch-and-send-data",
+      "description": "Implement API calls and async request lifecycles in Blazor components. DO NOT USE FOR: EditForm field validation, ValidationMessageStore, or showing and clearing field errors such as duplicate email (use collect-user-input), even when an existing API or submission handler supplies the error. USE FOR: fetching or submitting data when the request itself needs work, cancellation, loading and retry states, HttpClient registration, and shared API client abstractions for server and WebAssembly execution. Also exclude Aspire orchestration, service discovery, same-origin proxying, and browser telemetry integration (use add-aspire-to-blazor), prerendering persistence (use support-prerendering), and scaffolding (use create-blazor-project).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/fetch-and-send-data",
+      "annotation": "",
+      "primary_aspect": "aspire-cloud",
+      "aspects": [
+        "aspire-cloud",
+        "data-access",
+        "forms-validation"
+      ],
+      "confidence": 0.33
+    },
+    {
+      "name": "plan-ui-change",
+      "description": "Plan complex Blazor UI features by decomposing them into focused components. USE FOR: building a complex Blazor page with multiple sections, planning component decomposition, designing a multi-section dashboard or layout, breaking down a large UI feature into composable components, pages with sidebars and content panels, any page with 3+ distinct visual sections or multiple interacting sub-features, identifying parent-child relationships and data flow. DO NOT USE FOR: creating new Blazor projects or apps from scratch (use create-blazor-project), implementing a single individual component (use author-component), writing component code with parameters and EventCallback (use author-component), or simple single-component pages.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/plan-ui-change",
+      "annotation": "",
+      "primary_aspect": "ui-components-styling",
+      "aspects": [
+        "ui-components-styling"
+      ],
+      "confidence": 0.83
+    },
+    {
+      "name": "support-prerendering",
+      "description": "Make interactive Blazor components work correctly with prerendering. USE FOR fixing duplicate data loads, UI flicker during prerender-to-interactive handoff, null references during prerender, persisting state across prerender, disabling prerendering, excluding pages from interactive routing, or detecting whether a component is currently prerendering. DO NOT USE for choosing which render mode to use (see create-blazor-project) or general component authoring (see author-component).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/support-prerendering",
+      "annotation": "",
+      "primary_aspect": "hosting-render-modes",
+      "aspects": [
+        "hosting-render-modes",
+        "ui-components-styling"
+      ],
+      "confidence": 0.33
+    },
+    {
+      "name": "use-igniteui-blazor",
+      "description": "Add, configure, or review Ignite UI for Blazor Lite component support in Blazor applications. USE FOR: installing IgniteUI.Blazor.Lite or IgniteUI.Blazor.GridLite, registering AddIgniteUIBlazor() in Blazor Server, WASM, Hybrid, or split Blazor Web App projects, adding @using IgniteUI.Blazor.Controls, wiring the theme stylesheet, picking the right host page, locating the GridLite stylesheet path, explaining single-project vs split Server/Client Web App setup differences, and checking where an interactive render mode is needed for Ignite UI components to work. DO NOT USE FOR: general Blazor component authoring without Ignite UI, choosing app architecture or render mode from scratch (see create-blazor-project), JavaScript interop (see use-js-interop), authentication (see configure-auth), prerendering (see support-prerendering), or layout/component design questions that need no Ignite UI setup.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/use-igniteui-blazor",
+      "annotation": "",
+      "primary_aspect": "ui-components-styling",
+      "aspects": [
+        "auth-security",
+        "ui-components-styling"
+      ],
+      "confidence": 0.67
+    },
+    {
+      "name": "use-js-interop",
+      "description": "Add, review, or fix JavaScript interop in Blazor components. USE FOR: calling JavaScript from Blazor, calling .NET from JavaScript, collocated .razor.js modules, IJSRuntime, IJSObjectReference lifecycle, DotNetObjectReference, ElementReference, timing rules for when JS is available, IAsyncDisposable disposal of JS references, server-side JS interop safety. DO NOT USE FOR: general Blazor component authoring without JS interop needs (use author-component), forms (use collect-user-input).",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-blazor/skills/use-js-interop",
+      "annotation": "",
+      "primary_aspect": "js-interop",
+      "aspects": [
+        "js-interop"
+      ],
+      "confidence": 0.5
+    },
+    {
+      "name": "create-datadriven-aspnetcore",
+      "description": "Generate or scaffold ASP.NET Core code \u2014 Razor Pages, Blazor components, MVC controllers, views, and Minimal API endpoints \u2014 without using ASP.NET Core CLI scaffolding/code-generation tools. Use when (1) adding CRUD pages, views, or API endpoints backed by Entity Framework (EF Core) and a database, (2) generating code to create, read, update, and delete data using a DbContext, (3) scaffolding UI components that match the project's existing CSS framework and coding patterns, or (4) creating data-driven forms, tables, and navigation for a model class. Do not use for non-ASP.NET projects or when CLI-based scaffolding is preferred.",
+      "source": "plugin",
+      "location": "dotnet-agent-skills/dotnet-data/skills/create-datadriven-aspnetcore",
+      "annotation": "",
+      "primary_aspect": "data-access",
+      "aspects": [
+        "data-access"
+      ],
+      "confidence": 0.83
+    }
+  ],
+  "coverage": [
+    {
+      "aspect": "hosting-render-modes",
+      "name": "Hosting model & render modes",
+      "phase": 10,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "blazor-render-modes",
+        "create-blazor-project",
+        "coordinate-components",
+        "support-prerendering",
+        "convert-blazor-server-to-webapp"
+      ],
+      "signal_files": [
+        "tests/Blazor.Tests/Analyzers/RenderModePlacementAnalyzerTests.cs [InteractiveAuto]",
+        "tests/Blazor.Tests/Analyzers/RenderModePlacementAnalyzerTests.cs [ExcludeFromInteractiveRouting]",
+        "tests/Blazor.Tests/Architecture/AppWiringTests.cs [AddInteractiveServerComponents]",
+        "tests/Blazor.Tests/Architecture/AppWiringTests.cs [AddInteractiveWebAssemblyComponents]",
+        "tests/Blazor.Tests/Architecture/AppWiringTests.cs [InteractiveAuto]"
+      ],
+      "signal_count": 51
+    },
+    {
+      "aspect": "ui-components-styling",
+      "name": "UI components & styling",
+      "phase": 20,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "blazor-component-layout",
+        "blazor-blueprint-ui",
+        "plan-ui-change",
+        "author-component",
+        "use-igniteui-blazor",
+        "coordinate-components",
+        "support-prerendering",
+        "convert-blazor-server-to-webapp"
+      ],
+      "signal_files": [
+        "Taskfile.yml [tailwind]",
+        "tests/Blazor.Tests/Architecture/AppWiringTests.cs [BlazorBlueprint]",
+        "tests/Blazor.Tests/Architecture/PageConventionTests.cs [BlazorBlueprint]",
+        "src/Blazor/App.razor [BlazorBlueprint]",
+        "src/Blazor/App.razor [tailwind]"
+      ],
+      "signal_count": 29
+    },
+    {
+      "aspect": "forms-validation",
+      "name": "Forms & validation",
+      "phase": 30,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "collect-user-input",
+        "fetch-and-send-data"
+      ],
+      "signal_files": [
+        "src/Blazor.Client/Features/Landing/Index.razor [EditForm]",
+        "src/Blazor.Client/Features/Landing/Index.razor [DataAnnotations]",
+        "src/Blazor.Client/Features/Landing/Index.razor [ValidationMessage]",
+        "src/Blazor.Client/Features/Landing/Index.razor [InputText]",
+        "src/Blazor.Client/Features/Showcase/Forms.razor [EditForm]"
+      ],
+      "signal_count": 12
+    },
+    {
+      "aspect": "state-mvvm",
+      "name": "State management & MVVM",
+      "phase": 40,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "coordinate-components"
+      ],
+      "signal_files": [
+        "tests/Blazor.Tests/Architecture/RouteDiscoveryTests.cs [CascadingValue]",
+        "src/Blazor/App.razor [CascadingParameter]",
+        "src/Blazor.Client/Routes.razor [CascadingValue]",
+        "src/Blazor.Client/Layout/RenderModeBadge.razor [CascadingParameter]"
+      ],
+      "signal_count": 4
+    },
+    {
+      "aspect": "js-interop",
+      "name": "JS interop",
+      "phase": 45,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "use-js-interop"
+      ],
+      "signal_files": [
+        "tests/Blazor.Tests/Architecture/PageConventionTests.cs [IJSRuntime]",
+        "src/Blazor.Client/Layout/RenderModeBadge.razor [invokeAsync]"
+      ],
+      "signal_count": 2
+    },
+    {
+      "aspect": "data-access",
+      "name": "Data access & APIs",
+      "phase": 50,
+      "applicable": false,
+      "status": "n/a",
+      "covered_by": [
+        "dotnet-webapi",
+        "create-datadriven-aspnetcore",
+        "fetch-and-send-data"
+      ],
+      "signal_files": [],
+      "signal_count": 0
+    },
+    {
+      "aspect": "auth-security",
+      "name": "Auth & security",
+      "phase": 55,
+      "applicable": false,
+      "status": "n/a",
+      "covered_by": [
+        "configure-auth",
+        "use-igniteui-blazor"
+      ],
+      "signal_files": [],
+      "signal_count": 0
+    },
+    {
+      "aspect": "realtime",
+      "name": "Real-time (SignalR)",
+      "phase": 58,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "convert-blazor-server-to-webapp"
+      ],
+      "signal_files": [
+        "src/Blazor.Client/Layout/RenderModeBadge.razor [SignalR]"
+      ],
+      "signal_count": 1
+    },
+    {
+      "aspect": "agentblazor",
+      "name": "AgentBlazor \u2014 AI agent chat integration",
+      "phase": 60,
+      "applicable": false,
+      "status": "n/a",
+      "covered_by": [
+        "ab-agent-audit",
+        "ab-agent-builder",
+        "ab-agent-registration",
+        "ab-capability-authoring",
+        "ab-chat-composer",
+        "ab-chat-session-browser",
+        "ab-chat-session-management",
+        "ab-cli",
+        "ab-context-assembly",
+        "ab-contribution",
+        "ab-conversation-store",
+        "ab-demo-feature-overseer",
+        "ab-entity-design",
+        "ab-in-chat-features",
+        "ab-inspector",
+        "ab-licensing",
+        "ab-middleware-authoring",
+        "ab-mud-components",
+        "ab-multitenancy",
+        "ab-prompt-engineering",
+        "ab-provider-config",
+        "ab-release",
+        "ab-remote-chat",
+        "ab-skill-selector",
+        "ab-testing",
+        "ab-tool-authoring",
+        "ab-uat-spec",
+        "ab-ui-integration",
+        "roadmap-triage"
+      ],
+      "signal_files": [],
+      "signal_count": 0
+    },
+    {
+      "aspect": "testing",
+      "name": "Testing",
+      "phase": 70,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "csharp-expert"
+      ],
+      "signal_files": [
+        "Taskfile.yml [.Tests.csproj]",
+        "tests/Blazor.Tests/Blazor.Tests.csproj [xunit]",
+        "tests/Blazor.Tests/Blazor.Tests.csproj [Xunit]",
+        ".github/workflows/ci.yml [.Tests.csproj]"
+      ],
+      "signal_count": 4
+    },
+    {
+      "aspect": "performance",
+      "name": "Performance",
+      "phase": 80,
+      "applicable": false,
+      "status": "n/a",
+      "covered_by": [
+        "blazor-wasm-aot"
+      ],
+      "signal_files": [],
+      "signal_count": 0
+    },
+    {
+      "aspect": "aspire-cloud",
+      "name": "Aspire & cloud",
+      "phase": 85,
+      "applicable": false,
+      "status": "n/a",
+      "covered_by": [
+        "aspire",
+        "aspire-deployment",
+        "aspire-init",
+        "aspire-monitoring",
+        "aspire-orchestration",
+        "aspireify",
+        "add-aspire-to-blazor",
+        "fetch-and-send-data"
+      ],
+      "signal_files": [],
+      "signal_count": 0
+    },
+    {
+      "aspect": "deployment-devops",
+      "name": "Deployment & DevOps",
+      "phase": 90,
+      "applicable": true,
+      "status": "GAP",
+      "covered_by": [],
+      "signal_files": [
+        "Taskfile.yml [PublishContainer]",
+        "Taskfile.yml [ContainerRepository]",
+        "Taskfile.yml [deploy-local]"
+      ],
+      "signal_count": 3
+    },
+    {
+      "aspect": "blueprint-ui",
+      "name": "Blazor Blueprint (repo-specific)",
+      "phase": 25,
+      "applicable": true,
+      "status": "covered",
+      "covered_by": [
+        "blazor-blueprint-ui"
+      ],
+      "signal_files": [
+        "tests/Blazor.Tests/Architecture/AppWiringTests.cs [BlazorBlueprint]",
+        "tests/Blazor.Tests/Architecture/PageConventionTests.cs [BlazorBlueprint]",
+        "src/Blazor/App.razor [BlazorBlueprint]",
+        "src/Blazor/Blazor.csproj [BlazorBlueprint]",
+        "src/Blazor/Program.cs [BlazorBlueprint]"
+      ],
+      "signal_count": 21
+    }
+  ],
+  "gaps": [
+    "deployment-devops"
+  ],
+  "unclassified": [
+    "blazor-skill-router"
+  ],
+  "excluded_count": 100,
+  "excluded_skills": [
+    {
+      "name": "agent-evaluator",
+      "source": "user"
+    },
+    {
+      "name": "agent-tools-browsing",
+      "source": "user"
+    },
+    {
+      "name": "asd-ste100",
+      "source": "user"
+    },
+    {
+      "name": "cli-wizard-pattern",
+      "source": "user"
+    },
+    {
+      "name": "context7-cli",
+      "source": "user"
+    },
+    {
+      "name": "copilot-byok",
+      "source": "user"
+    },
+    {
+      "name": "copilot-context-engineering",
+      "source": "user"
+    },
+    {
+      "name": "copilot-extension-builder",
+      "source": "user"
+    },
+    {
+      "name": "copilot-plugin-builder",
+      "source": "user"
+    },
+    {
+      "name": "copilot-session-telemetry",
+      "source": "user"
+    },
+    {
+      "name": "copilot-vscode-docs",
+      "source": "user"
+    },
+    {
+      "name": "d2",
+      "source": "user"
+    },
+    {
+      "name": "daily-report",
+      "source": "user"
+    },
+    {
+      "name": "find-skills",
+      "source": "user"
+    },
+    {
+      "name": "gh-stack",
+      "source": "user"
+    },
+    {
+      "name": "ghc-docs",
+      "source": "user"
+    },
+    {
+      "name": "git-atomic-commit",
+      "source": "user"
+    },
+    {
+      "name": "git-commit-scope-constitution",
+      "source": "user"
+    },
+    {
+      "name": "git-session-atomic-commits",
+      "source": "user"
+    },
+    {
+      "name": "github-pages-deploy",
+      "source": "user"
+    },
+    {
+      "name": "github-pr-media",
+      "source": "user"
+    },
+    {
+      "name": "graphify",
+      "source": "user"
+    },
+    {
+      "name": "home-repo-bootstrap",
+      "source": "user"
+    },
+    {
+      "name": "impeccable",
+      "source": "user"
+    },
+    {
+      "name": "issue-relevance-check",
+      "source": "user"
+    },
+    {
+      "name": "issue-tracking",
+      "source": "user"
+    },
+    {
+      "name": "join-copilot-fc",
+      "source": "user"
+    },
+    {
+      "name": "machina-authoring",
+      "source": "user"
+    },
+    {
+      "name": "machina-driving",
+      "source": "user"
+    },
+    {
+      "name": "mssql-cli",
+      "source": "user"
+    },
+    {
+      "name": "playwright-cli",
+      "source": "user"
+    },
+    {
+      "name": "postrboard-design",
+      "source": "user"
+    },
+    {
+      "name": "rubber-duck",
+      "source": "user"
+    },
+    {
+      "name": "skill-creator",
+      "source": "user"
+    },
+    {
+      "name": "skill-lint-setup",
+      "source": "user"
+    },
+    {
+      "name": "taskfile-authoring",
+      "source": "user"
+    },
+    {
+      "name": "ui-ux-pro-max",
+      "source": "user"
+    },
+    {
+      "name": "waza-cli",
+      "source": "user"
+    },
+    {
+      "name": "windows-credential-manager",
+      "source": "user"
+    },
+    {
+      "name": "windows-dpapi",
+      "source": "user"
+    },
+    {
+      "name": "wizard",
+      "source": "user"
+    },
+    {
+      "name": "zoom-skills",
+      "source": "user"
+    },
+    {
+      "name": "visual-explainer",
+      "source": "plugin"
+    },
+    {
+      "name": "git-fork-sync",
+      "source": "plugin"
+    },
+    {
+      "name": "aspire-project-v2-migration",
+      "source": "plugin"
+    },
+    {
+      "name": "aspire-terminals",
+      "source": "plugin"
+    },
+    {
+      "name": "pr-review",
+      "source": "plugin"
+    },
+    {
+      "name": "csharp-refactoring",
+      "source": "plugin"
+    },
+    {
+      "name": "dotnet-breaking-changes",
+      "source": "plugin"
+    },
+    {
+      "name": "msbuild",
+      "source": "plugin"
+    },
+    {
+      "name": "setup-local-sdk",
+      "source": "plugin"
+    },
+    {
+      "name": "optimizing-ef-core-queries",
+      "source": "plugin"
+    },
+    {
+      "name": "analyzing-dotnet-performance",
+      "source": "plugin"
+    },
+    {
+      "name": "android-tombstone-symbolication",
+      "source": "plugin"
+    },
+    {
+      "name": "apple-crash-symbolication",
+      "source": "plugin"
+    },
+    {
+      "name": "clr-activation-debugging",
+      "source": "plugin"
+    },
+    {
+      "name": "dotnet-trace-collect",
+      "source": "plugin"
+    },
+    {
+      "name": "dump-collect",
+      "source": "plugin"
+    },
+    {
+      "name": "microbenchmarking",
+      "source": "plugin"
+    },
+    {
+      "name": "assertion-quality",
+      "source": "plugin"
+    },
+    {
+      "name": "code-testing",
+      "source": "plugin"
+    },
+    {
+      "name": "code-testing-agent",
+      "source": "plugin"
+    },
+    {
+      "name": "code-testing-extensions",
+      "source": "plugin"
+    },
+    {
+      "name": "coverage-analysis",
+      "source": "plugin"
+    },
+    {
+      "name": "crap-score",
+      "source": "plugin"
+    },
+    {
+      "name": "detect-static-dependencies",
+      "source": "plugin"
+    },
+    {
+      "name": "filter-syntax",
+      "source": "plugin"
+    },
+    {
+      "name": "find-untested-sources",
+      "source": "plugin"
+    },
+    {
+      "name": "generate-testability-wrappers",
+      "source": "plugin"
+    },
+    {
+      "name": "grade-tests",
+      "source": "plugin"
+    },
+    {
+      "name": "migrate-static-to-wrapper",
+      "source": "plugin"
+    },
+    {
+      "name": "mtp-hot-reload",
+      "source": "plugin"
+    },
+    {
+      "name": "platform-detection",
+      "source": "plugin"
+    },
+    {
+      "name": "run-tests",
+      "source": "plugin"
+    },
+    {
+      "name": "scaffold-dotnet-test-project",
+      "source": "plugin"
+    },
+    {
+      "name": "test-analysis-extensions",
+      "source": "plugin"
+    },
+    {
+      "name": "test-anti-patterns",
+      "source": "plugin"
+    },
+    {
+      "name": "test-gap-analysis",
+      "source": "plugin"
+    },
+    {
+      "name": "test-smell-detection",
+      "source": "plugin"
+    },
+    {
+      "name": "test-tagging",
+      "source": "plugin"
+    },
+    {
+      "name": "test-value-evidence",
+      "source": "plugin"
+    },
+    {
+      "name": "testability-obstacle",
+      "source": "plugin"
+    },
+    {
+      "name": "writing-mstest-tests",
+      "source": "plugin"
+    },
+    {
+      "name": "dotnet-aot-compat",
+      "source": "plugin"
+    },
+    {
+      "name": "migrate-dotnet10-to-dotnet11",
+      "source": "plugin"
+    },
+    {
+      "name": "migrate-dotnet8-to-dotnet9",
+      "source": "plugin"
+    },
+    {
+      "name": "migrate-dotnet9-to-dotnet10",
+      "source": "plugin"
+    },
+    {
+      "name": "migrate-nullable-references",
+      "source": "plugin"
+    },
+    {
+      "name": "thread-abort-migration",
+      "source": "plugin"
+    },
+    {
+      "name": "process-api-net11",
+      "source": "plugin"
+    },
+    {
+      "name": "system-text-json-net11",
+      "source": "plugin"
+    },
+    {
+      "name": "skillcon-domain",
+      "source": "plugin"
+    },
+    {
+      "name": "craft-repo-skill",
+      "source": "plugin"
+    },
+    {
+      "name": "derive-workflows",
+      "source": "plugin"
+    },
+    {
+      "name": "ensure-meta-skills",
+      "source": "plugin"
+    },
+    {
+      "name": "file-upstream-issue",
+      "source": "plugin"
+    },
+    {
+      "name": "router",
+      "source": "plugin"
+    },
+    {
+      "name": "simulation-round",
+      "source": "plugin"
+    },
+    {
+      "name": "grill-with-ui",
+      "source": "plugin"
+    },
+    {
+      "name": "fork-sync",
+      "source": "plugin"
+    }
+  ]
+}
