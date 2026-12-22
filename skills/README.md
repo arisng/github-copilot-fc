@@ -135,7 +135,7 @@ skills/
 | `taskfile-authoring` | 0.1.0 | Author and maintain Taskfile.yml files for the Task runner (taskfile.dev). Use when creating, editing, or troubleshooting Taskfiles, writing task definitions,… |
 | `tldraw-creator` | 0.1.0 | Programmatically create tldraw whiteboards and visualize them with a self-hosted tldraw instance. Create boards with shapes, text, and connectors, then deploy… |
 | `triage-backlog` | 0.10.0 | Triage a GitHub issue backlog — classify, prioritize, dedup, and groom issues. Repo-agnostic: each repo supplies its own label taxonomy via a triage.json… |
-| `visual-explainer` | 0.2.1 | Generate beautiful, self-contained HTML pages that visually explain systems, code changes, plans, and data. Use when the user asks for a diagram, architecture… |
+| `visual-explainer` | 0.2.2 | Generate beautiful, self-contained HTML pages that visually explain systems, code changes, plans, and data. Use when the user asks for a diagram, architecture… |
 | `vn-payroll` | 1.0.0 | Calculates Net Income, Personal Income Tax (PIT), and Social Insurance (BHXH) based on Vietnam's progressive tax brackets. |
 | `waza-cli` | 0.3.0 | Drive the waza CLI (microsoft/waza) — the default skill-evaluation tool for this workspace — to check skill readiness for free (waza check, waza tokens), run… |
 | `windows-credential-manager` | 1.0.1 | Store CLI/tool secrets in Windows Credential Manager instead of plaintext files on Windows. Use when Docker warns "Your credentials are stored unencrypted in… |

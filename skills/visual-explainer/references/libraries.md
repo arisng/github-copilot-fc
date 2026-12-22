@@ -448,8 +448,10 @@ The CSS overrides on the container (`.mermaid-wrap`) and page will still respond
 
 Use for bar charts, line charts, pie/doughnut charts, radar charts, and other data-driven visualizations in dashboard-type diagrams. Overkill for static numbers — use pure SVG/CSS for simple progress bars and sparklines.
 
+Install the library locally (`npm install chart.js@4`, or copy the UMD bundle out of the package) and load it from your project instead of a CDN:
+
 ```html
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="node_modules/chart.js/dist/chart.umd.min.js"></script>
 
 <canvas id="myChart" width="600" height="300"></canvas>
 
@@ -506,8 +508,10 @@ Wrap the canvas in a styled container:
 
 Use when a diagram has 10+ elements and you want a choreographed entrance sequence (staggered reveals, path drawing, count-up numbers). For simpler diagrams, CSS `animation-delay` staggering is sufficient.
 
+Install the library locally (`npm install animejs@3.2.2`, or copy the bundle out of the package) and load it from your project instead of a CDN:
+
 ```html
-<script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
+<script src="node_modules/animejs/lib/anime.min.js"></script>
 
 <script>
   const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
