@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/arisng/github-copilot-fc/schemas/llm-providers.schema.json",
   "title": "Copilot FC llm-providers.json",
-  "description": "Schema for the repo-level LLM provider and model manifest at llm-providers.json. Declares exactly one default model and a per-provider grouping of the models each provider serves, so a provider is added by appending an entry instead of editing prose. Validated by scripts/workspace/validate-manifests.py.",
+  "description": "Schema for the machine-level LLM provider and model manifest at $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json). The manifest is owned and managed by the copilot-byok skill. Provider and model objects use the VS Code chatLanguageModels.json vocabulary (name, vendor, apiType, url, models[] with id, name, url, apiType, toolCalling, vision, streaming, maxInputTokens, maxOutputTokens, thinking, supportsReasoningEffort), with two manifest-only additions: a kebab-case provider id addressed by model.default, and a provider-level active flag. Credentials, request headers, and VS Code per-model settings are never stored here.",
   "type": "object",
   "required": ["schemaVersion", "model"],
   "additionalProperties": false,
   "properties": {
     "$comment": {
       "type": "string",
-      "description": "Free-form header carrying the location decision and its reason."
+      "description": "Free-form header carrying the ownership and location decision."
     },
     "schemaVersion": {
       "type": "integer",
@@ -27,12 +27,12 @@
         "default": {
           "type": "string",
           "minLength": 1,
-          "description": "The default model id. Must equal one id in providers[].models[] (checked by validate-manifests.py)."
+          "description": "The default model id, written <provider-id>/<model-id>. Must equal one id listed under an active provider's models[] (checked by validate-llm-providers.py and validate-manifests.py)."
         },
         "rule": {
           "type": "string",
           "minLength": 1,
-          "description": "How to read the manifest: id form, what default means, how to add a provider."
+          "description": "How to read the manifest: id form, what default means, active/inactive semantics, and how to add a provider without storing credentials."
         },
         "providers": {
           "type": "array",
@@ -43,23 +43,37 @@
     },
     "provider": {
       "type": "object",
-      "required": ["id", "kind", "models"],
+      "required": ["id", "name", "vendor", "active", "models"],
       "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-          "description": "Kebab-case provider id; the prefix of every model id it lists."
+          "description": "Kebab-case manifest provider id; the prefix of every model id it lists. Not part of the VS Code chatLanguageModels.json shape."
         },
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "Human-readable provider name."
+          "description": "Human-readable provider (group) name shown in the UI."
         },
-        "kind": {
+        "vendor": {
           "type": "string",
           "minLength": 1,
-          "description": "Provider kind, for example built-in, byok-custom-endpoint, or local. Free text so a new kind needs no schema edit."
+          "description": "Provider vendor using the VS Code chatLanguageModels.json vocabulary. Known seeds: copilot, customendpoint, openai, azure, anthropic. The value is open so a new vendor (for example openai) needs no schema edit."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this provider is active on this machine. Inactive providers keep their models as reference but are not offered for selection. Copilot is inactive by default."
+        },
+        "apiType": {
+          "type": "string",
+          "enum": ["chat-completions", "responses", "messages"],
+          "description": "Default API type for this provider (VS Code custom endpoint vocabulary)."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Base endpoint URL for the provider; credentials never live here."
         },
         "note": {
           "type": "string",
@@ -79,8 +93,54 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[A-Za-z0-9._-]+$",
-          "description": "Fully-qualified <provider-id>/<model-id> as a harness reports it."
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[A-Za-z0-9._:/-]+$",
+          "description": "Fully-qualified <provider-id>/<provider-native-model-id>. The model segment is kept exactly as the provider emits it, so '/' and ':' are allowed (for example opencode-go/deepseek-v4-flash or commandcode/deepseek/deepseek-v4.1-flash)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Display name shown in the model picker."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Full endpoint URL for this model when it differs from the provider-level url."
+        },
+        "apiType": {
+          "type": "string",
+          "enum": ["chat-completions", "responses", "messages"],
+          "description": "Per-model API type override."
+        },
+        "toolCalling": {
+          "type": "boolean",
+          "description": "Whether the model supports tool calling."
+        },
+        "vision": {
+          "type": "boolean",
+          "description": "Whether the model supports image inputs."
+        },
+        "streaming": {
+          "type": "boolean",
+          "description": "Whether the model supports streaming responses."
+        },
+        "maxInputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum input tokens the model accepts."
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum output tokens the model generates."
+        },
+        "thinking": {
+          "type": "boolean",
+          "description": "Whether the model supports thinking capabilities."
+        },
+        "supportsReasoningEffort": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Reasoning effort levels the model accepts (for example [\"low\", \"medium\", \"high\"])."
         },
         "note": {
           "type": "string",

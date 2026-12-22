@@ -42,7 +42,7 @@ This repository exists to:
 | `instructions/` | Reusable instruction files (`*.instructions.md`). |
 | `plugins/` | Intentionally empty — reserved for the plugin rebuild (see below). |
 | `schemas/` | JSON Schemas for plugins (`plugin.schema.json`), marketplaces, skills, and the LLM provider manifest. |
-| `llm-providers.json` | Repo-level LLM provider and model manifest (`model.default`, per-provider `models[]`), validated against `schemas/llm-providers.schema.json`. |
+| `skills/copilot-byok/` | Owner of the machine-level LLM provider manifest (`$COPILOT_HOME/llm-providers.json`), its schema (`schemas/llm-providers.schema.json`), template (`assets/llm-providers.template.json`), and validator (`scripts/validate-llm-providers.py`). |
 | `scripts/workspace/` | The lint suite: `workspace-check.ps1` plus consistency, manifest, supply-chain, and catalog checks. |
 | `skills/` | ~50 public skills — see [`skills/README.md`](skills/README.md) for authoring conventions. |
 | `tools/` | Cross-runtime tools inventory (`inventory.yaml`) with generated drift reports. |

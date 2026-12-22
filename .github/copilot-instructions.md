@@ -23,7 +23,7 @@ Key facts:
 | `canvas/` | Canvas/extension sources: `machina-simulator/` and `session-md-reader/` (each has `extension.mjs`, `package.json`, README) |
 | `plugins/` | **Empty by design** — rebuild per purpose 1 |
 | `schemas/` | `plugin.schema.json`, `marketplace.schema.json`, `skill.schema.json`, `llm-providers.schema.json` (JSON Schema draft 2020-12) |
-| `llm-providers.json` | Repo-level LLM provider and model manifest (`model.default`, a `rule`, per-provider `models[]`); cite it instead of hard-coding the available model set |
+| `skills/copilot-byok/` | Owns the machine-level LLM provider manifest (`$COPILOT_HOME/llm-providers.json`, default `~/.copilot/llm-providers.json`); template, schema, and validator live here. `copilot-session-management` depends on this skill for the served model set |
 | `scripts/workspace/` | The whole lint suite: `workspace-check.ps1`, `check-consistency.ps1`, `validate-manifests.py`, `check-supply-chain.py`, `generate-skills-catalog.py`, `known-domains.txt` |
 | `evals/` | waza evaluations, one folder per evaluated skill |
 | `docs/` | Diátaxis-style documentation; `docs/blazor-agui/` and `docs/ci-gates/` |
@@ -196,7 +196,7 @@ approved types are `agent`, `build`, `chore`, `copilot`, `devtool`, `docs`,
 
 ### Schemas
 
-`schemas/*.schema.json` are draft 2020-12 and validated as schemas themselves by `validate-manifests.py`. That script checks `plugins/<runtime>/<name>/plugin.json` (when plugins exist), every `skills/<name>/SKILL.md` frontmatter, `.github/plugin/marketplace.json` (when present), `llm-providers.json` (plus the rule that `model.default` is a listed model id), and instruction frontmatter (`description` 1–500 chars + `applyTo`).
+`schemas/*.schema.json` are draft 2020-12 and validated as schemas themselves by `validate-manifests.py`. That script checks `plugins/<runtime>/<name>/plugin.json` (when plugins exist), every `skills/<name>/SKILL.md` frontmatter, `.github/plugin/marketplace.json` (when present), the `copilot-byok` manifest template `skills/copilot-byok/assets/llm-providers.template.json` (plus the rule that `model.default` is listed under an active provider), and instruction frontmatter (`description` 1–500 chars + `applyTo`). The live machine manifest at `$COPILOT_HOME/llm-providers.json` is validated by `skills/copilot-byok/scripts/validate-llm-providers.py`, not by the repo gate.
 
 ### Markdown lint config
 

@@ -6,9 +6,11 @@ Checks (each printed as PASS/FAIL with file:line detail):
   2. plugins/<runtime>/<name>/plugin.json  -> schemas/plugin.schema.json
   3. skills/<name>/SKILL.md YAML frontmatter -> schemas/skill.schema.json
   4. .github/plugin/marketplace.json (when present) -> schemas/marketplace.schema.json
-  4b. llm-providers.json -> schemas/llm-providers.schema.json, plus the
-     cross-field rule the schema cannot express: model.default must equal one
-     id listed under model.providers[].models[]
+  4b. skills/copilot-byok/assets/llm-providers.template.json ->
+     schemas/llm-providers.schema.json, plus the cross-field rules the schema
+     cannot express: model.default must equal one id listed under an active
+     provider, provider ids must be unique, and model ids are
+     <provider-id>/<model-id> with unique ids.
 5. instructions/*.instructions.md frontmatter: description (1-500 chars) + applyTo
    required (meta.instructions.md spec) — plan W3.1.
 
@@ -39,7 +41,7 @@ SCHEMAS = {
     "llm-providers": REPO / "schemas" / "llm-providers.schema.json",
 }
 
-LLM_PROVIDERS = REPO / "llm-providers.json"
+LLM_PROVIDERS = REPO / "skills" / "copilot-byok" / "assets" / "llm-providers.template.json"
 
 failures: list[str] = []
 
@@ -195,10 +197,12 @@ def main() -> int:
     else:
         print("[SKIP] .github/plugin/marketplace.json not present (no live plugins; recreate alongside the next new plugin release)")
 
-    # 4b. Repo-level LLM provider/model manifest: schema plus the one cross-field
-    #     rule JSON Schema cannot express - model.default must name a listed model.
+    # 4b. Machine-level LLM provider/model manifest template: schema plus the
+    #     cross-field rules JSON Schema cannot express - model.default must name
+    #     a listed model under an active provider, provider ids are unique, and
+    #     model ids carry their provider prefix and are unique.
     if not LLM_PROVIDERS.exists():
-        fail(f"llm-providers {rel(LLM_PROVIDERS)}: missing (the repo-level provider/model manifest)")
+        fail(f"llm-providers {rel(LLM_PROVIDERS)}: missing (the copilot-byok manifest template)")
     else:
         try:
             data = json.loads(LLM_PROVIDERS.read_text(encoding="utf-8-sig"))
@@ -209,18 +213,47 @@ def main() -> int:
             report("llm-providers", LLM_PROVIDERS, errors)
             if not errors:
                 model = data.get("model", {})
-                listed = {
-                    entry.get("id")
-                    for provider in model.get("providers", [])
-                    for entry in provider.get("models", [])
-                }
+                providers = model.get("providers", [])
+                seen: dict[str, str] = {}
+                active: set[str] = set()
+                for provider in providers:
+                    pid = provider.get("id")
+                    is_active = provider.get("active") is True
+                    for entry in provider.get("models", []):
+                        mid = entry.get("id")
+                        if not isinstance(mid, str):
+                            continue
+                        if not isinstance(pid, str) or not mid.startswith(f"{pid}/"):
+                            fail(
+                                f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                                f"model '{mid}' does not start with provider id '{pid}/'"
+                            )
+                        if mid in seen:
+                            fail(
+                                f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                                f"duplicate model id '{mid}' in '{seen[mid]}' and '{pid}'"
+                            )
+                        else:
+                            seen[mid] = str(pid)
+                        if is_active:
+                            active.add(mid)
                 default = model.get("default")
-                if default not in listed:
+                if default not in seen:
                     fail(
                         f"llm-providers {rel(LLM_PROVIDERS)} [model/default]: "
                         f"'{default}' is not listed under model.providers[].models[]"
                     )
-                provider_ids = [p.get("id") for p in model.get("providers", [])]
+                elif default not in active:
+                    fail(
+                        f"llm-providers {rel(LLM_PROVIDERS)} [model/default]: "
+                        f"'{default}' points at an inactive provider"
+                    )
+                if not any(p.get("active") is True for p in providers):
+                    fail(
+                        f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                        "no provider is active"
+                    )
+                provider_ids = [p.get("id") for p in providers]
                 duplicates = sorted({pid for pid in provider_ids if provider_ids.count(pid) > 1})
                 if duplicates:
                     fail(
