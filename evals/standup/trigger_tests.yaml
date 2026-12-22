@@ -1,3 +1,5 @@
+skill: standup
+
 should_trigger_prompts:
   - prompt: "standup"
     reason: Exact single-word trigger keyword"
