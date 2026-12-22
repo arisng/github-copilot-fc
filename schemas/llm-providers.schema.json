@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/arisng/github-copilot-fc/schemas/llm-providers.schema.json",
   "title": "Copilot FC llm-providers.json",
-  "description": "Schema for the machine-level LLM provider and model manifest at $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json). The manifest is owned and managed by the copilot-byok skill. Provider and model objects use the VS Code chatLanguageModels.json vocabulary (name, vendor, apiType, url, models[] with id, name, url, apiType, toolCalling, vision, streaming, maxInputTokens, maxOutputTokens, thinking, supportsReasoningEffort), with two manifest-only additions: a kebab-case provider id addressed by model.default, and a provider-level active flag. Credentials, request headers, and VS Code per-model settings are never stored here.",
+  "description": "Schema for the machine-level LLM provider and model manifest at $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json). The manifest is owned and managed by the copilot-byok skill. Provider objects use the VS Code chatLanguageModels.json vocabulary (name, vendor, apiType, url, models[]) with manifest-only additions: a kebab-case provider id addressed by model.default and a provider-level active flag. Model entries carry only id, name, optional url, apiType, and note - capability and token fields (toolCalling, streaming, thinking, maxInputTokens, maxOutputTokens, supportsReasoningEffort) are intentionally omitted. Credentials, request headers, and VS Code per-model settings are never stored here. The model list is a curated baseline: do not add models without explicit user confirmation.",
   "type": "object",
   "required": ["schemaVersion", "model"],
   "additionalProperties": false,
@@ -111,36 +111,9 @@
           "enum": ["chat-completions", "responses", "messages"],
           "description": "Per-model API type override."
         },
-        "toolCalling": {
-          "type": "boolean",
-          "description": "Whether the model supports tool calling."
-        },
         "vision": {
           "type": "boolean",
           "description": "Whether the model supports image inputs."
-        },
-        "streaming": {
-          "type": "boolean",
-          "description": "Whether the model supports streaming responses."
-        },
-        "maxInputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Maximum input tokens the model accepts."
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Maximum output tokens the model generates."
-        },
-        "thinking": {
-          "type": "boolean",
-          "description": "Whether the model supports thinking capabilities."
-        },
-        "supportsReasoningEffort": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 },
-          "description": "Reasoning effort levels the model accepts (for example [\"low\", \"medium\", \"high\"])."
         },
         "note": {
           "type": "string",
