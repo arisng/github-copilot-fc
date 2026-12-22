@@ -102,11 +102,16 @@ def gh_issue(
     sub_issues: list | None = None,
     sub_summary_total: int = 0,
     issue_type: str | None = None,
+    status: dict | None = None,
 ) -> dict:
     """One row in gh issue list --json shape (verified against gh 2.102.0).
 
     `issue_type="Theme"` makes the issue a theme root: a theme IS an issue
     (references/ADR-0001), carried by the native issue type rather than a label.
+    `status` is the native Issue.status (PlanningStatus) object the supplemental
+    GraphQL search returns - shape: native_status() below; absent = the sync
+    falls back to its state/label approximation, exactly like the network path
+    when a status is unmappable.
     """
     return {
         "number": number,
@@ -134,6 +139,22 @@ def gh_issue(
         "updatedAt": "2026-11-01T00:00:00Z",
         "closedAt": "2026-11-02T00:00:00Z" if state == "CLOSED" else None,
         "issueType": None if issue_type is None else {"name": issue_type},
+        "status": status,
+    }
+
+
+def native_status(
+    name: str, key: str, state: str = "OPEN", state_reason: str | None = None
+) -> dict:
+    """The native Issue.status (PlanningStatus) shape from GraphQL."""
+    return {
+        "name": name,
+        "category": {
+            "key": key,
+            "name": name,
+            "state": state,
+            "stateReason": state_reason,
+        },
     }
 
 
@@ -412,6 +433,95 @@ def test_status_mapping_table_and_next_absent(tmp_path: Path, pwsh_exe: str, ski
     assert not any(line.startswith("NEXT|") for line in text2.split("\n"))
     chk2 = run(pwsh_exe, skill, repo2, "issue-tree.ps1", "-Check")
     assert chk2.returncode == 0, chk2.stdout + chk2.stderr
+
+
+# --------------------------------------------------------------------------
+# 4b. Native Issue.status (the supplemental fetch's fixture surface)
+# --------------------------------------------------------------------------
+
+def test_native_status_is_read_and_normalized(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # The canonical source wins over the state approximation: an OPEN issue
+    # whose native status is "In Review" renders in-review (not the todo
+    # default), a CLOSED one whose native status says Not Planned renders
+    # not-planned even though the issue-level stateReason says COMPLETED,
+    # and an issue with no native status keeps the documented fallback.
+    issues = [
+        gh_issue(600, "Status theme", issue_type="Theme"),
+        gh_issue(
+            601, "in review", parent=600,
+            status=native_status("In Review", "in_review"),
+        ),
+        gh_issue(
+            602, "native beats reason", state="CLOSED",
+            state_reason="COMPLETED", parent=600,
+            status=native_status(
+                "Not Planned", "not_planned",
+                state="CLOSED", state_reason="NOT_PLANNED",
+            ),
+        ),
+        gh_issue(603, "no native", parent=600),
+    ]
+    repo = make_repo(tmp_path, manifest())
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    tree = parse_tree(read_tree(repo))
+    rows = {r["id"]: r for s in tree["sections"] for r in s["rows"]}
+    assert rows["0601"]["status"] == "in-review"
+    assert rows["0602"]["status"] == "not-planned"
+    assert rows["0603"]["status"] == "todo"
+    # Fixture mode: absent native status is the documented offline default,
+    # so the network-only coverage warning must stay silent here.
+    assert "no mappable native status" not in out.stdout
+
+
+def test_status_label_still_overrides_native_status(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # The status: label is explicit intent on open issues and is checked
+    # BEFORE the native status - a repo that pins a label keeps its value
+    # even when GitHub's own status says otherwise.
+    issues = [
+        gh_issue(610, "Label theme", issue_type="Theme"),
+        gh_issue(
+            611, "labelled", labels=("status:in-progress",), parent=610,
+            status=native_status("Backlog", "backlog"),
+        ),
+    ]
+    repo = make_repo(tmp_path, manifest())
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    tree = parse_tree(read_tree(repo))
+    rows = {r["id"]: r for s in tree["sections"] for r in s["rows"]}
+    assert rows["0611"]["status"] == "in-progress"
+
+
+def test_native_status_disagreeing_with_state_is_discarded(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # An OPEN issue whose native status reads Done: refuse to guess, warn by
+    # name, and fall back to the state approximation (todo). Also exercises
+    # the category-key alias (key 'completed' normalizes to the token done).
+    issues = [
+        gh_issue(620, "Odd theme", issue_type="Theme"),
+        gh_issue(
+            621, "odd", parent=620,
+            status=native_status(
+                "Done", "completed", state="CLOSED", state_reason="COMPLETED"
+            ),
+        ),
+    ]
+    repo = make_repo(tmp_path, manifest())
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (
+        "issue #0621: native status 'done' disagrees with state OPEN"
+        " - approximated from state"
+    ) in out.stdout, out.stdout
+    tree = parse_tree(read_tree(repo))
+    rows = {r["id"]: r for s in tree["sections"] for r in s["rows"]}
+    assert rows["0621"]["status"] == "todo"
 
 
 # --------------------------------------------------------------------------

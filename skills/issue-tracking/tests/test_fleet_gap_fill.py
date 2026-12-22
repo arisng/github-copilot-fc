@@ -83,11 +83,40 @@ def main():
         with open(log, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(args) + "\n")
     if len(args) >= 2 and args[0] == "api" and args[1] == "graphql":
-        # Exact-count stand-in: same population rule as the list fetch.
+        # Two GraphQL shapes share this endpoint: the exact-count stand-in
+        # (issueCount) and the supplemental native-status search (sync 7b),
+        # both with the same population rule as the list fetch.
         q = ""
         for a in args:
             if a.startswith("q="):
                 q = a[2:]
+        doc = ""
+        for a in args:
+            if a.startswith("query="):
+                doc = a[6:]
+        if "status{name" in doc:
+            def _native_status(issue):
+                st = issue.get("status")
+                if st:
+                    return st
+                state = str(issue.get("state", "")).upper()
+                if state == "CLOSED":
+                    reason = str(issue.get("stateReason") or "").upper()
+                    if reason == "NOT_PLANNED":
+                        return {"name": "Not Planned", "category": {"key": "not_planned", "name": "Not Planned", "state": "CLOSED", "stateReason": "NOT_PLANNED"}}
+                    if reason == "DUPLICATE":
+                        return {"name": "Duplicate", "category": {"key": "duplicate", "name": "Duplicate", "state": "CLOSED", "stateReason": "DUPLICATE"}}
+                    return {"name": "Done", "category": {"key": "completed", "name": "Done", "state": "CLOSED", "stateReason": "COMPLETED"}}
+                return {"name": "Todo", "category": {"key": "todo", "name": "Todo", "state": "OPEN", "stateReason": None}}
+            nodes = [
+                {"number": x["number"], "status": _native_status(x)}
+                for x in _select(q)
+            ]
+            sys.stdout.write(json.dumps({
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": nodes,
+            }))
+            return
         sys.stdout.write(str(len(_select(q))))
         return
     if len(args) >= 2 and args[0] == "issue" and args[1] == "list":
@@ -705,7 +734,11 @@ def test_gh_count_parity_uses_issue_advanced_only(
     assert out.returncode == 0, out.stdout + out.stderr
 
     calls = shim_calls(tmp_path / "gh-count.log")
-    assert [c[:2] for c in calls] == [["issue", "list"], ["api", "graphql"]], calls
+    assert [c[:2] for c in calls] == [
+        ["issue", "list"],
+        ["api", "graphql"],   # exact count (7)
+        ["api", "graphql"],   # supplemental native status (7b)
+    ], calls
     list_args = calls[0]
     search = list_args[list_args.index("--search") + 1]
     gql = calls[1]
@@ -721,11 +754,26 @@ def test_gh_count_parity_uses_issue_advanced_only(
     # (lowercase type:issue in the SEARCH string is that wrapper, required).
     assert q_value == f"( {search} ) repo:{REPO} type:issue", (q_value, search)
 
+    # The supplemental status search (7b): same type, same wrapped q, and it
+    # asks for Issue.status - the shared contract's canonical source.
+    status_gql = calls[2]
+    status_doc = next(a[len("query=") :] for a in status_gql if a.startswith("query="))
+    status_q = next(a[len("q=") :] for a in status_gql if a.startswith("q="))
+    assert "type:ISSUE_ADVANCED" in status_doc, status_doc
+    assert "status{name" in status_doc, status_doc
+    assert status_q == f"( {search} ) repo:{REPO} type:issue", (status_q, search)
+
     # Shim count == fetched population -> exact total, structural gates green.
     tree = parse_tree(read_tree(repo))
     assert tree["summary"]["total"] == 4, tree["summary"]  # theme + 3 rows
     assert tree["summary"]["issues"] == 3, tree["summary"]
     assert "total=4 (exact)" in out.stdout, out.stdout
+    # The shim served native statuses for the whole population: rows carry the
+    # mapped tokens and the network coverage warning stays silent.
+    rows = {r["id"]: r for r in tree["rows"]}
+    assert rows["0981"]["status"] == "todo", rows
+    assert rows["0983"]["status"] == "not-planned", rows
+    assert "had no mappable native status" not in out.stdout, out.stdout
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
     assert chk.returncode == 0, chk.stdout + chk.stderr
 

@@ -77,12 +77,17 @@ server-side. The local gate (`issue-tree.ps1`) validates the enum, applies the
 acceptance-criteria scope (`checklistStatuses`, defaulting to the live set) and
 the theme-completion rule against these buckets; `assets/tree-template.html`
 computes the same completion formula so the printed percentage and the gate
-verdict cannot disagree. The `github` tracker's sync maps what its fetch
-surface exposes: `state` + `stateReason` (`COMPLETED`→`done`,
-`NOT_PLANNED`→`not-planned`, `DUPLICATE`→`duplicate`), an open issue's default
-`todo`, and an optional `status:<value>` label override — `gh issue list --json`
-cannot read the native planning status field, so labels are the escape hatch
-for `draft`/`backlog`/`in-progress`/`in-review`/`blocked` on that route.
+verdict cannot disagree. The `github` tracker's sync resolves status with a
+three-step precedence: the `status:<value>` **label** (open issues only — a
+deliberate pin that outranks everything), then the **native `Issue.status`**
+read through a supplemental paginated GraphQL search over the same membership
+(`gh issue list --json` cannot carry it; the display name and stable category
+key are normalized to the canonical token, `completed` → `done`), then the
+**`state`/`stateReason` approximation** (`COMPLETED`→`done`,
+`NOT_PLANNED`→`not-planned`, `DUPLICATE`→`duplicate`, open → `todo`). A native
+token that disagrees with the issue's state is discarded with a warning;
+unmapped statuses fall back with one coverage warning; a failed status fetch
+degrades to the approximation with a warning — never to a false green.
 
 ## Field shapes (local store)
 

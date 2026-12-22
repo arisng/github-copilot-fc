@@ -31,6 +31,13 @@
       - Priority field: issues without a priority:P0..P3 label carry the
         literal value "none" - they sort after every labeled row, then by
         number, and are never counted into the P0..P3 SUMMARY buckets.
+      - Issue status: precedence is status: label (open issues only - explicit
+        intent) > native Issue.status (a supplemental paginated GraphQL search
+        over the same membership, because gh issue list --json cannot carry it)
+        > the state/stateReason approximation. Offline fixtures may carry a
+        per-issue `status` (the PlanningStatus shape); absent = approximation.
+        A native token that disagrees with the issue's state is discarded with
+        a warning, and unmapped statuses fall back with one coverage warning.
       - Section (THEME) header fields come from the theme ISSUE: priority =
         best labeled priority across the theme and its shown members (none when
         nothing is labeled), status = open when any of them is live, else a
@@ -113,6 +120,43 @@ function Get-OrdinalFirst {
     $arr = [string[]]$clean
     [Array]::Sort($arr, [System.StringComparer]::Ordinal)
     return $arr[0]
+}
+
+function ConvertTo-IssueStatusToken {
+    # Native Issue.status (PlanningStatus) -> the local canonical token
+    # (references/issue-field-contract.md). Tries the display name first
+    # ("In Review" -> in-review), then the stable category key
+    # ("completed" -> done via the alias table); both normalized to
+    # lowercase kebab-case. Returns $null when nothing maps - the caller
+    # falls back to the state/stateReason approximation and counts the
+    # issue into the coverage warning.
+    param($Status)
+    if ($null -eq $Status) { return $null }
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if ($null -ne $Status.PSObject.Properties['name'] -and
+        -not [string]::IsNullOrWhiteSpace([string]$Status.name)) {
+        $candidates.Add([string]$Status.name)
+    }
+    if ($null -ne $Status.PSObject.Properties['category'] -and $null -ne $Status.category) {
+        $category = $Status.category
+        if ($null -ne $category.PSObject.Properties['key'] -and
+            -not [string]::IsNullOrWhiteSpace([string]$category.key)) {
+            $candidates.Add([string]$category.key)
+        }
+        if ($null -ne $category.PSObject.Properties['name'] -and
+            -not [string]::IsNullOrWhiteSpace([string]$category.name)) {
+            $candidates.Add([string]$category.name)
+        }
+    }
+    # GitHub's category keys are stable slugs; a few spell differently from
+    # the contract's canonical tokens (observed: key 'completed' vs 'done').
+    $alias = @{ 'completed' = 'done' }
+    foreach ($candidate in $candidates) {
+        $token = ($candidate.Trim().ToLowerInvariant() -replace '[ _]+', '-')
+        if ($alias.ContainsKey($token)) { $token = $alias[$token] }
+        if ($issueCanonicalStatus -contains $token) { return $token }
+    }
+    return $null
 }
 
 function Sort-GithubRows {
@@ -478,7 +522,8 @@ foreach ($presetEntry in $presetList) {
 
         # --- 7. Exact count (GraphQL ISSUE_ADVANCED, critique c.3) --------------------
         # Only when issueQuery is set - knob-only membership keeps the fetched floor
-        # (documented decision in the header) so a plain sync stays one API call.
+        # (documented decision in the header); a plain sync stays list + the 7b
+        # status search, with no count call.
 
         $exactCount = $null
         if ($hasIssueQuery) {
@@ -519,6 +564,116 @@ foreach ($presetEntry in $presetList) {
             }
         }
 
+        # --- 7b. Native status (Issue.status via a supplemental GraphQL search) ------
+        # The shared contract's canonical source (references/issue-field-contract.md).
+        # `gh issue list --json` cannot carry Issue.status, so a paginated search
+        # over the SAME membership (same wrap as the count query) supplies it,
+        # keyed by issue number. Offline fixtures may carry it per issue (the
+        # PlanningStatus shape); absence there is normal - the state/label
+        # approximation below applies. Any network failure warns and falls back,
+        # so a partial map degrades to the documented approximation, never to a
+        # false green or a hard stop.
+
+        $nativeStatusByNumber = @{}
+        if ($fromJsonMode) {
+            foreach ($issue in $issues) {
+                if ($null -eq $issue) { continue }
+                if ($null -eq $issue.PSObject.Properties['status'] -or $null -eq $issue.status) { continue }
+                $statusNumber = 0
+                if (-not [int]::TryParse([string]$issue.number, [ref]$statusNumber)) { continue }
+                $nativeToken = ConvertTo-IssueStatusToken -Status $issue.status
+                if ($null -ne $nativeToken) { $nativeStatusByNumber[$statusNumber] = $nativeToken }
+            }
+        }
+        elseif ($issues.Count -gt 0) {
+            $statusQuery = "( $($composed.Query) ) repo:$repoName type:issue"
+            $statusGq = 'query($q:String!,$c:String){search(query:$q,type:ISSUE_ADVANCED,first:100,after:$c){pageInfo{hasNextPage endCursor}nodes{... on Issue{number status{name category{key name state stateReason}}}}}}'
+            $wantedNumbers = @{}
+            foreach ($issue in $issues) {
+                if ($null -eq $issue) { continue }
+                $statusNumber = 0
+                if ([int]::TryParse([string]$issue.number, [ref]$statusNumber)) { $wantedNumbers[$statusNumber] = $true }
+            }
+            $cursor = ''
+            $statusPages = 0
+            $statusFetchOk = $true
+            $statusFetchDetail = ''
+            while ($statusFetchOk -and $statusPages -lt 10) {
+                $statusPages++
+                $statusOut = @()
+                try {
+                    if ([string]::IsNullOrWhiteSpace($cursor)) {
+                        $statusOut = & gh api graphql -f "query=$statusGq" -f "q=$statusQuery" --jq '.data.search' 2>&1
+                    }
+                    else {
+                        $statusOut = & gh api graphql -f "query=$statusGq" -f "q=$statusQuery" -f "c=$cursor" --jq '.data.search' 2>&1
+                    }
+                }
+                catch {
+                    $statusFetchOk = $false
+                    $statusFetchDetail = $_.Exception.Message
+                }
+                if ($statusFetchOk -and $LASTEXITCODE -ne 0) {
+                    $statusFetchOk = $false
+                    $statusFetchDetail = Get-SanitizedText ((($statusOut | Out-String).Trim()))
+                }
+                if (-not $statusFetchOk) { break }
+                $statusPage = $null
+                try {
+                    $statusPage = ConvertFrom-Json -InputObject (($statusOut | Out-String))
+                }
+                catch {
+                    $statusFetchOk = $false
+                    $statusFetchDetail = $_.Exception.Message
+                    break
+                }
+                if ($null -ne $statusPage -and $null -ne $statusPage.nodes) {
+                    foreach ($node in @($statusPage.nodes)) {
+                        if ($null -eq $node) { continue }
+                        $statusNumber = 0
+                        if (-not [int]::TryParse([string]$node.number, [ref]$statusNumber)) { continue }
+                        if ($null -eq $node.status) { continue }
+                        $nativeToken = ConvertTo-IssueStatusToken -Status $node.status
+                        if ($null -ne $nativeToken) { $nativeStatusByNumber[$statusNumber] = $nativeToken }
+                    }
+                }
+                # Stop as soon as every fetched issue has a mapped status -
+                # ordering differs between the list and the search, so coverage
+                # (not page count) is the loop's exit.
+                $haveAll = $true
+                foreach ($wanted in $wantedNumbers.Keys) {
+                    if (-not $nativeStatusByNumber.ContainsKey($wanted)) { $haveAll = $false; break }
+                }
+                if ($haveAll) { break }
+                $hasNext = $false
+                if ($null -ne $statusPage -and $null -ne $statusPage.pageInfo -and
+                    $null -ne $statusPage.pageInfo.PSObject.Properties['hasNextPage']) {
+                    $hasNext = [bool]$statusPage.pageInfo.hasNextPage
+                    if ($hasNext -and $null -ne $statusPage.pageInfo.endCursor) {
+                        $cursor = [string]$statusPage.pageInfo.endCursor
+                    }
+                }
+                if (-not $hasNext -or [string]::IsNullOrWhiteSpace($cursor)) { break }
+            }
+            if (-not $statusFetchOk) {
+                $warnings.Add("native status fetch failed - approximating statuses from state/labels ($statusFetchDetail)")
+            }
+        }
+        # Coverage: fetched issues with no mappable native status (an unmapped
+        # name, a missing node, a short fetch window) fall back below - reported
+        # once, never per row. Fixture mode stays silent by design: absence is
+        # the documented offline default, not a gap.
+        $unmappedCount = 0
+        foreach ($issue in $issues) {
+            if ($null -eq $issue) { continue }
+            $statusNumber = 0
+            if (-not [int]::TryParse([string]$issue.number, [ref]$statusNumber)) { continue }
+            if (-not $nativeStatusByNumber.ContainsKey($statusNumber)) { $unmappedCount++ }
+        }
+        if ($unmappedCount -gt 0 -and -not $fromJsonMode) {
+            $warnings.Add("$unmappedCount of $fetched fetched issue(s) had no mappable native status - approximated from state/labels")
+        }
+
         # --- 8. Map rows (sketch 1.5 steps 3-4) --------------------------------------
 
         $mappedRows = [System.Collections.Generic.List[object]]::new()
@@ -557,18 +712,20 @@ foreach ($presetEntry in $presetList) {
                 }
             }
 
-            # Status (shared contract, references/issue-field-contract.md): open ->
-            # the canonical default `todo`, overridable by a status: label (the
-            # fetchable escape hatch for draft/backlog/in-progress/in-review/
-            # blocked - gh's --json surface cannot read GitHub's native planning
-            # status field, so state + labels approximate it); closed -> the
-            # stateReason split (completed/unknown -> done, not_planned ->
-            # not-planned, duplicate -> duplicate). The override applies to open
-            # issues only (literal spec wording).
+            # Status (shared contract, references/issue-field-contract.md):
+            # precedence = status: label (open issues only - explicit intent) >
+            # native Issue.status (canonical source, fetched in 7b) >
+            # state/stateReason approximation (completed/unknown -> done,
+            # not_planned -> not-planned, duplicate -> duplicate; open defaults
+            # to todo). A native token must agree with the issue's state (open
+            # -> live, closed -> settled) or it is discarded with a warning.
             $state = ([string]$issue.state)
             $status = $null
+            $nativeStatus = $null
+            if ($nativeStatusByNumber.ContainsKey($number)) { $nativeStatus = $nativeStatusByNumber[$number] }
             if ($state -ieq 'OPEN') {
                 $status = 'todo'
+                $labelStatus = $null
                 $statusLabels = @($labelNames | Where-Object { $_ -like 'status:*' })
                 if ($statusLabels.Count -gt 0) {
                     $sortedStatus = [string[]]$statusLabels
@@ -576,21 +733,40 @@ foreach ($presetEntry in $presetList) {
                     $firstStatus = $sortedStatus[0]
                     $statusValue = ($firstStatus.Substring($firstStatus.IndexOf(':') + 1)).ToLowerInvariant()
                     if ($issueValidStatus -contains $statusValue) {
-                        $status = $statusValue
+                        $labelStatus = $statusValue
                     }
                     else {
                         $warnings.Add("issue #${id}: status label '$firstStatus' is not one of $($issueValidStatus -join '/') - ignored")
                     }
                 }
+                if ($null -ne $labelStatus) {
+                    $status = $labelStatus
+                }
+                elseif ($null -ne $nativeStatus) {
+                    if ($issueLiveStatus -contains $nativeStatus) {
+                        $status = $nativeStatus
+                    }
+                    else {
+                        $warnings.Add("issue #${id}: native status '$nativeStatus' disagrees with state OPEN - approximated from state")
+                    }
+                }
             }
             elseif ($state -ieq 'CLOSED') {
-                $stateReason = ''
-                if ($null -ne $issue.PSObject.Properties['stateReason'] -and $null -ne $issue.stateReason) {
-                    $stateReason = ([string]$issue.stateReason).ToLowerInvariant()
+                if ($null -ne $nativeStatus -and $issueSettledStatus -contains $nativeStatus) {
+                    $status = $nativeStatus
                 }
-                if ($stateReason -eq 'not_planned') { $status = 'not-planned' }
-                elseif ($stateReason -eq 'duplicate') { $status = 'duplicate' }
-                else { $status = 'done' }
+                else {
+                    if ($null -ne $nativeStatus) {
+                        $warnings.Add("issue #${id}: native status '$nativeStatus' disagrees with state CLOSED - approximated from stateReason")
+                    }
+                    $stateReason = ''
+                    if ($null -ne $issue.PSObject.Properties['stateReason'] -and $null -ne $issue.stateReason) {
+                        $stateReason = ([string]$issue.stateReason).ToLowerInvariant()
+                    }
+                    if ($stateReason -eq 'not_planned') { $status = 'not-planned' }
+                    elseif ($stateReason -eq 'duplicate') { $status = 'duplicate' }
+                    else { $status = 'done' }
+                }
             }
             else {
                 $warnings.Add("issue #${id}: unknown state '$state' - treated as todo")

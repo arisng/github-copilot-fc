@@ -59,9 +59,10 @@ accepted
   are a status question with one answer (ADR-0004's rule, unchanged in
   substance, re-scoped to the wider enum). A repo that pinned the old default
   must widen it to keep the same coverage — named in migration.md.
-- The github route approximates the contract through `gh issue list --json`,
-  which cannot read the native planning status field; `state`/`stateReason` and
-  the `status:` label override are the fetchable projection, documented as
-  such in the contract rather than implied to be complete.
+- The github route reads the native status through a supplemental paginated
+  GraphQL search (`gh issue list --json` cannot carry `Issue.status`), keyed by
+  issue number over the same membership; `state`/`stateReason` stay the
+  documented fallback when a status is unmapped or that fetch fails, and the
+  `status:` label remains the explicit override for open issues.
 - Deferred fields are part of the contract on day one, so adding `assignee`
   later is an additive gate + table change, not a new decision.
