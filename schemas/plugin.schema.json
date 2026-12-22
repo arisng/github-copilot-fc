@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/arisng/github-copilot-fc/schemas/plugin.schema.json",
   "title": "Copilot FC plugin.json",
-  "description": "Manifest schema for plugins/<runtime>/<name>/plugin.json. Covers the official Copilot plugin.json fields (see plugins/README.md) plus the repo-mandatory runtime field required by scripts/publish/build-plugins.ps1. additionalProperties:false rejects unknown keys such as the non-existent instructions component field.",
+  "description": "Manifest schema for plugins/<name>/plugin.json. Covers the official Copilot plugin.json fields (see plugins/README.md) plus the repo-mandatory runtime field required by scripts/publish/build-plugins.ps1. additionalProperties:false rejects unknown keys such as the non-existent instructions component field.",
   "type": "object",
-  "required": ["name", "runtime"],
+  "required": ["name"],
   "additionalProperties": false,
   "properties": {
     "name": {
@@ -24,7 +24,7 @@
     "runtime": {
       "type": "string",
       "enum": ["github-copilot-cli", "github-copilot-vscode"],
-      "description": "Repo-mandatory: which Copilot runtime the plugin targets (build-plugins.ps1 convention)."
+      "description": "Optional: which Copilot runtime the plugin targets. Not required since the plugins/<runtime>/ nesting was retired."
     },
     "author": {
       "oneOf": [
