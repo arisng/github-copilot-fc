@@ -6,6 +6,9 @@ Checks (each printed as PASS/FAIL with file:line detail):
   2. plugins/<runtime>/<name>/plugin.json  -> schemas/plugin.schema.json
   3. skills/<name>/SKILL.md YAML frontmatter -> schemas/skill.schema.json
   4. .github/plugin/marketplace.json (when present) -> schemas/marketplace.schema.json
+  4b. llm-providers.json -> schemas/llm-providers.schema.json, plus the
+     cross-field rule the schema cannot express: model.default must equal one
+     id listed under model.providers[].models[]
 5. instructions/*.instructions.md frontmatter: description (1-500 chars) + applyTo
    required (meta.instructions.md spec) — plan W3.1.
 
@@ -33,7 +36,10 @@ SCHEMAS = {
     "plugin": REPO / "schemas" / "plugin.schema.json",
     "marketplace": REPO / "schemas" / "marketplace.schema.json",
     "skill": REPO / "schemas" / "skill.schema.json",
+    "llm-providers": REPO / "schemas" / "llm-providers.schema.json",
 }
+
+LLM_PROVIDERS = REPO / "llm-providers.json"
 
 failures: list[str] = []
 
@@ -189,6 +195,39 @@ def main() -> int:
     else:
         print("[SKIP] .github/plugin/marketplace.json not present (no live plugins; recreate alongside the next new plugin release)")
 
+    # 4b. Repo-level LLM provider/model manifest: schema plus the one cross-field
+    #     rule JSON Schema cannot express - model.default must name a listed model.
+    if not LLM_PROVIDERS.exists():
+        fail(f"llm-providers {rel(LLM_PROVIDERS)}: missing (the repo-level provider/model manifest)")
+    else:
+        try:
+            data = json.loads(LLM_PROVIDERS.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError) as exc:
+            fail(f"llm-providers {rel(LLM_PROVIDERS)}: unreadable JSON: {exc}")
+        else:
+            errors = list(validators["llm-providers"].iter_errors(data))
+            report("llm-providers", LLM_PROVIDERS, errors)
+            if not errors:
+                model = data.get("model", {})
+                listed = {
+                    entry.get("id")
+                    for provider in model.get("providers", [])
+                    for entry in provider.get("models", [])
+                }
+                default = model.get("default")
+                if default not in listed:
+                    fail(
+                        f"llm-providers {rel(LLM_PROVIDERS)} [model/default]: "
+                        f"'{default}' is not listed under model.providers[].models[]"
+                    )
+                provider_ids = [p.get("id") for p in model.get("providers", [])]
+                duplicates = sorted({pid for pid in provider_ids if provider_ids.count(pid) > 1})
+                if duplicates:
+                    fail(
+                        f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                        f"duplicate provider id(s): {', '.join(duplicates)}"
+                    )
+
     # 5. Instruction frontmatter (meta.instructions.md spec: description 1-500 + applyTo)
     instructions = sorted((REPO / "instructions").glob("*.instructions.md"))
     if not instructions:
@@ -288,11 +327,12 @@ def main() -> int:
     checked = (
         len(manifests) + len(skills) + len(instructions) + len(eval_files)
         + (1 if marketplace.exists() else 0)
+        + (1 if LLM_PROVIDERS.exists() else 0)
     )
     if failures:
         print(f"validate-manifests: {len(failures)} failure(s) across {checked} artifact(s)")
         return 1
-    print(f"validate-manifests: {checked} artifact(s) green, 3 schemas valid")
+    print(f"validate-manifests: {checked} artifact(s) green, {len(SCHEMAS)} schemas valid")
     return 0
 
 

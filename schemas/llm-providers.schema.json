@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/arisng/github-copilot-fc/schemas/llm-providers.schema.json",
+  "title": "Copilot FC llm-providers.json",
+  "description": "Schema for the repo-level LLM provider and model manifest at llm-providers.json. Declares exactly one default model and a per-provider grouping of the models each provider serves, so a provider is added by appending an entry instead of editing prose. Validated by scripts/workspace/validate-manifests.py.",
+  "type": "object",
+  "required": ["schemaVersion", "model"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": {
+      "type": "string",
+      "description": "Free-form header carrying the location decision and its reason."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Manifest format version; bump when the shape changes incompatibly."
+    },
+    "model": { "$ref": "#/$defs/model" }
+  },
+  "$defs": {
+    "model": {
+      "type": "object",
+      "required": ["default", "rule", "providers"],
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The default model id. Must equal one id in providers[].models[] (checked by validate-manifests.py)."
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How to read the manifest: id form, what default means, how to add a provider."
+        },
+        "providers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/provider" }
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "required": ["id", "kind", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Kebab-case provider id; the prefix of every model id it lists."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable provider name."
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provider kind, for example built-in, byok-custom-endpoint, or local. Free text so a new kind needs no schema edit."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the provider is and what it does not carry (credentials, base URL, account id)."
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/providerModel" }
+        }
+      }
+    },
+    "providerModel": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[A-Za-z0-9._-]+$",
+          "description": "Fully-qualified <provider-id>/<model-id> as a harness reports it."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the model is for, or why it is a placeholder."
+        }
+      }
+    }
+  }
+}

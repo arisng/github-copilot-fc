@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.1.3
+  version: 0.2.0
   status: candidate
 ---
 
@@ -47,11 +47,12 @@ The id before `?chat=` is a session id; the id after it is a chat id from a diff
 | `prompt` | yes | The chat's first message |
 | `title` | no | Chat title, max 200 chars |
 | `relationship` | no | `currentSession` (peer chat in this session, default) or `independent` (new top-level session). Any other value (`sibling`, …) is rejected with `Invalid create_session input: relationship must be "currentSession" or "independent"` |
-| `model` | no | Must be an available model id or name for the provider |
+| `model` | no | Must be an available model id or name for the provider. The available set comes from the workspace's LLM provider manifest, `llm-providers.json` at the repo root when present (`model.default` plus each `model.providers[].models[]` id); the harness-reported id wins when the two differ |
 | `workspace` | no | Folder path; must exist |
 | `worktree` | no | Boolean; requires `workspace`, and a Git folder with at least one commit |
 
 - The custom agent, reasoning effort, and skills are **not** creation parameters; set them in the chat UI afterwards, or steer the chat.
+- **Choose a supported `model`.** A model id the target provider does not serve fails the opening turn (`model_not_supported`, see [Pitfalls](#pitfalls)); the manifest above is where the served set is declared.
 - **Agent mode is not a parameter either, but it is inherited:** a nested chat created from an Autopilot parent came up in Autopilot (observed in the Agents window UI). Mode is not exposed to any session tool, so it cannot be read or set from an agent; to run a nested chat unattended, put the parent in Autopilot first.
 - Unknown keys are **silently ignored** (no error), so a typo in an optional parameter fails quietly. Verify with `list_sessions` after creating.
 - To nest under a *different* session, create `independent`, then `move_session` it (see below).
@@ -166,6 +167,7 @@ Activation is not visible in a transcript, so confirm it in the target chat's UI
 | Move refused | Session has nested chats, is archived, or is changing workspace | Move chats individually or unarchive first |
 | Cannot replace or cancel | Message already running or done | Send a new steering message instead |
 | Skill did not activate | Slash command not first, or an invalid skill name | Put `/skill-name` first with the exact installed name |
+| Opening turn fails: `Execution failed: 400 The requested model is not supported.` (`errorCode: model_not_supported`) | The `model` passed at creation was not served by the target provider, so the first turn ran on a baseline model the endpoint rejects. The baseline differs per harness | Send the next prompt to continue: the chat switches to its configured model and resumes normally. The durable fix is choosing a supported model at creation, from the ids the provider actually serves |
 
 ## Verify
 

@@ -41,7 +41,8 @@ This repository exists to:
 | `hooks/` | Agent hook configurations: one directory per hook with manifest and companion scripts. |
 | `instructions/` | Reusable instruction files (`*.instructions.md`). |
 | `plugins/` | Intentionally empty — reserved for the plugin rebuild (see below). |
-| `schemas/` | JSON Schemas for plugins (`plugin.schema.json`), marketplaces, and skills. |
+| `schemas/` | JSON Schemas for plugins (`plugin.schema.json`), marketplaces, skills, and the LLM provider manifest. |
+| `llm-providers.json` | Repo-level LLM provider and model manifest (`model.default`, per-provider `models[]`), validated against `schemas/llm-providers.schema.json`. |
 | `scripts/workspace/` | The lint suite: `workspace-check.ps1` plus consistency, manifest, supply-chain, and catalog checks. |
 | `skills/` | ~50 public skills — see [`skills/README.md`](skills/README.md) for authoring conventions. |
 | `tools/` | Cross-runtime tools inventory (`inventory.yaml`) with generated drift reports. |
