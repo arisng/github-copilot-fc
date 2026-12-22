@@ -21,18 +21,21 @@ This skill provides Copilot agents with a unified CLI interface to:
 
 ```
 googleworkspace-cli/
-├── SKILL.md                           # Primary documentation (808 lines, 2500+ words)
+├── SKILL.md                           # Primary documentation (~410 lines)
 │   ├── Overview
 │   ├── What It Does
 │   ├── Installation & Setup
 │   ├── Quick Start Examples (3 real-world scenarios)
-│   ├── Key Capabilities (by service)
-│   ├── Common Patterns (4 reusable workflows)
+│   ├── Key Capabilities (links to command-reference.md)
+│   ├── Common Patterns (links to common-patterns.md)
 │   ├── Security & Best Practices
-│   ├── Troubleshooting (6+ issues with solutions)
+│   ├── Troubleshooting (links to troubleshooting.md)
 │   └── References
 │
 ├── references/
+│   ├── command-reference.md           # Per-service command examples
+│   ├── common-patterns.md             # 4 end-to-end workflows with full code
+│   ├── troubleshooting.md             # 6 failure modes, step by step
 │   ├── recipes.md                     # 10+ copy-paste workflows
 │   │   ├── Daily email triage
 │   │   ├── Weekly meeting prep
@@ -69,7 +72,7 @@ googleworkspace-cli/
         ├── Common patterns
         └── Help & debugging
 
-Total: 31K+ SKILL.md, 13K references, 12K+ examples
+Total: 13K+ SKILL.md, 46K+ references, 12K+ examples
 ```
 
 ---
@@ -77,14 +80,14 @@ Total: 31K+ SKILL.md, 13K references, 12K+ examples
 ## What's Included
 
 ### 1. **SKILL.md** (Primary Documentation)
-- ✅ Comprehensive guide (808 lines, 2500+ words)
+- ✅ Comprehensive guide (~410 lines) linking into references/
 - ✅ YAML frontmatter with name, description, tags
 - ✅ Installation instructions (step-by-step)
 - ✅ 3 quick-start examples (search emails, create doc, find meeting slots)
-- ✅ Key capabilities organized by service (60+ commands)
-- ✅ 4 common patterns with full code
+- ✅ Key capabilities organized by service (60+ commands in references/command-reference.md)
+- ✅ 4 common patterns with full code (references/common-patterns.md)
 - ✅ Security section (credential storage, OAuth, dry-run mode, input sanitization, audit logging)
-- ✅ 6+ troubleshooting scenarios
+- ✅ 6+ troubleshooting scenarios (references/troubleshooting.md)
 - ✅ Links to official resources
 
 ### 2. **recipes.md** (Reusable Workflows)
@@ -241,9 +244,11 @@ gws gmail search --query "is:unread" --limit 5 --output json
 | Overview | SKILL.md | Overview + What It Does |
 | Getting started | SKILL.md | Installation & Setup, Quick Start Examples |
 | Real-world workflows | recipes.md | 10+ recipes with full code |
+| Per-service commands | command-reference.md | Key Capabilities |
+| End-to-end patterns | common-patterns.md | Common Patterns |
 | Command reference | schema-reference.md | By-service operation tables |
 | Copy-paste examples | examples.sh | 100+ commands organized by service |
-| Troubleshooting | SKILL.md | Troubleshooting section |
+| Troubleshooting | troubleshooting.md | 6 failure modes with fixes |
 | Security | SKILL.md | Security & Best Practices |
 | API links | SKILL.md | References section |
 
@@ -266,7 +271,7 @@ Initial release:
 ## Support
 
 For help:
-1. Check SKILL.md's Troubleshooting section
+1. Check references/troubleshooting.md for the troubleshooting guide
 2. Review examples.sh for your use case
 3. Check gws GitHub: https://github.com/googleworkspace/cli
 4. Review official docs: https://developers.google.com/workspace
