@@ -12,12 +12,13 @@ validates every file against its template and fails closed.
 
 **Two orthogonal axes, deliberately kept apart** — this mirrors GitHub, where
 issue *type* is a first-class single-select field that is **not** a label, and
-grouping is expressed with labels:
+grouping is expressed by the native sub-issue relation (locally: the
+`theme:`/`parent:` links):
 
 | axis | carried by | meaning |
 |---|---|---|
 | **classification** | `type:` frontmatter | *what kind of work this is* — one value from the configured taxonomy |
-| **grouping** | the `theme` label + `theme:`/`parent:` links | *which workstream it belongs to* |
+| **grouping** | `type: theme` marks the root; `theme:`/`parent:` links carry membership | *which workstream it belongs to* |
 
 ### The `type` taxonomy
 
@@ -39,19 +40,21 @@ ships nothing for is a gate error until you register one.
 `issueTypes`; they are not part of the default vocabulary because GitHub does not
 ship them.
 
-### Grouping is a label
+### Grouping is the `theme` issue type
 
-A record is a **theme root** when its labels carry the `theme` marker — the bare
-`theme` label, or a `theme:<slug>` family value:
+A record is a **theme root** when its `type` IS the theme type:
 
 ```yaml
-labels: [theme]            # or labels: [theme:payments]
+type: theme
 ```
 
-`type: theme` is accepted **permanently as a legacy alias**, so a store filed
-under the pre-label taxonomy keeps passing the gate without being rewritten.
-New records should mark the root with the label and classify the type normally
-(`type: task` + `labels: [theme]` is a valid theme root).
+Labels carry **no grouping meaning** — that is ADR-0001's whole point. A
+`theme` or `theme:<slug>` label is the **retired** model, and a task labelled
+`theme` is just a task with no theme: the gate refuses it as a `theme:` target
+(`theme 'NNNN' is not a theme root`). `type: theme` is the one and only root
+marker, locally exactly as the native `theme` issue type is on GitHub;
+`labels:` stays an ordinary field for everything else (`area:core`,
+`priority:high`, …).
 
 The rest of the tree rules are unchanged:
 

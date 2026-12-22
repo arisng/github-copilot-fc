@@ -5,10 +5,11 @@
 
 .DESCRIPTION
     A theme is a prioritized workstream - the root grouping and the superset of
-    the tree. A record is a theme ROOT when its labels carry the `theme` marker
-    (bare `theme`, or a `theme:<slug>` value); `type: theme` is still accepted as
-    a legacy alias. Grouping is a label concern on GitHub, so it is one here too
-    (`type` is classification only - GitHub's native issue type field).
+    the tree. A record is a theme ROOT when its `type` IS the theme type
+    (`type: theme`, references/ADR-0001); labels carry no grouping meaning, so
+    a `theme` or `theme:<slug>` label never makes a root - it is the retired
+    model. `type` stays GitHub's native issue-type field: classification by
+    default, and the grouping marker when it is `theme`.
     Every active non-root issue must relate to exactly one theme - directly via
     `theme: NNNN`, or indirectly via a `parent:` chain that ends at a theme (or
     at an issue carrying a theme). An epic is an intermediate grouping INSIDE a
@@ -635,7 +636,7 @@ foreach ($record in $records) {
         }
         elseif (-not $byId[$record.Theme].IsThemeRoot) {
             $fail = $true
-            "THEME   $issuesLabel/$($record.File): theme '$($record.Theme)' is not a theme root (add the 'theme' label to it)"
+            "THEME   $issuesLabel/$($record.File): theme '$($record.Theme)' is not a theme root (set its type to 'theme')"
         }
         else {
             $record.ResolvedTheme = $record.Theme
