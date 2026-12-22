@@ -18,8 +18,10 @@ critique section A5.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -255,6 +257,96 @@ def test_option_value_validation(
     assert out.returncode == 1, out.stdout + out.stderr
     assert needle in out.stdout, out.stdout
     assert not env.manifest.exists()
+
+
+# --- pre-epoch lookback guard (references/manifest-schema.md) ----------------
+
+# A gh shim that ONLY records argv: if either guard below ever lets a run
+# reach gh, the log proves it (the sync test asserts it stays empty).
+GH_LOGGING_SHIM = r'''
+import json, os, sys
+
+log = os.environ.get("GH_SHIM_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(sys.argv[1:]) + "\n")
+sys.stdout.write("[]")
+'''
+
+
+def test_absurd_lookback_is_refused_at_apply(env: SimpleNamespace) -> None:
+    # GitHub's issue search silently returns 0 rows for a created:>= anchor
+    # before the Unix epoch - -Apply must refuse the flag with the safe value
+    # instead of writing a manifest that syncs to an empty-but-valid tree.
+    out = env.run(*GITHUB_BASE, "-TreeLookbackDays", "36500")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "-TreeLookbackDays" in out.stdout, out.stdout
+    assert "1971-01-01" in out.stdout, out.stdout
+    assert "-TreeLookbackDays <=" in out.stdout, out.stdout  # safe value named
+    assert not env.manifest.exists()
+
+
+def test_sync_refuses_pre_epoch_lookback_before_any_gh_call(
+    tmp_path: Path, pwsh_exe: str
+) -> None:
+    # Offline fail-closed: the sync guard must fire BEFORE the first gh call,
+    # so a manifest with an absurd treeLookbackDays exits 1 with the fix and
+    # the gh shim log never gets a line (a silent network fetch here is
+    # exactly the pre-epoch failure mode being guarded against).
+    skill = tmp_path / "skill"
+    shutil.copytree(SKILL_DIR, skill)
+
+    shim_dir = tmp_path / "gh-shim"
+    shim_dir.mkdir()
+    shim_py = shim_dir / "gh_shim.py"
+    shim_py.write_text(GH_LOGGING_SHIM, encoding="utf-8")
+    exe = sys.executable.replace("%", "%%")
+    # Windows resolves gh via PATHEXT -> gh.cmd; POSIX uses the sh script.
+    (shim_dir / "gh.cmd").write_text(
+        f'@echo off\r\n"{exe}" "{shim_py}" %*\r\n', encoding="utf-8"
+    )
+    sh = shim_dir / "gh"
+    sh.write_text(f'#!/bin/sh\nexec "{exe}" "{shim_py}" "$@"\n', encoding="utf-8")
+    os.chmod(sh, 0o755)
+    log = tmp_path / "gh.log"
+
+    repo = tmp_path / "repo"
+    (repo / ".issues").mkdir(parents=True)
+    (repo / ".issues" / "issue-tracker.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "tracker": "github",
+                "treeSource": "github",
+                "repo": "owner/name",
+                "treeFile": ".issues/tree.md",
+                "treeMaxIssues": 300,
+                "treeLookbackDays": 36500,
+                "treeIncludeClosed": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+    env["GH_SHIM_LOG"] = str(log)
+    out = subprocess.run(
+        [pwsh_exe, "-NoProfile", "-File", str(skill / "scripts" / "sync-github-tree.ps1")],
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+        env=env,
+    )
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "treeLookbackDays" in out.stdout, out.stdout
+    assert ".issues/issue-tracker.json" in out.stdout, out.stdout
+    assert "1971-01-01" in out.stdout, out.stdout
+    assert not log.exists() or not log.read_text(encoding="utf-8").strip(), (
+        "gh was called before the pre-epoch guard fired"
+    )
 
 
 def test_no_tree_omits_tree_source(env: SimpleNamespace) -> None:

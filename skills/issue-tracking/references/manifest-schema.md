@@ -49,7 +49,7 @@ writes it after validating against this document. The companion renderer
 | `issueTemplateOverrides` | no | — | `local-markdown` only: map of issue type → template filename inside `issueTemplatesDir`; registers consumer templates that override the skill defaults per type ([issue-templates.md](issue-templates.md)) |
 | `checklistStatuses` | no | every live status: `["draft","backlog","todo","in-progress","in-review","blocked","open"]` | `local-markdown` only: issue statuses whose records must carry a written acceptance-criteria item. Settled statuses (`done`, `not-planned`, `duplicate`, `dropped`) are exempt by default; a repo may widen or narrow the set. Unknown status names fail the gate ([issue-templates.md](issue-templates.md), [issue-field-contract.md](issue-field-contract.md)) |
 | `treeMaxIssues` | `github`: no (always written) | `300` | cap applied after sorting |
-| `treeLookbackDays` | `github`: no (always written) | `365` | `createdAt` lookback in days, evaluated against the stored `asOf` — never the wall clock |
+| `treeLookbackDays` | `github`: no (always written) | `365` | `createdAt` lookback in days, evaluated against the stored `asOf` — never the wall clock. The composed anchor (`asOf` minus the days) must land on or after **1971-01-01**: GitHub's issue search silently returns 0 rows for a pre-epoch `created:>=` anchor, so both the writer and the sync refuse a lookback that reaches past it |
 | `treeIncludeClosed` | `github`: no (always written) | `true` | closed issues ship in the data; hiding them is a view toggle (JSON boolean) |
 | `treeMinPriority` | `github`: no | — | opt-in priority floor (tree grammar values `P0`–`P3`) |
 | `treeFreshnessHours` | `github`: no | absent = no freshness warning | advisory threshold in hours: the sync warns when the snapshot it replaces is older |
@@ -99,6 +99,15 @@ writes it after validating against this document. The companion renderer
   `treeIncludeClosed` (true) are always written for `github` — their schema
   defaults when the flags are absent; `treeMinPriority`, `treeFreshnessHours` and
   `issueQuery` are written only when supplied.
+- `treeLookbackDays` additionally must not compose a `created:>=` anchor before
+  **1971-01-01**. GitHub's issue search silently returns 0 rows for a pre-epoch
+  anchor — an empty tree that looks valid — so both enforcement points refuse
+  with the safe maximum in the message: `issue-tracker-init.ps1 -Apply` at write
+  time, and `sync-github-tree.ps1` offline before any `gh` call. The threshold is
+  empirical (probed with `gh issue list --search "created:>=<date>"` on a repo
+  whose issues are all from 2026): `created:>=1969-12-31` returns 0 rows while
+  `created:>=1970-01-01` returns an issue — the boundary is exactly the Unix
+  epoch, and 1971-01-01 keeps a one-year margin over it.
 - `issueTypes` must include `theme`: a theme IS an issue (ADR 0001), so a
   taxonomy that omits it cannot express the model. The writer refuses such a
   list rather than injecting the value, because a manifest must state what the

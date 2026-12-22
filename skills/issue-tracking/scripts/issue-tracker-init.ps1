@@ -425,6 +425,20 @@ if ($Tracker -eq 'github') {
             $errors += "$($githubParams[$name]) must be a positive integer"
         }
     }
+    # Pre-epoch guard (references/manifest-schema.md): GitHub's issue search
+    # silently returns 0 rows when the composed created:>=(now - days) anchor
+    # precedes the Unix epoch - an empty tree that looks valid. Empirical probe
+    # (gh issue list --search "created:>=<date>", issues all from 2026):
+    # 1969-12-31 -> [], 1970-01-01 -> an issue; the boundary is exactly
+    # 1970-01-01T00:00:00Z, so the threshold keeps a one-year margin:
+    # 1971-01-01. sync-github-tree.ps1 enforces the same threshold offline.
+    if ($PSBoundParameters.ContainsKey('TreeLookbackDays') -and $TreeLookbackDays -gt 0) {
+        $safeAnchorDate = [DateTimeOffset]::new(1971, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+        if ([DateTimeOffset]::UtcNow.AddDays(-[double]$TreeLookbackDays) -lt $safeAnchorDate) {
+            $maxSafeLookbackDays = [int][math]::Floor(([DateTimeOffset]::UtcNow - $safeAnchorDate).TotalDays)
+            $errors += "-TreeLookbackDays $TreeLookbackDays reaches back before 1971-01-01 - GitHub's issue search silently returns 0 rows for a pre-epoch created:>= anchor (an empty tree that looks valid); use -TreeLookbackDays <= $maxSafeLookbackDays"
+        }
+    }
     if ($PSBoundParameters.ContainsKey('IssueQuery')) {
         $libPath = Join-Path -Path $PSScriptRoot -ChildPath 'query-composition-lib.ps1'
         if (-not (Test-Path -LiteralPath $libPath)) {

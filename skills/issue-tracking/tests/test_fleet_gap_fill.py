@@ -27,7 +27,11 @@ existing test files; this file adds ONLY the items with no covering test:
    PATH (no network, no real gh): --state all in both treeIncludeClosed
    modes, the W3 type-vs-state split (is:issue + treeIncludeClosed=false ->
    zero closed rows), and count parity (GraphQL type:ISSUE_ADVANCED only,
-   never plain type:ISSUE, q == "( <list search> ) repo:... type:issue").
+   never plain type:ISSUE, q == "( <list search> ) repo:... type:issue");
+ - section 7b native-status pagination: with GH_SHIM_STATUS_PAGES=2 the
+   cursor loop fetches two shim pages (the second carrying c=page2), page-2
+   rows keep their native-mapped statuses, and the coverage warning stays
+   silent.
 
 Pattern reused from test_github_guard_and_hardening.py: copy the skill into
 tmp_path, shell out to pwsh -File from a throwaway repo; sync fixtures via
@@ -112,10 +116,35 @@ def main():
                 {"number": x["number"], "status": _native_status(x)}
                 for x in _select(q)
             ]
-            sys.stdout.write(json.dumps({
-                "pageInfo": {"hasNextPage": False, "endCursor": None},
-                "nodes": nodes,
-            }))
+            # Optional two-page mode (GH_SHIM_STATUS_PAGES=2; default 1 =
+            # single page, the long-standing behavior): the first call (no c=
+            # argument) serves the first half with hasNextPage true and
+            # endCursor "page2"; the c=page2 call serves the remainder with
+            # hasNextPage false - enough to observe sync 7b's cursor loop
+            # offline without touching existing tests.
+            pages = int(os.environ.get("GH_SHIM_STATUS_PAGES", "1") or "1")
+            cursor = ""
+            for a in args:
+                if a.startswith("c="):
+                    cursor = a[2:]
+            if pages >= 2 and len(nodes) > 1:
+                split = max(1, len(nodes) // 2)
+                if cursor == "page2":
+                    body = {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": nodes[split:],
+                    }
+                else:
+                    body = {
+                        "pageInfo": {"hasNextPage": True, "endCursor": "page2"},
+                        "nodes": nodes[:split],
+                    }
+            else:
+                body = {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": nodes,
+                }
+            sys.stdout.write(json.dumps(body))
             return
         sys.stdout.write(str(len(_select(q))))
         return
@@ -850,3 +879,83 @@ def test_temporal_query_keeps_ancient_issue_rendering(
     assert rnd.returncode == 0, rnd.stdout + rnd.stderr
     html = (repo / ".issues" / "tree.html").read_text(encoding="utf-8")
     assert "Two year old untouched" in row_titles(data_json(html))
+
+
+# --------------------------------------------------------------------------
+# 13. Section 7b pagination: GH_SHIM_STATUS_PAGES=2 splits the native-status
+#     search into two pages - the cursor loop must fetch BOTH (the second
+#     call carries c=page2), page-2 rows must keep their native-mapped
+#     statuses, and the coverage warning must stay silent
+# --------------------------------------------------------------------------
+
+def test_native_status_search_paginates_across_two_pages(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    env, _ = make_gh_shim(tmp_path)
+    env["GH_SHIM_LOG"] = str(tmp_path / "gh-status-pages.log")
+    env["GH_SHIM_STATUS_PAGES"] = "2"
+
+    def with_status(
+        issue: dict,
+        name: str,
+        key: str,
+        state: str = "OPEN",
+        reason: str | None = None,
+    ) -> dict:
+        issue = dict(issue)
+        issue["status"] = {
+            "name": name,
+            "category": {"key": key, "name": name, "state": state, "stateReason": reason},
+        }
+        return issue
+
+    # The shim serves the first half of _select() on page 1 (960-961) and the
+    # remainder on page 2 (962-964). Every page-2 status differs from the
+    # state/label approximation, so a broken cursor loop (page 2 never
+    # fetched) renders todo/todo/not-planned instead and raises the
+    # "no mappable native status" warning - both assertions bite.
+    issues = [
+        gh_issue(960, "Page theme", issue_type="Theme"),
+        gh_issue(961, "page one member", parent=960),
+        with_status(
+            gh_issue(962, "page two progress", parent=960), "In Progress", "in_progress"
+        ),
+        with_status(gh_issue(963, "page two blocked", parent=960), "Blocked", "blocked"),
+        with_status(
+            gh_issue(964, "page two finished", state="CLOSED", state_reason="NOT_PLANNED", parent=960),
+            "Done",
+            "completed",
+            state="CLOSED",
+            reason="NOT_PLANNED",
+        ),
+    ]
+    env["GH_SHIM_ISSUES"] = str(write_canned(tmp_path, issues))
+    repo = make_repo(tmp_path, manifest())
+    out = run_script(pwsh_exe, skill / "scripts" / "sync-github-tree.ps1", (), repo, env=env)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+    # (a) exactly two status-search calls; the second carries the cursor.
+    status_calls = [
+        c
+        for c in shim_calls(tmp_path / "gh-status-pages.log")
+        if c[:2] == ["api", "graphql"]
+        and any(a.startswith("query=") and "status{name" in a for a in c)
+    ]
+    assert len(status_calls) == 2, status_calls
+    assert any(a == "c=page2" for a in status_calls[1]), status_calls[1]
+
+    # (b) every row carries its native-mapped status, page 2 included.
+    tree = parse_tree(read_tree(repo))
+    rows = {r["id"]: r for r in tree["rows"]}
+    assert rows["0961"]["status"] == "todo", rows  # native Todo, page 1
+    assert rows["0962"]["status"] == "in-progress", rows  # native, page 2
+    assert rows["0963"]["status"] == "blocked", rows  # native, page 2
+    # 964 is CLOSED NOT_PLANNED: the native Done must win over the
+    # stateReason approximation (not-planned) - a page-2 miss shows it.
+    assert rows["0964"]["status"] == "done", rows
+
+    # (c) full coverage: the network fallback warning never fires.
+    assert "had no mappable native status" not in out.stdout, out.stdout
+
+    chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
+    assert chk.returncode == 0, chk.stdout + chk.stderr

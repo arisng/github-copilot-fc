@@ -38,6 +38,12 @@
         per-issue `status` (the PlanningStatus shape); absent = approximation.
         A native token that disagrees with the issue's state is discarded with
         a warning, and unmapped statuses fall back with one coverage warning.
+      - Pre-epoch lookback guard: BEFORE any gh call the script refuses a
+        treeLookbackDays whose anchor (asOf minus the days) precedes
+        1971-01-01 - GitHub's issue search silently returns 0 rows for a
+        pre-epoch created:>= anchor (an empty tree that looks valid and exits
+        0), so the manifest is fixed first (references/manifest-schema.md).
+        issue-tracker-init.ps1 -Apply enforces the same threshold.
       - Section (THEME) header fields come from the theme ISSUE: priority =
         best labeled priority across the theme and its shown members (none when
         nothing is labeled), status = open when any of them is live, else a
@@ -374,6 +380,21 @@ $treeLabel = $treePath -replace '\\', '/'
 # --- 3. asOf anchor (the ONE wall-clock read, sketch 1.4) ---------------------
 
 $asOf = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+
+# Pre-epoch guard: refuse BEFORE any gh/network call. GitHub's issue search
+# silently returns 0 rows when the composed created:>=(asOf - treeLookbackDays)
+# anchor precedes the Unix epoch - an empty tree that looks valid and exits 0.
+# Empirical probe (gh issue list --search "created:>=<date>" on a repo whose
+# issues are all from 2026): 1969-12-31 -> [], 1970-01-01 -> an issue; the
+# boundary is exactly 1970-01-01T00:00:00Z (the anchor becomes a Unix
+# timestamp), so the threshold keeps a one-year margin: 1971-01-01.
+# issue-tracker-init.ps1 -Apply enforces the same threshold at write time.
+$safeAnchorEpoch = [DateTimeOffset]::new(1971, 1, 1, 0, 0, 0, [TimeSpan]::Zero).ToUnixTimeSeconds()
+if (($asOf - ([int64]$treeLookbackDays * 86400)) -lt $safeAnchorEpoch) {
+    $maxSafeLookbackDays = [int64][math]::Floor(($asOf - $safeAnchorEpoch) / 86400)
+    "sync-github-tree: treeLookbackDays in .issues/issue-tracker.json ($treeLookbackDays days) composes a created:>= anchor before 1971-01-01 - GitHub's issue search silently returns 0 rows for a pre-epoch anchor (an empty tree that looks valid, exit 0); fix treeLookbackDays in .issues/issue-tracker.json to <= $maxSafeLookbackDays (or remove it for the 365-day default)"
+    exit 1
+}
 
 if ($PSBoundParameters.ContainsKey('Preset') -and @($Preset).Count -eq 0) {
     # An explicitly empty list means every preset (the CLI arrives as one comma-joined string).
