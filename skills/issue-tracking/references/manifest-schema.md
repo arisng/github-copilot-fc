@@ -1,8 +1,11 @@
-# `.github/issue-tracker.json` — manifest schema (owned by the issue-tracking skill)
+# `.issues/issue-tracker.json` — manifest schema (owned by the issue-tracking skill)
 
-One manifest per repo, at **`.github/issue-tracker.json`** (repo root). It is the
+One manifest per repo, at **`.issues/issue-tracker.json`** (repo root). It is the
 tracker contract: SKILL.md step 0 reads it to route triage, and
 `scripts/issue-tree.ps1` reads `issuesDir` / `treeFile` / `archiveDir` from it.
+It lives beside the store it describes; a legacy `.github/issue-tracker.json` is
+refused by every script with the move command — the migration is one `git mv`,
+step by step in [migration.md](migration.md).
 
 **Ownership:** this skill owns the schema. Other tooling may *read* the manifest;
 only this skill's scripts define or extend its fields. The manifest is created on
@@ -44,7 +47,7 @@ writes it after validating against this document. The companion renderer
 | `issueTypes` | no | `["task","bug","feature","theme"]` | replaces the shipped `type` taxonomy wholesale — the classification vocabulary (GitHub's native issue type field, not a label). Must include `theme` — a theme IS an issue ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)). Lowercase kebab-case, unique, max 25 (GitHub's ceiling). **Both GitHub-shaped trackers** (`local-markdown`, `github`); rejected for `azure-devops` |
 | `issueTemplatesDir` | no | `.github/ISSUE_TEMPLATE` | `local-markdown` only: consumer dir holding custom issue templates (industry-conventional GitHub template location) |
 | `issueTemplateOverrides` | no | — | `local-markdown` only: map of issue type → template filename inside `issueTemplatesDir`; registers consumer templates that override the skill defaults per type ([issue-templates.md](issue-templates.md)) |
-| `checklistStatuses` | no | `["open","in-progress","blocked"]` | `local-markdown` only: issue statuses whose records must carry a written acceptance-criteria item. Settled statuses (`done`, `dropped`) are exempt by default; a repo may widen or narrow the set. Unknown status names fail the gate ([issue-templates.md](issue-templates.md)) |
+| `checklistStatuses` | no | every live status: `["draft","backlog","todo","in-progress","in-review","blocked","open"]` | `local-markdown` only: issue statuses whose records must carry a written acceptance-criteria item. Settled statuses (`done`, `not-planned`, `duplicate`, `dropped`) are exempt by default; a repo may widen or narrow the set. Unknown status names fail the gate ([issue-templates.md](issue-templates.md), [issue-field-contract.md](issue-field-contract.md)) |
 | `treeMaxIssues` | `github`: no (always written) | `300` | cap applied after sorting |
 | `treeLookbackDays` | `github`: no (always written) | `365` | `createdAt` lookback in days, evaluated against the stored `asOf` — never the wall clock |
 | `treeIncludeClosed` | `github`: no (always written) | `true` | closed issues ship in the data; hiding them is a view toggle (JSON boolean) |

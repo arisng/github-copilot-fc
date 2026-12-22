@@ -64,7 +64,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
     repo = tmp_path / "repo"
     (repo / ".issues").mkdir(parents=True)
     (repo / ".github").mkdir()
-    (repo / ".github" / "issue-tracker.json").write_text(
+    (repo / ".issues" / "issue-tracker.json").write_text(
         json.dumps(LOCAL_MANIFEST), encoding="utf-8"
     )
 

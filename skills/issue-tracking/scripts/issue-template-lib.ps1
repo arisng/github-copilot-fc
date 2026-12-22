@@ -6,7 +6,7 @@
 #   - the store frontmatter contract (core fields, link fields, enums);
 #   - the template vocabulary and template self-validation;
 #   - registry resolution (skill defaults + consumer overrides registered in
-#     .github/issue-tracker.json via issueTemplatesDir/issueTemplateOverrides);
+#     .issues/issue-tracker.json via issueTemplatesDir/issueTemplateOverrides);
 #   - per-issue template conformance (fields + required body sections).
 #
 # Dot-sourced by issue-tree.ps1 (enforcement), issue-template.ps1 (CLI) and
@@ -14,7 +14,22 @@
 # display labels; this library never resolves locations on its own.
 
 # --- Store contract (template-independent; the tree grammar depends on it) ---
-$issueValidStatus = @('open', 'in-progress', 'blocked', 'done', 'dropped')
+# Statuses follow the shared issue contract (references/issue-field-contract.md):
+# GitHub's native planning statuses are canonical, `blocked` is the one
+# sanctioned local extension (GitHub realizes it as a `blocked` label), and the
+# pre-3.0 values `open`/`dropped` stay accepted as legacy aliases (open -> todo,
+# dropped -> not-planned) so an existing store keeps passing the gate.
+$issueCanonicalStatus = @('draft', 'backlog', 'todo', 'in-progress', 'in-review', 'blocked', 'done', 'not-planned', 'duplicate')
+$issueLegacyStatus = @('open', 'dropped')
+$issueValidStatus = @($issueCanonicalStatus) + @($issueLegacyStatus)
+# Live = not closed: every status that still owes acceptance criteria and counts
+# as remaining work in the theme-completion rule. Settled = closed; only `done`
+# completes work - not-planned/duplicate/dropped close it without completing,
+# so they leave the completion denominator.
+$issueLiveStatus = @('draft', 'backlog', 'todo', 'in-progress', 'in-review', 'blocked', 'open')
+$issueSettledStatus = @('done', 'not-planned', 'duplicate', 'dropped')
+$issueCompletedStatus = @('done')
+$issueExcludedStatus = @('not-planned', 'duplicate', 'dropped')
 $issueValidPriority = @('P0', 'P1', 'P2', 'P3')
 
 # --- Taxonomy: `type` is classification, grouping is a LABEL ------------------
@@ -38,13 +53,20 @@ $issueTaxonomyMaxTypes = 25   # GitHub's per-owner issue-type ceiling
 # Kept for callers that only need the defaults (issue-template.ps1 -List/Show).
 $issueValidType = $issueDefaultTypes
 
-# Core frontmatter fields every issue must carry. Link fields are the tree
-# relations every issue may carry. `labels` mirrors GitHub's label set and
-# carries no grouping meaning; it is optional (an unlabelled issue has none).
-# Templates extend this per type via their requiredFields/optionalFields lists -
-# never by replacing the core.
-$issueCoreFields = @('id', 'title', 'status', 'priority', 'type', 'created', 'labels')
+# Core frontmatter fields every issue may carry (id/title/status/priority/type/
+# created are required; labels/milestone/development/relationships are optional
+# shared-contract fields - references/issue-field-contract.md). Link fields are
+# the tree relations every issue may carry. `labels` mirrors GitHub's label set
+# and carries no grouping meaning; `milestone` mirrors GitHub's milestone title;
+# `development` lists linked pull requests; `relationships` carries typed links
+# to other issues. Templates extend this per type via their
+# requiredFields/optionalFields lists - never by replacing the core.
+$issueCoreFields = @('id', 'title', 'status', 'priority', 'type', 'created', 'labels', 'milestone', 'development', 'relationships')
 $issueLinkFields = @('theme', 'parent', 'order')
+# Typed relations for the `relationships` field: <relation>:<NNNN> entries.
+# GitHub realizes these as typed issue links (blocked-by/blocking, related,
+# duplicate); a file store has no timeline, so the relation lives in frontmatter.
+$issueRelationshipTypes = @('relates-to', 'blocked-by', 'duplicates')
 
 # --- Template frontmatter vocabulary (references/issue-templates.md) ---------
 # GitHub-conventional metadata keys (name/about/title/labels/assignees),
@@ -59,13 +81,14 @@ $issueTemplateKeys = @($issueTemplateMetaKeys) + @($issueTemplateStampKeys) + @(
 # '- [x] text'. An empty box is not a written criterion, so it does not count.
 $issueChecklistItemPattern = '^\s*[-*+][ \t]+\[[ xX]\][ \t]+(.+)$'
 
-# Acceptance criteria are owed by work that is still live: `open`,
-# `in-progress` and `blocked` issues must carry a written criterion, while
-# `done`/`dropped` records are exempt (their outcome is already settled, and
-# inventing criteria after the fact produces fiction rather than evidence).
-# A manifest may replace this set with `checklistStatuses`; any other status
-# value, and a missing status, stays enforced (fail closed).
-$issueChecklistStatuses = @('open', 'in-progress', 'blocked')
+# Acceptance criteria are owed by work that is still live: every non-closed
+# status (draft, backlog, todo, in-progress, in-review, blocked - plus the
+# legacy alias open) must carry a written criterion, while settled records
+# (done, not-planned, duplicate, dropped) are exempt (their outcome is already
+# settled, and inventing criteria after the fact produces fiction rather than
+# evidence). A manifest may replace this set with `checklistStatuses`; any other
+# status value, and a missing status, stays enforced (fail closed).
+$issueChecklistStatuses = @($issueLiveStatus)
 
 function Test-IssueChecklistText {
     # A copied template placeholder ('<observable outcome>', 'TBD', '...') is not
@@ -156,8 +179,8 @@ function Get-IssueTypeTaxonomy {
 
 function Get-IssueChecklistStatuses {
     # Resolves the acceptance-criteria status scope: the skill default
-    # (open/in-progress/blocked), replaced wholesale by the manifest's
-    # `checklistStatuses` array when present. Returns
+    # (every live status - see $issueChecklistStatuses), replaced wholesale by
+    # the manifest's `checklistStatuses` array when present. Returns
     # @{ Statuses = string[]; Errors = string[] }.
     # Every entry must be a known status: an unknown value would silently
     # narrow the gate (a typo would disable enforcement for the statuses the
@@ -335,6 +358,45 @@ function ConvertTo-StringList {
         if (-not [string]::IsNullOrWhiteSpace($item)) { $items.Add($item) }
     }
     return $items.ToArray()
+}
+
+function Test-IssueDevelopmentRef {
+    # One `development` entry: a pull-request URL or an owner/repo#N ref (the
+    # two shapes a GitHub development link and a cross-repo PR cite).
+    param([string]$Ref)
+    if ([string]::IsNullOrWhiteSpace($Ref)) { return $false }
+    if ($Ref -match '^https?://\S+$') { return $true }
+    if ($Ref -match '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#\d+$') { return $true }
+    return $false
+}
+
+function Get-IssueRelationshipPairs {
+    # Parses the `relationships` value: a comma list of <relation>:<NNNN>
+    # entries. Returns @{ Pairs = array of @{ Relation; Target }; Errors = [] }.
+    # Malformed entries are reported, never dropped - a typed link the gate
+    # cannot see is a link that silently rots.
+    param([string]$Value)
+    $pairs = @()
+    $errors = @()
+    foreach ($entry in @(ConvertTo-StringList -Value $Value)) {
+        $parts = $entry -split ':', 2
+        if ($parts.Count -ne 2) {
+            $errors += "'$entry' must look like <relation>:<NNNN> (relations: $($issueRelationshipTypes -join ', '))"
+            continue
+        }
+        $relation = $parts[0].Trim().ToLowerInvariant()
+        $target = $parts[1].Trim()
+        if ($issueRelationshipTypes -notcontains $relation) {
+            $errors += "'$entry' names unknown relation '$($parts[0].Trim())' (relations: $($issueRelationshipTypes -join ', '))"
+            continue
+        }
+        if ($target -notmatch '^\d{4}$') {
+            $errors += "'$entry' target '$target' is not a 4-digit issue id"
+            continue
+        }
+        $pairs += @{ Relation = $relation; Target = $target }
+    }
+    return @{ Pairs = $pairs; Errors = $errors }
 }
 
 function ConvertTo-IssueTemplate {

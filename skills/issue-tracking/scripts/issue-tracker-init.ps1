@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Bootstraps .github/issue-tracker.json - the manifest schema owned by the
+    Bootstraps .issues/issue-tracker.json - the manifest schema owned by the
     issue-tracking skill (schema: ../references/manifest-schema.md).
 
 .DESCRIPTION
@@ -16,8 +16,10 @@
                Remote URLs are sanitized (userinfo such as user@ or user:token@ is
                stripped) before printing - credentials never reach the manifest.
       -Apply   validate the supplied fields against the schema and write
-               .github/issue-tracker.json; refuses to overwrite an existing
-               manifest unless -Force is given. The github-only tree fields
+               .issues/issue-tracker.json; refuses to overwrite an existing
+               manifest unless -Force is given (a legacy
+               .github/issue-tracker.json is refused with migration
+               instructions - references/migration.md). The github-only tree fields
                (treeSource, limits, issueQuery) are checked per
                references/manifest-schema.md; issueQuery runs through
                scripts/query-composition-lib.ps1 (the reject list). The
@@ -38,9 +40,11 @@
                Every configured type must resolve to a template (shipped
                default or registered override).
                -ChecklistStatuses <status,...> sets the acceptance-criteria
-               scope, replacing the shipped default (open, in-progress,
-               blocked); a -Force rewrite carries a persisted list over.
-               Settled statuses (done, dropped) are exempt by default so a
+               scope, replacing the shipped default (every live status: draft,
+               backlog, todo, in-progress, in-review, blocked, plus the legacy
+               alias open); a -Force rewrite carries a persisted list over.
+               Closed statuses (done, not-planned, duplicate, dropped) are
+               exempt by default so a
                legacy store needs no backfill of finished work, and an entry
                that is not a known status fails rather than silently
                narrowing the rule.
@@ -79,8 +83,8 @@ param(
     [string[]]$IssueTemplateOverride,
     [string[]]$IssueTypes,
     # Acceptance-criteria scope: which issue statuses must carry a written
-    # criterion. Omit to keep the shipped default
-    # (open,in-progress,blocked); a settled status may be added back in.
+    # criterion. Omit to keep the shipped default (every live status - see
+    # $issueChecklistStatuses); a closed status may be added back in.
     [string[]]$ChecklistStatuses,
     [string]$Repo,
     [string]$Org,
@@ -111,7 +115,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path -Path $PSScriptRoot -ChildPath 'issue-template-lib.ps1')
 
 $validTrackers = @('local-markdown', 'github', 'azure-devops')
-$manifestRel = '.github/issue-tracker.json'
+$manifestRel = '.issues/issue-tracker.json'
+$legacyManifestRel = '.github/issue-tracker.json'
 $defaultTreeScript = '~/.agents/skills/issue-tracking/scripts/issue-tree.ps1'
 # treeFile is no longer local-markdown-only: github accepts it too
 # (manifest-schema.md); issuesDir/archiveDir stay store-only.
@@ -353,6 +358,10 @@ if ($Probe) {
     }
     else {
         "MANIFEST|absent|$manifestRel"
+        if (Test-Path -LiteralPath $legacyManifestRel) {
+            "MANIFEST|legacy|$legacyManifestRel"
+            "MIGRATE|git mv $legacyManifestRel $manifestRel"
+        }
     }
     $skipDirs = @('.git', 'node_modules', 'bin', 'obj')
     foreach ($dir in (Get-ChildItem -LiteralPath . -Directory -Force | Where-Object { $skipDirs -notcontains $_.Name })) {
@@ -661,6 +670,11 @@ if ($Tracker -eq 'local-markdown') {
 
 if ((Test-Path -LiteralPath $manifestRel) -and -not $Force) {
     $errors += "$manifestRel already exists - re-run with -Force to replace it"
+}
+if (-not (Test-Path -LiteralPath $manifestRel) -and (Test-Path -LiteralPath $legacyManifestRel)) {
+    # Fail closed with the migration, never write a second manifest beside a
+    # legacy one - two manifests is exactly the split-brain this move prevents.
+    $errors += "legacy manifest at $legacyManifestRel - migrate it first: New-Item -ItemType Directory -Force .issues; git mv $legacyManifestRel $manifestRel (issue-tracking skill, references/migration.md)"
 }
 
 if ($errors.Count -gt 0) {

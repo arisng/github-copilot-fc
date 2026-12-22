@@ -5,7 +5,7 @@ title: ""
 labels: []
 assignees: []
 type: bug
-status: open
+status: todo
 priority: P2
 checklistSections: Acceptance Criteria
 ---

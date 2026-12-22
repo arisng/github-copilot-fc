@@ -4,7 +4,7 @@
     reserves the next NNNN id atomically, manages outstanding reservations.
 
 .DESCRIPTION
-    Scope: ONLY the local-markdown tracker. Requires .github/issue-tracker.json
+    Scope: ONLY the local-markdown tracker. Requires .issues/issue-tracker.json
     with tracker=local-markdown (skill step 0 bootstraps it) and an existing
     issuesDir; refuses anything else.
 
@@ -54,9 +54,13 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path -Path $PSScriptRoot -ChildPath 'issue-id-lib.ps1')
 
-$manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
+$manifestPath = Join-Path -Path '.issues' -ChildPath 'issue-tracker.json'
 if (-not (Test-Path -LiteralPath $manifestPath)) {
-    "issue-id: no .github/issue-tracker.json - bootstrap the manifest first (issue-tracking skill, step 0)"
+    if (Test-Path -LiteralPath (Join-Path -Path '.github' -ChildPath 'issue-tracker.json')) {
+        "issue-id: legacy manifest at .github/issue-tracker.json - migrate it first: New-Item -ItemType Directory -Force .issues; git mv .github/issue-tracker.json .issues/issue-tracker.json (issue-tracking skill, references/migration.md)"
+        exit 1
+    }
+    "issue-id: no .issues/issue-tracker.json - bootstrap the manifest first (issue-tracking skill, step 0)"
     exit 1
 }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json

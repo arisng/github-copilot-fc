@@ -16,9 +16,15 @@
   --border: #e2e7ee;
   --accent: #2563eb;
   --st-open: #2563eb;
+  --st-draft: #64748b;
+  --st-backlog: #7c3aed;
+  --st-todo: #0284c7;
   --st-in-progress: #d97706;
+  --st-in-review: #0891b2;
   --st-blocked: #dc2626;
   --st-done: #16a34a;
+  --st-not-planned: #94a3b8;
+  --st-duplicate: #db2777;
   --st-dropped: #94a3b8;
   --p0: #dc2626;
   --p1: #ea580c;
@@ -37,9 +43,15 @@
     --border: #26303d;
     --accent: #60a5fa;
     --st-open: #60a5fa;
+    --st-draft: #94a3b8;
+    --st-backlog: #a78bfa;
+    --st-todo: #38bdf8;
     --st-in-progress: #fbbf24;
+    --st-in-review: #22d3ee;
     --st-blocked: #f87171;
     --st-done: #4ade80;
+    --st-not-planned: #94a3b8;
+    --st-duplicate: #f472b6;
     --st-dropped: #94a3b8;
     --p0: #f87171;
     --p1: #fb923c;
@@ -166,9 +178,15 @@ section.theme.collapsed .rows { display: none; }
 .row .parent a { color: var(--muted); text-decoration: none; }
 .row .parent a:hover { color: var(--accent); text-decoration: underline; }
 .badge.st-open { color: var(--st-open); border-color: color-mix(in srgb, var(--st-open) 45%, transparent); }
+.badge.st-draft { color: var(--st-draft); border-color: color-mix(in srgb, var(--st-draft) 45%, transparent); }
+.badge.st-backlog { color: var(--st-backlog); border-color: color-mix(in srgb, var(--st-backlog) 45%, transparent); }
+.badge.st-todo { color: var(--st-todo); border-color: color-mix(in srgb, var(--st-todo) 45%, transparent); }
 .badge.st-in-progress { color: var(--st-in-progress); border-color: color-mix(in srgb, var(--st-in-progress) 45%, transparent); }
+.badge.st-in-review { color: var(--st-in-review); border-color: color-mix(in srgb, var(--st-in-review) 45%, transparent); }
 .badge.st-blocked { color: var(--st-blocked); border-color: color-mix(in srgb, var(--st-blocked) 45%, transparent); }
 .badge.st-done { color: var(--st-done); border-color: color-mix(in srgb, var(--st-done) 45%, transparent); }
+.badge.st-not-planned { color: var(--st-not-planned); border-color: color-mix(in srgb, var(--st-not-planned) 45%, transparent); }
+.badge.st-duplicate { color: var(--st-duplicate); border-color: color-mix(in srgb, var(--st-duplicate) 45%, transparent); }
 .badge.st-dropped { color: var(--st-dropped); border-color: color-mix(in srgb, var(--st-dropped) 45%, transparent); }
 .empty {
   background: var(--panel); border: 1px dashed var(--border); border-radius: 10px;
@@ -260,7 +278,13 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     return preset === DATA ? DATA : preset;
   }
 
-  var STATUSES = ["open", "in-progress", "blocked", "done", "dropped"];
+  // Canonical statuses first (shared contract, references/issue-field-contract.md),
+  // then the legacy aliases a pre-3.0 snapshot may still carry.
+  var STATUSES = ["draft", "backlog", "todo", "in-progress", "in-review", "blocked",
+                  "done", "not-planned", "duplicate", "open", "dropped"];
+  // Settled = closed: done completes the work; not-planned/duplicate/dropped
+  // close it without completing (they leave the completion denominator).
+  var CLOSED_STATUSES = ["done", "not-planned", "duplicate", "dropped"];
   var PRIOS = ["P0", "P1", "P2", "P3"];
   var state = { q: "", status: new Set(), prio: new Set(), collapsed: new Set(), hideClosed: false };
   var nodesById = {};          // id -> {row, section?} for deep links
@@ -284,7 +308,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     if (isNaN(d.getTime())) return "";
     return d.toISOString().slice(0, 10);
   }
-  // Closed rows in the data (issue rows with status done/dropped; theme rows
+  // Closed rows in the data (issue rows with a settled status; theme rows
   // excluded - #count counts issue rows). Drives the banner's conditional
   // "closed: K shown" clause and whether the hide-closed toggle is offered:
   // with K = 0 (cap crowd-out) the toggle would be a no-op, so - same
@@ -294,7 +318,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     closedRowCount = 0;
     (function countClosedRows(nodes) {
       (nodes || []).forEach(function (n) {
-        if (n.status === "done" || n.status === "dropped") closedRowCount++;
+        if (CLOSED_STATUSES.indexOf(n.status) !== -1) closedRowCount++;
         countClosedRows(n.children);
       });
     })((view.themes || []).map(function (t) { return t.children || []; })
@@ -365,7 +389,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     })();
 
     // Conditional K>0 segment (§1.6, appended outside the builder): shown only
-    // when the shipped data contains rows with status done/dropped; at K = 0
+    // when the shipped data contains rows with a settled status; at K = 0
     // (cap crowd-out) the clause stays absent so the banner never promises a
     // control the view does not offer.
     (function appendClosedClause() {
@@ -447,18 +471,26 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     }
 
     // Completion progress for a theme = status breakdown of its whole subtree
-    // (the theme row itself is not counted; dropped is tracked but excluded from
-    // the percentage denominator - it is not remaining work).
+    // (the theme row itself is not counted; statuses closed without completing
+    // - not-planned, duplicate, dropped - are tracked but excluded from the
+    // percentage denominator - they are not remaining work).
     function subtreeStats(node) {
-      var s = { total: 0, done: 0, open: 0, inprogress: 0, blocked: 0, dropped: 0 };
+      var s = { total: 0, done: 0, draft: 0, backlog: 0, todo: 0, inprogress: 0,
+                inreview: 0, blocked: 0, open: 0, notplanned: 0, duplicate: 0, dropped: 0 };
       (function walk(n) {
         (n.children || []).forEach(function (c) {
           s.total++;
           if (c.status === "done") s.done++;
+          else if (c.status === "draft") s.draft++;
+          else if (c.status === "backlog") s.backlog++;
+          else if (c.status === "todo") s.todo++;
           else if (c.status === "in-progress") s.inprogress++;
+          else if (c.status === "in-review") s.inreview++;
           else if (c.status === "blocked") s.blocked++;
+          else if (c.status === "not-planned") s.notplanned++;
+          else if (c.status === "duplicate") s.duplicate++;
           else if (c.status === "dropped") s.dropped++;
-          else s.open++;
+          else s.open++;          // legacy `open`, and anything unknown
           walk(c);
         });
       })(node);
@@ -477,9 +509,11 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
       head.appendChild(t);
 
       // Completion progress: stacked status bar + percentage of countable issues
-      // (done / total-minus-dropped) with a full breakdown in the tooltip.
+      // (done / total-minus-closed-without-completing) with a full breakdown in
+      // the tooltip.
       var stats = subtreeStats(theme);
-      var denom = stats.total - stats.dropped;
+      var excluded = stats.notplanned + stats.duplicate + stats.dropped;
+      var denom = stats.total - excluded;
       var pct = denom <= 0 ? 100 : Math.round(stats.done * 100 / denom);
       var pwrap = el("span", "pwrap");
       if (pct >= 100) pwrap.classList.add("complete");
@@ -490,10 +524,13 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
       bar.setAttribute("aria-valuenow", String(pct));
       bar.setAttribute("aria-label", "completion for theme " + theme.id);
       bar.title = stats.total + " issues: " + stats.done + " done, " + stats.inprogress +
-        " in progress, " + stats.blocked + " blocked, " + stats.open + " open" +
-        (stats.dropped ? ", " + stats.dropped + " dropped" : "");
-      [["done", stats.done], ["in-progress", stats.inprogress], ["blocked", stats.blocked],
-       ["open", stats.open], ["dropped", stats.dropped]].forEach(function (seg) {
+        " in progress, " + stats.inreview + " in review, " + stats.blocked + " blocked, " +
+        (stats.todo + stats.open) + " todo, " + stats.draft + " draft, " + stats.backlog +
+        " backlog" + (excluded ? ", " + excluded + " closed without completing" : "");
+      [["done", stats.done], ["in-progress", stats.inprogress], ["in-review", stats.inreview],
+       ["blocked", stats.blocked], ["todo", stats.todo], ["open", stats.open],
+       ["backlog", stats.backlog], ["draft", stats.draft], ["not-planned", stats.notplanned],
+       ["duplicate", stats.duplicate], ["dropped", stats.dropped]].forEach(function (seg) {
         if (seg[1] <= 0) return;
         var i = el("i");
         i.style.width = (seg[1] * 100 / stats.total) + "%";
@@ -503,7 +540,7 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
       pwrap.appendChild(bar);
       var pctEl = el("span", "pct", pct + "%");
       pctEl.title = stats.done + " of " + denom + " countable issues done" +
-        (stats.dropped ? " (" + stats.dropped + " dropped excluded)" : "");
+        (excluded ? " (" + excluded + " closed without completing excluded)" : "");
       pwrap.appendChild(pctEl);
       head.appendChild(pwrap);
 
@@ -546,10 +583,10 @@ footer code { background: var(--panel); border: 1px solid var(--border); border-
     return (node.id + " " + node.title).toLowerCase().indexOf(q) !== -1;
   }
   function dimHit(node) {
-    // Exclusive hide-closed: closed rows (done/dropped) fail here, but a
+    // Exclusive hide-closed: closed rows (settled statuses) fail here, but a
     // closed parent of visible open children still shows as context because
     // "show = ownMatch || childAny" below keeps it on screen.
-    if (state.hideClosed && (node.status === "done" || node.status === "dropped")) return false;
+    if (state.hideClosed && CLOSED_STATUSES.indexOf(node.status) !== -1) return false;
     if (state.status.size && !state.status.has(node.status)) return false;
     if (state.prio.size && !state.prio.has(node.priority)) return false;
     return true;

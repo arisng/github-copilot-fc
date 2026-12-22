@@ -5,7 +5,7 @@ title: ""
 labels: []
 assignees: []
 type: task
-status: open
+status: todo
 priority: P2
 checklistSections: Acceptance Criteria
 ---

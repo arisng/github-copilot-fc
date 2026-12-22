@@ -89,7 +89,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
     def run(*args: str) -> subprocess.CompletedProcess:
         return run_script(pwsh_exe, skill / "scripts" / "issue-tracker-init.ps1", args, repo)
 
-    ns = SimpleNamespace(run=run, repo=repo, manifest=repo / ".github" / "issue-tracker.json")
+    ns = SimpleNamespace(run=run, repo=repo, manifest=repo / ".issues" / "issue-tracker.json")
 
     def read() -> dict:
         return json.loads(ns.manifest.read_text(encoding="utf-8"))
@@ -229,7 +229,7 @@ def test_azure_devops_rejects_tree_file_and_issue_query(env: SimpleNamespace) ->
 def test_local_markdown_path_unchanged(env: SimpleNamespace) -> None:
     out = env.run("-Apply", "-Tracker", "local-markdown")
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "wrote .github/issue-tracker.json (tracker=local-markdown, store=.issues)" in out.stdout
+    assert "wrote .issues/issue-tracker.json (tracker=local-markdown, store=.issues)" in out.stdout
     m = env.read()
     assert m["tracker"] == "local-markdown"
     assert m["issuesDir"] == ".issues"

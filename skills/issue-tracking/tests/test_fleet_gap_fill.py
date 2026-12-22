@@ -156,10 +156,9 @@ def manifest(**overrides) -> dict:
 
 def make_repo(tmp_path: Path, m: dict, tree: str | None = None, name: str = "repo") -> Path:
     repo = tmp_path / name
-    (repo / ".github").mkdir(parents=True)
-    (repo / ".github" / "issue-tracker.json").write_text(json.dumps(m), encoding="utf-8")
+    (repo / ".issues").mkdir(parents=True)
+    (repo / ".issues" / "issue-tracker.json").write_text(json.dumps(m), encoding="utf-8")
     if tree is not None:
-        (repo / ".issues").mkdir()
         (repo / ".issues" / "tree.md").write_text(tree, encoding="utf-8")
     return repo
 
@@ -521,7 +520,7 @@ def test_banner_omits_closed_clause_at_cap_with_zero_closed_rows(
     tree = parse_tree(read_tree(repo))
     assert tree["summary"]["issues"] == 300, tree["summary"]  # at cap
     assert tree["summary"]["total"] == 301, tree["summary"]  # cap+1 floor
-    assert {r["status"] for r in tree["rows"]} == {"open"}, "zero closed rows"
+    assert {r["status"] for r in tree["rows"]} == {"todo"}, "zero closed rows"
 
     rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
     assert rnd.returncode == 0, rnd.stdout + rnd.stderr
@@ -577,7 +576,7 @@ def test_open_child_of_closed_parent_survives_the_cap(
     # as the hint), ahead of its closed parent.
     assert [r["id"] for r in tree["rows"]] == ["0952", "0951"], tree["rows"]
     assert rows["0952"]["depth"] == 0 and rows["0952"]["parent"] == "0951"
-    assert rows["0952"]["status"] == "open"
+    assert rows["0952"]["status"] == "todo"
     assert tree["summary"]["issues"] == 2, tree["summary"]
 
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
@@ -673,7 +672,7 @@ def test_gh_type_state_split_yields_zero_closed_rows(
     tree = parse_tree(read_tree(repo))
     assert tree["filter"] is not None and "is:open" in tree["filter"], tree["filter"]
     assert {r["id"] for r in tree["rows"]} == {"0971"}, tree["rows"]
-    assert {r["status"] for r in tree["rows"]} == {"open"}, tree["rows"]
+    assert {r["status"] for r in tree["rows"]} == {"todo"}, tree["rows"]
     assert tree["summary"]["issues"] == 1, tree["summary"]
 
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")

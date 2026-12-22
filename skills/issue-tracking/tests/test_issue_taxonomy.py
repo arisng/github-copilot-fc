@@ -77,7 +77,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
     def manifest(**extra) -> None:
         data = dict(LOCAL_MANIFEST)
         data.update(extra)
-        (repo / ".github" / "issue-tracker.json").write_text(json.dumps(data), encoding="utf-8")
+        (repo / ".issues" / "issue-tracker.json").write_text(json.dumps(data), encoding="utf-8")
 
     def run(script: str, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -169,7 +169,7 @@ def test_writer_writes_only_a_non_default_taxonomy(env: SimpleNamespace) -> None
     # A default-taxonomy repo keeps a minimal manifest.
     out = env.run("issue-tracker-init.ps1", "-Apply", "-Tracker", "local-markdown", "-Force")
     assert out.returncode == 0, out.stdout + out.stderr
-    m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    m = json.loads((env.repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert "issueTypes" not in m
 
     out = env.run(
@@ -177,7 +177,7 @@ def test_writer_writes_only_a_non_default_taxonomy(env: SimpleNamespace) -> None
         "-Force", "-IssueTypes", "task,bug,feature,theme,epic",
     )
     assert out.returncode == 0, out.stdout + out.stderr
-    m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    m = json.loads((env.repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert m["issueTypes"] == ["task", "bug", "feature", "theme", "epic"]
 
 
@@ -190,7 +190,7 @@ def test_force_rewrite_carries_the_taxonomy_over(env: SimpleNamespace) -> None:
     # A minimal rewrite must not strip the configured taxonomy.
     second = env.run("issue-tracker-init.ps1", "-Apply", "-Tracker", "local-markdown", "-Force")
     assert second.returncode == 0, second.stdout + second.stderr
-    m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    m = json.loads((env.repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert m["issueTypes"] == ["task", "bug", "theme", "root"]
 
 

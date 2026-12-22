@@ -5,7 +5,7 @@ it names the stage each file owns, so a question about *what runs* is answered
 here instead of by scanning 800-line scripts.
 
 ```text
-                         .github/issue-tracker.json   (the contract: tracker, issueTypes, dirs, limits)
+                         .issues/issue-tracker.json   (the contract: tracker, issueTypes, dirs, limits)
                                      |
         +----------------------------+----------------------------+
         |                            |                            |

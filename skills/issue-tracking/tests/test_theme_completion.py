@@ -90,7 +90,7 @@ def make_store(tmp_path: Path, theme_status: str, children: list[tuple[str, str]
     store = repo / ".issues"
     store.mkdir(parents=True)
     (repo / ".github").mkdir()
-    (repo / ".github" / "issue-tracker.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    (repo / ".issues" / "issue-tracker.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
     (store / "0001-sample-theme.md").write_text(
         issue_doc("0001", type="theme", status=theme_status), encoding="utf-8"
     )
@@ -119,7 +119,8 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
         (
             "open",
             [("a", "done"), ("b", "done")],
-            "theme is 100% complete (2 of 2 child issues done) but status is 'open' - set 'status: done'",
+            "theme is 100% complete (2 of 2 child issues done) but status is 'open' - "
+            "set a settled status ('done', 'not-planned', 'duplicate' or 'dropped')",
         ),
         (
             "in-progress",
@@ -129,7 +130,8 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
         (
             "open",
             [("a", "dropped"), ("b", "dropped")],
-            "theme is 100% complete (every child is dropped) but status is 'open'",
+            "theme is 100% complete (every child is excluded (closed without completing)) "
+            "but status is 'open'",
         ),
         (
             "done",

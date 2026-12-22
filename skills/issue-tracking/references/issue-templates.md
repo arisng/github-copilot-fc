@@ -73,20 +73,23 @@ an enforced rule.
 ### A theme closes with its work
 
 The gate ties a theme's `status` to its completion, in both directions: a theme at
-100% must be `done` (or `dropped`), and a theme marked `done` must be at 100%.
-Completion is the HTML view's formula — `done / (children − dropped)`, an
-all-`dropped` theme being vacuously complete — so the number next to the theme in
-`tree.html` and the verdict from `issue-tree.ps1 -Check` can never disagree.
-`blocked` and `in-progress` children are remaining work; only `dropped` leaves the
-denominator. The rule is **enforced, not derived**: `status` stays the authored
+100% must carry a **settled** status (`done`, `not-planned`, `duplicate` or
+`dropped`), and a theme marked `done` must be at 100%.
+Completion is the HTML view's formula — `done / (children − excluded)`, where
+excluded is every child closed without completing (`not-planned`, `duplicate`,
+`dropped`), an all-excluded theme being vacuously complete — so the number next
+to the theme in `tree.html` and the verdict from `issue-tree.ps1 -Check` can
+never disagree. Every other child (live statuses, including `blocked`) is
+remaining work. The rule is **enforced, not derived**: `status` stays the authored
 value and an inconsistent state is an error, not silently rewritten. Epics are not
-status boundaries, so no equivalent rule applies to them.
+status boundaries, so no equivalent rule applies to them. Buckets and the full
+status table: [issue-field-contract.md](issue-field-contract.md).
 
 **This applies to `local-markdown` only.** Under `tracker: github` +
 `treeSource: github` there is no authored theme status to check: the sync
 *derives* each `## THEME` header from all of that theme's member rows
-(open if any member is live, `done` if any was completed, `dropped` only when
-nothing was), and the cap can never hide live work because an open child of a
+(open if any member is live, `done` if any was completed, a settled token only
+when nothing was), and the cap can never hide live work because an open child of a
 closed parent is promoted into the section's open region. So the contradiction
 this rule forbids cannot be produced, and `issue-tree.ps1 -Check` correctly stays
 a structural check that accepts a header disagreeing with the rows the cap
@@ -119,7 +122,7 @@ title: "[Bug] "
 labels: [bug]
 assignees: []
 type: bug
-status: open
+status: todo
 priority: P2
 requiredFields: severity
 optionalFields: component
@@ -158,7 +161,9 @@ Triage findings, evidence checks, and decisions (append-only).
 Any other frontmatter key makes the template invalid (typo protection).
 `requiredFields`/`optionalFields` entries must be field names
 (`[A-Za-z_][A-Za-z0-9_]*`), must not repeat, and cannot redeclare the core
-contract (`id`, `title`, `status`, `priority`, `type`, `created`, `labels`) or
+contract (`id`, `title`, `status`, `priority`, `type`, `created`, `labels`,
+`milestone`, `development`, `relationships` — the shared-contract fields in
+[issue-field-contract.md](issue-field-contract.md)) or
 the link fields (`theme`, `parent`, `order`).
 
 ### Body = required sections
@@ -178,8 +183,9 @@ An issue is only actionable when "done" is observable, so the shipped
 non-grouping templates (`task`, `bug`, `feature`, and the opt-in `chore`,
 `epic`) name `## Acceptance Criteria` in `checklistSections`. A section listed
 there must contain **at least one written checklist item** in every issue filed
-from that template **whose status is still live** — `open`, `in-progress`, or
-`blocked`:
+from that template **whose status is still live** — every non-settled status
+(`draft`, `backlog`, `todo`, `in-progress`, `in-review`, `blocked`, plus the
+legacy alias `open`):
 
 - a written item is a markdown task-list line whose text is more than a
   placeholder — `- [ ] Retry stops after 5 attempts` or `- [x] ...` both count;
@@ -203,11 +209,9 @@ The rule is scoped by the issue's own `status`, not by when it was filed:
 
 | status | AC section required | written item required |
 |---|---|---|
-| `open` | yes | yes |
-| `in-progress` | yes | yes |
-| `blocked` | yes | yes |
-| `done` | no | no |
-| `dropped` | no | no |
+| `draft`, `backlog`, `todo`, `in-progress`, `in-review`, `blocked` | yes | yes |
+| `open` (legacy alias of `todo`) | yes | yes |
+| `done`, `not-planned`, `duplicate`, `dropped` | no | no |
 | missing / unknown | yes (fail closed) | yes (fail closed) |
 
 The two halves move together: an exempt status is excused from the heading
@@ -217,14 +221,15 @@ template rule — unknown frontmatter fields, `requiredFields`, plain sections
 such as `## Summary`/`## Notes` — still applies to every status.
 
 A manifest may replace the scope with `checklistStatuses` (array of statuses,
-default `["open", "in-progress", "blocked"]`; see
+default = every live status — `draft`, `backlog`, `todo`, `in-progress`,
+`in-review`, `blocked`, `open`; see
 [manifest-schema.md](manifest-schema.md)). An entry that is not a known status
 fails the gate rather than silently narrowing or emptying the rule.
 
 Adoption note: this replaces the earlier "every issue in the store" behaviour
 with a **live-work** rule, so an existing store needs a real acceptance
-criterion only on issues that are still `open`, `in-progress`, or `blocked`;
-closed and dropped work is not backfilled (retro-fitted criteria describe an
+criterion only on issues that are still live (including the legacy `open`);
+settled work is not backfilled (retro-fitted criteria describe an
 outcome that was never actually checked). Triage is the natural moment to add
 the first one — the gate message names the file and the missing item, so the
 next commit that stages the store can be blocked either by a triage pass or by
@@ -239,15 +244,20 @@ anything else):
    `status`, `priority`, `type`, `created`; `id` matches the filename;
    status/priority enums; `type` is a configured taxonomy value (or the
    permanently-accepted legacy `theme`); `order` integer; `created` a
-   `YYYY-MM-DD` date.
+   `YYYY-MM-DD` date. Optional shared-contract fields are shape-checked when
+   present: `milestone` scalar, `development` URL-or-`owner/repo#N` refs,
+   `relationships` typed `<relation>:<NNNN>` entries whose targets exist and
+   are not self-referential
+   ([issue-field-contract.md](issue-field-contract.md)).
 2. Taxonomy + template set integrity: the effective `issueTypes` list validates
    (kebab-case, unique, ≤ 25), every skill default and every registered override
    exists and validates (a broken registration fails the whole gate), and every
    configured type resolves to a template.
 3. Template conformance: no unknown frontmatter field, every template
    `requiredFields` entry present, every required section present, and — for a
-   record whose status is in the enforced scope (`open`, `in-progress`,
-   `blocked` by default) — every `checklistSections` section carrying at least
+   record whose status is in the enforced scope (every live status —
+   `draft`, `backlog`, `todo`, `in-progress`, `in-review`, `blocked`, `open`
+   — by default) — every `checklistSections` section carrying at least
    one written checklist item. A
    legacy `type: theme` record has no template in a default-taxonomy repo, so it
    is held to the core contract only — unknown fields still fail, body sections
@@ -264,7 +274,7 @@ TEMPLATE   .issues/0002-fix-widget.md: section 'Acceptance Criteria' needs at le
 
 ## Registering consumer overrides (on demand)
 
-The manifest (`.github/issue-tracker.json`, schema:
+The manifest (`.issues/issue-tracker.json`, schema:
 [manifest-schema.md](manifest-schema.md)) carries the registry:
 
 ```json
@@ -326,12 +336,13 @@ hand-shape a file — the gate checks it against the same template.
 ## Adopting templates in an existing store
 
 The defaults require `## Summary`, `## Acceptance Criteria` (with at least one
-written checklist item while the issue is `open`, `in-progress`, or `blocked`)
-and `## Notes` in every issue body, and reject undeclared frontmatter fields. To
+written checklist item while the issue is live) and `## Notes` in every issue
+body, and reject undeclared frontmatter fields. To
 adopt in a store filed before templates existed, add the missing headings to the
 issues you are still working and drop undeclared fields; settled
-(`done`/`dropped`) records need no backfill, and a later status change to
-`open` re-arms the rule for that issue. Alternatively register consumer
+(`done`, `not-planned`, `duplicate`, `dropped`) records need no backfill, and a
+later status change to a live one re-arms the rule for that issue. Alternatively
+register consumer
 overrides whose body/field lists match the legacy shape (every template still
 requires at least one section, and a legacy override that omits
 `checklistSections` keeps heading-only behaviour).

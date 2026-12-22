@@ -124,12 +124,12 @@ def make_repo(tmp_path: Path, manifest: dict | None, tree: str | None = None) ->
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     if manifest is not None:
-        (repo / ".github").mkdir()
-        (repo / ".github" / "issue-tracker.json").write_text(
+        (repo / ".issues").mkdir(parents=True)
+        (repo / ".issues" / "issue-tracker.json").write_text(
             json.dumps(manifest), encoding="utf-8"
         )
     if tree is not None:
-        (repo / ".issues").mkdir()
+        (repo / ".issues").mkdir(exist_ok=True)
         (repo / ".issues" / "tree.md").write_text(tree, encoding="utf-8")
     return repo
 
@@ -144,7 +144,7 @@ def make_local_repo(tmp_path: Path) -> Path:
         {"schemaVersion": 1, "tracker": "local-markdown", "issuesDir": ".issues"},
     )
     store = repo / ".issues"
-    store.mkdir()
+    store.mkdir(exist_ok=True)
     (store / "0001-sample-theme.md").write_text(THEME_FILE, encoding="utf-8")
     (store / "0002-sample-issue.md").write_text(ISSUE_FILE, encoding="utf-8")
     return repo

@@ -27,17 +27,19 @@
          lines (references/issue-templates.md).
       2. Theme relations: resolvable, no cycles, theme refs point at a theme
          root, every theme has at least one active child, and a theme's status
-         agrees with its completion (100% must be 'done'/'dropped'; 'done' must
-         be 100%). Completion is the view's formula: done / (children - dropped).
+         agrees with its completion (100% must be a settled status - done,
+         not-planned, duplicate or dropped; 'done' must be 100%). Completion is
+         the view's formula: done / (children - closed without completing).
          LOCAL-MARKDOWN ONLY: in github mode the sync derives each theme
          header's status from its members, so there is no authored value to
          contradict and -Check stays a structural check by design.
       3. -Check also fails when the tree file is missing or stale.
 
-    Store resolution (repo-agnostic): .github/issue-tracker.json, read relative to
+    Store resolution (repo-agnostic): .issues/issue-tracker.json, read relative to
     the current directory, supplies tracker / treeSource / issuesDir / treeFile /
     archiveDir; falls back to .issues, .issues/tree.md and .issues/archived when
-    the manifest is absent. The compound guard runs only for
+    the manifest is absent (a legacy .github/issue-tracker.json is refused with
+    migration instructions - references/migration.md). The compound guard runs only for
     (tracker == 'local-markdown') OR (tracker == 'github' AND treeSource == 'github');
     azure-devops and every other tracker stay refused, and a missing treeSource
     behaves as local-markdown so old github manifests fail closed
@@ -124,7 +126,12 @@ $issueTemplatesDir = '.github/ISSUE_TEMPLATE'
 $issueTemplateOverrides = $null
 $issueTypesOverride = $null
 $checklistStatusesOverride = $null
-$manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
+$manifestPath = Join-Path -Path '.issues' -ChildPath 'issue-tracker.json'
+$legacyManifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
+if (-not (Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath $legacyManifestPath)) {
+    "issue-tree: legacy manifest at .github/issue-tracker.json - migrate it first: New-Item -ItemType Directory -Force .issues; git mv .github/issue-tracker.json .issues/issue-tracker.json (issue-tracking skill, references/migration.md)"
+    exit 1
+}
 $tracker = 'local-markdown'
 $treeSource = 'local-markdown'
 $githubMode = $false
@@ -150,7 +157,7 @@ if (Test-Path -LiteralPath $manifestPath) {
         -not ($tracker -eq 'github' -and $treeSource -eq 'github')) {
         "issue-tree: tracker '$tracker' is not supported by this script - it handles local-markdown, or github with treeSource: github (issue-tracking skill, step 0)"
         if ($tracker -eq 'github') {
-            "issue-tree: treeSource is '$treeSource' - set treeSource: 'github' in .github/issue-tracker.json to use the synced github tree"
+            "issue-tree: treeSource is '$treeSource' - set treeSource: 'github' in .issues/issue-tracker.json to use the synced github tree"
         }
         exit 1
     }
@@ -185,7 +192,8 @@ if (Test-Path -LiteralPath $manifestPath) {
         $issueTypesOverride = $manifest.issueTypes
     }
     # Acceptance-criteria scope (references/issue-templates.md): which statuses
-    # owe a written criterion. Absent = open/in-progress/blocked.
+    # owe a written criterion. Absent = every live status (see
+    # $issueChecklistStatuses in issue-template-lib.ps1).
     if ($names -contains 'checklistStatuses') {
         $checklistStatusesOverride = $manifest.checklistStatuses
     }
@@ -358,7 +366,7 @@ if ($githubMode) {
 }
 
 if (-not (Test-Path -LiteralPath $issuesDir)) {
-    "issue-tree: issue store '$issuesLabel' not found - create it, or point .github/issue-tracker.json issuesDir at it"
+    "issue-tree: issue store '$issuesLabel' not found - create it, or point .issues/issue-tracker.json issuesDir at it"
     exit 1
 }
 # Enums and the frontmatter contract live in issue-template-lib.ps1 (single
@@ -456,7 +464,7 @@ $byId = @{}
 # here instead of skipping it. README.md and the generated tree file are the
 # allowed root files; archived/ accepts any shape by design.
 #
-# Scoped to a manifest-declared store: without .github/issue-tracker.json there
+# Scoped to a manifest-declared store: without .issues/issue-tracker.json there
 # is no tracker to be inconsistent with, so the shape rule would break a
 # consumer it is meant to help.
 $storeRoot = @(Get-ChildItem -LiteralPath $issuesDir -File -Filter '*.md')
@@ -525,6 +533,26 @@ foreach ($file in $files) {
             "THEME   $issuesLabel/$($file.Name): order '$($fm['order'])' is not an integer"
         }
     }
+    # Shared-contract fields (references/issue-field-contract.md): shapes are
+    # validated here; `relationships` targets are resolved once every record is
+    # loaded (a target may be filed after its referrer).
+    $recordRelationships = @()
+    if ($fm.ContainsKey('development') -and -not [string]::IsNullOrWhiteSpace($fm['development'])) {
+        foreach ($devRef in @(ConvertTo-StringList -Value $fm['development'])) {
+            if (-not (Test-IssueDevelopmentRef -Ref $devRef)) {
+                $fail = $true
+                "THEME   $issuesLabel/$($file.Name): development '$devRef' is not a URL or an owner/repo#N pull-request ref"
+            }
+        }
+    }
+    if ($fm.ContainsKey('relationships') -and -not [string]::IsNullOrWhiteSpace($fm['relationships'])) {
+        $relationshipParse = Get-IssueRelationshipPairs -Value $fm['relationships']
+        foreach ($relationshipError in $relationshipParse.Errors) {
+            $fail = $true
+            "THEME   $issuesLabel/$($file.Name): relationships $relationshipError"
+        }
+        $recordRelationships = @($relationshipParse.Pairs)
+    }
     # Template conformance (references/issue-templates.md): field policy and
     # required body sections come from the resolved template. A file whose
     # type has no usable template is already failed by the template set above.
@@ -555,6 +583,7 @@ foreach ($file in $files) {
         Labels        = @(ConvertTo-StringList -Value $(if ($fm.ContainsKey('labels')) { $fm['labels'] } else { '' }))
         Theme         = $(if ($fm.ContainsKey('theme')) { $fm['theme'] } else { '' })
         Parent        = $(if ($fm.ContainsKey('parent')) { $fm['parent'] } else { '' })
+        Relationships = $recordRelationships
         Order         = $order
         IsThemeRoot   = $false
         ResolvedTheme = ''
@@ -662,12 +691,29 @@ foreach ($record in $records) {
     }
 }
 
+# --- 3b. Relationships: targets exist, no self-reference ---------------------
+# Typed links (references/issue-field-contract.md): every <relation>:<NNNN>
+# entry must resolve to a record in this store and may not point at itself.
+foreach ($record in $records) {
+    foreach ($pair in @($record.Relationships)) {
+        if ($pair.Target -eq $record.Id) {
+            $fail = $true
+            "THEME   $issuesLabel/$($record.File): relationships '$($pair.Relation):$($pair.Target)' points at itself"
+        }
+        elseif (-not $byId.ContainsKey($pair.Target)) {
+            $fail = $true
+            "THEME   $issuesLabel/$($record.File): relationships '$($pair.Relation):$($pair.Target)' does not exist"
+        }
+    }
+}
+
 # Every theme must carry active work (otherwise it is clutter to archive), and
 # its status must agree with its completion - a theme rendered at 100% beside an
 # 'open' pill is self-contradictory. Completion is the view's own definition
-# (assets/tree-template.html): done / (children - dropped), an all-dropped theme
-# being vacuously complete. Status stays authoritative (enforced, not derived),
-# and the two directions are mutually exclusive, so any reported state has a fix.
+# (assets/tree-template.html): done / (children - closed without completing),
+# an all-excluded theme being vacuously complete. Status stays authoritative
+# (enforced, not derived), and the two directions are mutually exclusive, so any
+# reported state has a fix.
 foreach ($record in $records) {
     if (-not $record.IsThemeRoot) { continue }
     $members = @($records | Where-Object {
@@ -678,8 +724,8 @@ foreach ($record in $records) {
         "THEME   $issuesLabel/$($record.File): theme has no active child issues"
         continue
     }
-    $countable = $members.Count - @($members | Where-Object { $_.Status -eq 'dropped' }).Count
-    $doneCount = @($members | Where-Object { $_.Status -eq 'done' }).Count
+    $countable = $members.Count - @($members | Where-Object { $issueExcludedStatus -contains $_.Status }).Count
+    $doneCount = @($members | Where-Object { $issueCompletedStatus -contains $_.Status }).Count
     $pct = 100
     if ($countable -gt 0) {
         # Round half away from zero: JavaScript's Math.round, so this percentage
@@ -688,16 +734,16 @@ foreach ($record in $records) {
             [System.MidpointRounding]::AwayFromZero)
     }
     $complete = ($doneCount -eq $countable)
-    if ($complete -and $record.Status -ne 'done' -and $record.Status -ne 'dropped') {
+    if ($complete -and -not ($issueSettledStatus -contains $record.Status)) {
         $fail = $true
         $scope = "$doneCount of $countable child issues done"
-        if ($countable -eq 0) { $scope = 'every child is dropped' }
-        "THEME   $issuesLabel/$($record.File): theme is 100% complete ($scope) but status is '$($record.Status)' - set 'status: done'"
+        if ($countable -eq 0) { $scope = 'every child is excluded (closed without completing)' }
+        "THEME   $issuesLabel/$($record.File): theme is 100% complete ($scope) but status is '$($record.Status)' - set a settled status ('done', 'not-planned', 'duplicate' or 'dropped')"
     }
-    elseif ($record.Status -eq 'done' -and -not $complete) {
+    elseif (($issueCompletedStatus -contains $record.Status) -and -not $complete) {
         $fail = $true
         $remaining = @($members |
-            Where-Object { $_.Status -ne 'done' -and $_.Status -ne 'dropped' } |
+            Where-Object { -not ($issueSettledStatus -contains $_.Status) } |
             Group-Object Status |
             Sort-Object Name |
             ForEach-Object { "$($_.Count) $($_.Name)" })
@@ -912,11 +958,13 @@ $lines += ''
 $lines += "SUMMARY|themes=$($themes.Count)|issues=$($children.Count)|P0=$($pCounts['P0'])|P1=$($pCounts['P1'])|P2=$($pCounts['P2'])|P3=$($pCounts['P3'])|blocked=$blocked"
 $lines += ''
 
-# "What to do next": first actionable child in theme order.
+# "What to do next": first actionable child in theme order. Actionable = work
+# ready to start or underway (todo/in-progress, plus the legacy alias open);
+# draft, backlog, in-review and blocked are deliberately not "next".
 $next = $null
 foreach ($theme in $themes) {
     foreach ($child in @($sortedChildren | Where-Object { $_.ResolvedTheme -eq $theme.Id })) {
-        if ($child.Status -eq 'open' -or $child.Status -eq 'in-progress') {
+        if ($child.Status -eq 'todo' -or $child.Status -eq 'in-progress' -or $child.Status -eq 'open') {
             $next = $child
             break
         }

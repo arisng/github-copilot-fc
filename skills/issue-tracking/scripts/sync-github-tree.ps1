@@ -3,7 +3,7 @@
     Syncs the committed github issue tree (manifest treeFile) from GitHub Issues.
 
 .DESCRIPTION
-    Reads .github/issue-tracker.json (refuses unless tracker: github AND
+    Reads .issues/issue-tracker.json (refuses unless tracker: github AND
     treeSource: github), composes the membership query with
     query-composition-lib.ps1 anchored to ONE asOf epoch captured at start,
     fetches issues with gh, maps them to the issue-tree.ps1 grammar and writes
@@ -33,9 +33,9 @@
         number, and are never counted into the P0..P3 SUMMARY buckets.
       - Section (THEME) header fields come from the theme ISSUE: priority =
         best labeled priority across the theme and its shown members (none when
-        nothing is labeled), status = open when any of them is actionable, else
-        done/dropped; title = the theme issue's own title. The theme record is
-        the header, never a row.
+        nothing is labeled), status = open when any of them is live, else a
+        settled token (done, not-planned, duplicate, dropped); title = the
+        theme issue's own title. The theme record is the header, never a row.
       - Sanitization: CR/LF/control chars are stripped from titles, label
         names, milestone text and the FILTER payload before anything is
         written (audit C3 - a newline silently truncates a row).
@@ -149,9 +149,13 @@ function Add-GithubSubtreeRows {
 
 # --- 1. Manifest + compound guard (sketch 1.2) ------------------------------
 
-$manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
+$manifestPath = Join-Path -Path '.issues' -ChildPath 'issue-tracker.json'
+if (-not (Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath (Join-Path -Path '.github' -ChildPath 'issue-tracker.json'))) {
+    "sync-github-tree: legacy manifest at .github/issue-tracker.json - migrate it first: New-Item -ItemType Directory -Force .issues; git mv .github/issue-tracker.json .issues/issue-tracker.json (issue-tracking skill, references/migration.md)"
+    exit 1
+}
 if (-not (Test-Path -LiteralPath $manifestPath)) {
-    "sync-github-tree: .github/issue-tracker.json not found - create it with issue-tracker-init.ps1 (tracker: github)"
+    "sync-github-tree: .issues/issue-tracker.json not found - create it with issue-tracker-init.ps1 (tracker: github)"
     exit 1
 }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -169,7 +173,7 @@ if ($tracker -ne 'github') {
     exit 1
 }
 if ($treeSource -ne 'github') {
-    "sync-github-tree: treeSource is '$treeSource' - set treeSource: 'github' in .github/issue-tracker.json to sync the github tree"
+    "sync-github-tree: treeSource is '$treeSource' - set treeSource: 'github' in .issues/issue-tracker.json to sync the github tree"
     exit 1
 }
 
@@ -553,24 +557,29 @@ foreach ($presetEntry in $presetList) {
                 }
             }
 
-            # Status (sketch 1.5 step 3): open -> status: label override; closed ->
-            # stateReason split (completed/unknown -> done, not_planned -> dropped).
-            # The override applies to open issues only (literal spec wording).
+            # Status (shared contract, references/issue-field-contract.md): open ->
+            # the canonical default `todo`, overridable by a status: label (the
+            # fetchable escape hatch for draft/backlog/in-progress/in-review/
+            # blocked - gh's --json surface cannot read GitHub's native planning
+            # status field, so state + labels approximate it); closed -> the
+            # stateReason split (completed/unknown -> done, not_planned ->
+            # not-planned, duplicate -> duplicate). The override applies to open
+            # issues only (literal spec wording).
             $state = ([string]$issue.state)
             $status = $null
             if ($state -ieq 'OPEN') {
-                $status = 'open'
+                $status = 'todo'
                 $statusLabels = @($labelNames | Where-Object { $_ -like 'status:*' })
                 if ($statusLabels.Count -gt 0) {
                     $sortedStatus = [string[]]$statusLabels
                     [Array]::Sort($sortedStatus, [System.StringComparer]::Ordinal)
                     $firstStatus = $sortedStatus[0]
                     $statusValue = ($firstStatus.Substring($firstStatus.IndexOf(':') + 1)).ToLowerInvariant()
-                    if ($statusValue -in @('open', 'in-progress', 'blocked', 'done', 'dropped')) {
+                    if ($issueValidStatus -contains $statusValue) {
                         $status = $statusValue
                     }
                     else {
-                        $warnings.Add("issue #${id}: status label '$firstStatus' is not one of open/in-progress/blocked/done/dropped - ignored")
+                        $warnings.Add("issue #${id}: status label '$firstStatus' is not one of $($issueValidStatus -join '/') - ignored")
                     }
                 }
             }
@@ -579,12 +588,13 @@ foreach ($presetEntry in $presetList) {
                 if ($null -ne $issue.PSObject.Properties['stateReason'] -and $null -ne $issue.stateReason) {
                     $stateReason = ([string]$issue.stateReason).ToLowerInvariant()
                 }
-                if ($stateReason -eq 'not_planned') { $status = 'dropped' }
+                if ($stateReason -eq 'not_planned') { $status = 'not-planned' }
+                elseif ($stateReason -eq 'duplicate') { $status = 'duplicate' }
                 else { $status = 'done' }
             }
             else {
-                $warnings.Add("issue #${id}: unknown state '$state' - treated as open")
-                $status = 'open'
+                $warnings.Add("issue #${id}: unknown state '$state' - treated as todo")
+                $status = 'todo'
             }
 
             # Priority labels priority:P0..P3 (ordinal-first among matches), else none.
@@ -624,7 +634,7 @@ foreach ($presetEntry in $presetList) {
                 }
             }
             if ($nativeType -ne '' -and $taxonomyTypes.Count -gt 0 -and $taxonomyTypes -notcontains $nativeType) {
-                $warnings.Add("issue #${id}: issue type '$nativeType' is outside the configured issueTypes ($($taxonomyTypes -join ', ')) - add it to .github/issue-tracker.json or retype the issue")
+                $warnings.Add("issue #${id}: issue type '$nativeType' is outside the configured issueTypes ($($taxonomyTypes -join ', ')) - add it to .issues/issue-tracker.json or retype the issue")
             }
 
             # Hierarchy: native gh sub-issues ONLY (decision 3). parent:<NNNN> labels
@@ -685,7 +695,7 @@ foreach ($presetEntry in $presetList) {
                 ParentNumber   = $parentNumber
                 ParentHint     = $parentHint
                 SubIssueTotal  = $subTotal
-                IsClosedStatus = ($status -eq 'done' -or $status -eq 'dropped')
+                IsClosedStatus = ($issueSettledStatus -contains $status)
                 IsRoot         = $true
                 NestParentId   = $null
             }
@@ -908,6 +918,17 @@ foreach ($presetEntry in $presetList) {
             $secStatus = 'dropped'
             if (@(@($members) + @($header) | Where-Object { $null -ne $_ -and -not $_.IsClosedStatus }).Count -gt 0) { $secStatus = 'open' }
             elseif (@(@($members) + @($header) | Where-Object { $null -ne $_ -and $_.Status -eq 'done' }).Count -gt 0) { $secStatus = 'done' }
+            else {
+                # All closed without completing: name the settled token actually
+                # present (deterministic order), defaulting to the coarse
+                # 'dropped' the grammar has always used here.
+                foreach ($settledToken in @('not-planned', 'duplicate')) {
+                    if (@(@($members) + @($header) | Where-Object { $null -ne $_ -and $_.Status -eq $settledToken }).Count -gt 0) {
+                        $secStatus = $settledToken
+                        break
+                    }
+                }
+            }
             $secTitle = ''
             if ($null -ne $header) { $secTitle = $header.Title }
             if ([string]::IsNullOrEmpty($secTitle)) {
@@ -946,7 +967,9 @@ foreach ($presetEntry in $presetList) {
         $candidates = [System.Collections.Generic.List[object]]::new()
         for ($si = 0; $si -lt $emittedSections.Count; $si++) {
             foreach ($row in $emittedSections[$si].Rows) {
-                if ($row.Status -ne 'open' -and $row.Status -ne 'in-progress') { continue }
+                # Actionable = ready to start or underway (todo/in-progress, plus
+                # the legacy alias open) - mirrors issue-tree.ps1's NEXT rule.
+                if (@('todo', 'in-progress', 'open') -notcontains $row.Status) { continue }
                 $flag = 0
                 $rank = 4
                 if ($null -ne $row.PriorityRank) { $rank = $row.PriorityRank } else { $flag = 1 }

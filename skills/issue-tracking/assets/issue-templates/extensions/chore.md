@@ -5,7 +5,7 @@ title: ""
 labels: []
 assignees: []
 type: chore
-status: open
+status: todo
 priority: P2
 checklistSections: Acceptance Criteria
 ---

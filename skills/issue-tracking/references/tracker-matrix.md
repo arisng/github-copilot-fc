@@ -1,7 +1,7 @@
 # Rule availability across trackers
 
 Which rules, gates, scripts, and manifest keys this skill provides for each
-supported `tracker` value in `.github/issue-tracker.json`. **Every row was
+supported `tracker` value in `.issues/issue-tracker.json`. **Every row was
 probed against the shipped scripts** — see [Verified by](#verified-by) for the
 probe method and what could not be exercised.
 
@@ -34,6 +34,7 @@ five of the seven scripts run without one at all (see
 | Rule / behavior | local-markdown | github (+ `treeSource: github`) | azure-devops |
 |---|---|---|---|
 | Manifest bootstrap (`issue-tracker-init.ps1 -Apply`) | yes | yes | yes |
+| Legacy `.github/issue-tracker.json` refused with the move command | yes | yes | yes |
 | Manifest validation (schema, per-tracker required fields) | yes | yes | yes |
 | Evidence probe (`issue-tracker-init.ps1 -Probe`) | yes | yes | yes |
 | `issueTypes` taxonomy override (classification vocabulary) | yes | yes | **rejected** — no issue-type field |
@@ -43,7 +44,8 @@ five of the seven scripts run without one at all (see
 | Issue templates (`-Validate`) + consumer override registry | yes | **refused** — describes local files | **refused** |
 | Template resolution for filing (`issue-template.ps1 -Show`) | yes | **refused** | **refused** |
 | Template conformance gate (`TEMPLATE` errors) | yes | **n/a** — no local store is parsed | **n/a** |
-| Acceptance-criteria gate (`checklistSections` items) | yes — non-theme types need a written item while `open`/`in-progress`/`blocked` | **n/a** | **n/a** |
+| Acceptance-criteria gate (`checklistSections` items) | yes — non-theme types need a written item while the status is live (every non-settled value) | **n/a** | **n/a** |
+| Shared-contract field gate (`milestone`/`development`/`relationships` shapes, relationship targets) | yes | **n/a** | **n/a** |
 | Frontmatter contract (required core fields, `id` = filename, enums) | yes | **n/a** | **n/a** |
 | `created` must be `YYYY-MM-DD` | yes | **n/a** | **n/a** |
 | `order` must be an integer | yes | **n/a** | **n/a** |
@@ -53,7 +55,7 @@ five of the seven scripts run without one at all (see
 | Theme relation: every non-theme issue resolves to exactly one theme | yes | **FAIL** — an orphan fails the sync (ADR 0003) | **n/a** |
 | Theme relation: no cycles; a theme is not nested in a theme | yes | **FAIL** — nested themes and cycles both fail (ADR 0003) | **n/a** |
 | Every theme has ≥1 active child | yes | **FAIL** — a childless theme fails the sync | **n/a** |
-| Theme status matches completion (100% ⇒ `done`/`dropped`; `done` ⇒ 100%) | **yes** | **derive** — sync computes the header from the theme record and members | **n/a** |
+| Theme status matches completion (100% ⇒ a settled status; `done` ⇒ 100%) | **yes** | **derive** — sync computes the header from the theme record and members | **n/a** |
 | Epic/theme containment (`theme ⊃ epic ⊃ task/bug/chore`) | **partial** — the theme relation is enforced; the epic-inside-theme ordering is convention only | **partial** — same convention; rows carry no `type:` | **n/a** |
 | Tree generation (`issue-tree.ps1`) | yes | **no-op pointer** — exit 0, never writes; run the sync | **refused** |
 | Tree freshness gate (`-Check` byte-compare) | yes | **n/a** — `-Check` is self-consistency only | **refused** |
@@ -144,14 +146,14 @@ Use `-NoTree` to intentionally omit the key, never `-TreeSource local-markdown`.
 
 ### Missing-manifest fallback and mode notes
 
-A repo with **no** `.github/issue-tracker.json` falls back to
+A repo with **no** `.issues/issue-tracker.json` falls back to
 `local-markdown` + `.issues` + `.issues/tree.md` + `.issues/archived`:
 
 | Script | No manifest |
 |---|---|
 | `issue-tree.ps1`, `render-issue-tree.ps1` | yes — run on the defaults |
 | `issue-template.ps1 -Validate` | yes — reports the 4 skill defaults |
-| `issue-new-id.ps1` | **refused** — `no .github/issue-tracker.json - bootstrap the manifest first` |
+| `issue-new-id.ps1` | **refused** — `no .issues/issue-tracker.json - bootstrap the manifest first` (a legacy `.github/issue-tracker.json` gets the migration refusal instead) |
 | `sync-github-tree.ps1` | **refused** — `tracker: github` is required |
 
 So tree and render gates go green in a repo that was never bootstrapped; only

@@ -64,6 +64,14 @@ _Avoid_: validation (that word means schema conformance)
 The **Tracker**'s own classification field for an issue, owned by the tracker rather than by this skill.
 _Avoid_: category, kind, type label
 
+**Status**:
+Where an issue sits in the shared contract's lifecycle — `draft`, `backlog`, `todo`, `in-progress`, `in-review`, `blocked` (live) or `done`, `not-planned`, `duplicate` (settled); `open`/`dropped` are accepted legacy aliases. Owned by the tracker (GitHub's native status field; the frontmatter `status:` locally).
+_Avoid_: state (that word means the open/closed bit), phase, stage
+
+**Shared contract**:
+The field model both stores comply with, canonicalized on GitHub's native issue: [issue-field-contract.md](issue-field-contract.md).
+_Avoid_: schema (that word means the manifest schema), data model
+
 **Ordinal-first**:
 The deterministic tie-break used when a record carries conflicting markers: the lexicographically first marker wins **and** the conflict is reported. Never silent.
 _Avoid_: first-wins, priority

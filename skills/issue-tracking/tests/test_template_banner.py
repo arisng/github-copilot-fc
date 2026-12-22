@@ -90,7 +90,7 @@ def test_banner_segments_follow_1_6_grammar() -> None:
     # Conditional closed clause: K counted from issue rows, appended only > 0
     # - deliberately OUTSIDE the renderBanner builder (fleet gap-fill pins
     # that the builder itself stays free of the clause).
-    assert 'if (n.status === "done" || n.status === "dropped") closedRowCount++;' in text
+    assert 'if (CLOSED_STATUSES.indexOf(n.status) !== -1) closedRowCount++;' in text
     assert 'banner.textContent += " · closed: " + closedRowCount + " shown";' in text
 
 
@@ -126,7 +126,7 @@ def test_hide_closed_is_exclusive_and_context_preserving() -> None:
     assert "hideClosed: false" in text  # default = closed shown
     # dimHit clause: closed rows fail, but the existing context rule
     # ("show = ownMatch || childAny") still keeps closed parents on screen.
-    assert 'if (state.hideClosed && (node.status === "done" || node.status === "dropped")) return false;' in text
+    assert 'if (state.hideClosed && CLOSED_STATUSES.indexOf(node.status) !== -1) return false;' in text
     assert "show = ownMatch || childAny" in text
     # Filtered indicator and count wording both account for the toggle.
     assert "state.prio.size > 0 || state.hideClosed" in text

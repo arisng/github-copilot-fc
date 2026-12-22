@@ -73,7 +73,7 @@ def make_repo(tmp_path: Path, tracker: str) -> Path:
     repo = tmp_path / tracker
     (repo / ".github").mkdir(parents=True)
     (repo / ".issues").mkdir()
-    (repo / ".github" / "issue-tracker.json").write_text(
+    (repo / ".issues" / "issue-tracker.json").write_text(
         json.dumps(MANIFESTS[tracker]), encoding="utf-8"
     )
     (repo / ".issues" / "tree.md").write_text(TREE, encoding="utf-8")
@@ -267,7 +267,7 @@ def test_manifest_writer_is_the_only_azure_capable_entry_point(
         timeout=180,
     )
     assert out.returncode == 0, out.stdout + out.stderr
-    written = json.loads((repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    written = json.loads((repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert written["tracker"] == "azure-devops"
     # Store-only and github-only keys must not leak into an azure manifest.
     for key in ("issuesDir", "issueTemplatesDir", "treeFile", "treeMaxIssues", "treeSource"):
@@ -288,7 +288,7 @@ def test_github_without_tree_source_is_refused_like_azure(
     (repo / ".github").mkdir(parents=True)
     (repo / ".issues").mkdir()
     (repo / ".issues" / "tree.md").write_text(TREE, encoding="utf-8")
-    (repo / ".github" / "issue-tracker.json").write_text(
+    (repo / ".issues" / "issue-tracker.json").write_text(
         json.dumps({"schemaVersion": 1, "tracker": "github", "repo": "acme/widgets"}),
         encoding="utf-8",
     )
@@ -324,7 +324,7 @@ def test_epic_containment_is_convention_not_a_gate(
     # `epic` is an opt-in EXTENSION type, so the fixture opts in via issueTypes
     # (which must still carry `theme` - a theme is an issue, references/ADR-0001).
     repo = make_repo(tmp_path, "local-markdown")
-    (repo / ".github" / "issue-tracker.json").write_text(
+    (repo / ".issues" / "issue-tracker.json").write_text(
         json.dumps(
             {
                 **MANIFESTS["local-markdown"],
@@ -398,7 +398,7 @@ def test_tree_min_priority_is_validated_only_at_sync(
         timeout=180,
     )
     assert out.returncode == 0, out.stdout + out.stderr
-    written = json.loads((repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    written = json.loads((repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert written["treeMinPriority"] == "P9"
 
 

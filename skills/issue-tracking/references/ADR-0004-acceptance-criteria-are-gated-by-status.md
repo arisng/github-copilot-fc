@@ -1,5 +1,12 @@
 # Acceptance criteria are gated by status, not by history
 
+> **Amended by [ADR-0005](ADR-0005-the-native-issue-model-is-the-shared-contract.md):**
+> the status vocabulary widened to the GitHub-native set (plus the `blocked`
+> extension) and `checklistStatuses` now defaults to every live status. The
+> decision below is unchanged — settled statuses are exempt, live ones are
+> gated, unknown statuses fail closed — only the enumeration of those buckets
+> moved.
+
 A written acceptance criterion is what makes an issue actionable: it names the observable outcome a reviewer ticks or cites. So the template gate enforces one (`checklistSections`) instead of asking for it in prose. But *which* issues owe one is a status question, not a record question. Only work that is still live can be accepted later — `open`, `in-progress`, `blocked`. A `done` issue already has its outcome; a `dropped` issue never will. Gating every record made the rule retroactive, so a store filed before the gate existed had to invent criteria for work that was finished, or disable the rule wholesale and lose it for new work too. We rejected both: the first produces fiction dressed as evidence, the second trades a guarantee for a green build.
 
 ## Status

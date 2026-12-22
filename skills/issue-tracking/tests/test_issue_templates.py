@@ -3,7 +3,7 @@
 The skill now gates every store file against a per-type issue template
 (references/issue-templates.md): skill defaults in assets/issue-templates,
 replaced per type by consumer templates registered in
-.github/issue-tracker.json (issueTemplatesDir + issueTemplateOverrides).
+.issues/issue-tracker.json (issueTemplatesDir + issueTemplateOverrides).
 
 These tests exercise the contract the way a consumer repo does: copy the skill
 into a temp dir, run the scripts from a throwaway repo, assert exit codes,
@@ -100,7 +100,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
     repo = tmp_path / "repo"
     (repo / ".issues").mkdir(parents=True)
     (repo / ".github").mkdir()
-    (repo / ".github" / "issue-tracker.json").write_text(
+    (repo / ".issues" / "issue-tracker.json").write_text(
         json.dumps(LOCAL_MANIFEST), encoding="utf-8"
     )
     (repo / ".issues" / "0001-sample-theme.md").write_text(THEME_FILE, encoding="utf-8")
@@ -114,7 +114,7 @@ def env(tmp_path: Path, pwsh_exe: str) -> SimpleNamespace:
     def manifest(**extra) -> None:
         data = dict(LOCAL_MANIFEST)
         data.update(extra)
-        (repo / ".github" / "issue-tracker.json").write_text(json.dumps(data), encoding="utf-8")
+        (repo / ".issues" / "issue-tracker.json").write_text(json.dumps(data), encoding="utf-8")
 
     def write_template(name: str, text: str) -> Path:
         ns.templates.mkdir(parents=True, exist_ok=True)
@@ -593,7 +593,7 @@ INIT = "issue-tracker-init.ps1"
 def test_writer_emits_checklist_statuses_only_when_they_depart_from_default(
     env: SimpleNamespace,
 ) -> None:
-    manifest_path = env.repo / ".github" / "issue-tracker.json"
+    manifest_path = env.repo / ".issues" / "issue-tracker.json"
     # A default scope is omitted, keeping a default repo's manifest minimal.
     first = env.run(INIT, "-Apply", "-Tracker", "local-markdown", "-Force")
     assert first.returncode == 0, first.stdout + first.stderr
@@ -632,14 +632,14 @@ def test_writer_registers_override_and_carries_it_over(env: SimpleNamespace) -> 
     first = env.run(INIT, "-Apply", "-Tracker", "local-markdown", "-Force",
                     "-IssueTemplateOverride", "task=custom-task.md")
     assert first.returncode == 0, first.stdout + first.stderr
-    m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    m = json.loads((env.repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert m["issueTemplatesDir"] == ".github/ISSUE_TEMPLATE"
     assert m["issueTemplateOverrides"] == {"task": "custom-task.md"}
 
     # A second -Force rewrite with no template flags must not drop it.
     second = env.run(INIT, "-Apply", "-Tracker", "local-markdown", "-Force")
     assert second.returncode == 0, second.stdout + second.stderr
-    after = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    after = json.loads((env.repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert after["issueTemplateOverrides"] == {"task": "custom-task.md"}
     assert after["issueTemplatesDir"] == ".github/ISSUE_TEMPLATE"
 
@@ -659,7 +659,7 @@ def test_writer_merges_new_entries_into_the_carried_registry(env: SimpleNamespac
     out = env.run(INIT, "-Apply", "-Tracker", "local-markdown", "-Force",
                   "-IssueTemplateOverride", "bug=bug-report.md")
     assert out.returncode == 0, out.stdout + out.stderr
-    m = json.loads((env.repo / ".github" / "issue-tracker.json").read_text(encoding="utf-8"))
+    m = json.loads((env.repo / ".issues" / "issue-tracker.json").read_text(encoding="utf-8"))
     assert m["issueTemplatesDir"] == "custom/templates"  # carried dir kept
     assert m["issueTemplateOverrides"] == {
         "bug": "bug-report.md",

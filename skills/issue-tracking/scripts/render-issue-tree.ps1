@@ -4,7 +4,7 @@
     deterministic static HTML page - the skill's primary human-facing surface.
 
 .DESCRIPTION
-    Reads the tree file (path from .github/issue-tracker.json, default
+    Reads the tree file (path from .issues/issue-tracker.json, default
     .issues/tree.md), parses it per its machine grammar, embeds the result as
     JSON into assets/tree-template.html (inline CSS + JS, no external deps,
     opens over file://) and writes it next to the tree file as .html.
@@ -57,7 +57,11 @@ if ($Fix -and $Check) {
     "render-tree: -Fix writes and stages; pass it alone (not with -Check)"
     exit 1
 }
-$manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
+$manifestPath = Join-Path -Path '.issues' -ChildPath 'issue-tracker.json'
+if (-not (Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath (Join-Path -Path '.github' -ChildPath 'issue-tracker.json'))) {
+    "render-tree: legacy manifest at .github/issue-tracker.json - migrate it first: New-Item -ItemType Directory -Force .issues; git mv .github/issue-tracker.json .issues/issue-tracker.json (issue-tracking skill, references/migration.md)"
+    exit 1
+}
 $treePath = '.issues/tree.md'
 $tracker = 'local-markdown'
 if (Test-Path -LiteralPath $manifestPath) {
@@ -78,7 +82,7 @@ if (Test-Path -LiteralPath $manifestPath) {
         -not ($tracker -eq 'github' -and $treeSource -eq 'github')) {
         "render-tree: tracker '$tracker' is not supported by this script - it renders a local-markdown store or a github tree file with treeSource: github"
         if ($tracker -eq 'github') {
-            "render-tree: treeSource is '$treeSource' - set treeSource: 'github' in .github/issue-tracker.json to render the synced github tree"
+            "render-tree: treeSource is '$treeSource' - set treeSource: 'github' in .issues/issue-tracker.json to render the synced github tree"
         }
         exit 1
     }

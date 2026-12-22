@@ -6,7 +6,7 @@
     Template-driven filing for the local markdown issue store. The effective
     template set is the skill default for every issue type (assets/issue-templates,
     GitHub-conventional markdown templates) replaced per type by consumer
-    overrides registered in .github/issue-tracker.json (issueTemplatesDir +
+    overrides registered in .issues/issue-tracker.json (issueTemplatesDir +
     issueTemplateOverrides) - format: references/issue-templates.md.
 
     Modes (pass exactly one):
@@ -53,7 +53,11 @@ if ($modeCount -ne 1) {
 }
 
 # --- Manifest: tracker guard + registry (references/manifest-schema.md) ------
-$manifestPath = Join-Path -Path '.github' -ChildPath 'issue-tracker.json'
+$manifestPath = Join-Path -Path '.issues' -ChildPath 'issue-tracker.json'
+if (-not (Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath (Join-Path -Path '.github' -ChildPath 'issue-tracker.json'))) {
+    "issue-template: legacy manifest at .github/issue-tracker.json - migrate it first: New-Item -ItemType Directory -Force .issues; git mv .github/issue-tracker.json .issues/issue-tracker.json (issue-tracking skill, references/migration.md)"
+    exit 1
+}
 $tracker = 'local-markdown'
 $templatesDir = '.github/ISSUE_TEMPLATE'
 $templatesLabel = '.github/ISSUE_TEMPLATE'
@@ -164,11 +168,15 @@ if (-not $set.Templates.ContainsKey($showType)) {
 "---"
 "id: NNNN"
 "title: <short title>"
-"status: open"
+"status: todo"
 "priority: P2"
 "type: $showType"
 "created: <YYYY-MM-DD>"
 "theme: NNNN        # owning theme (or parent: NNNN whose chain ends at a theme)"
+"# optional shared-contract fields (references/issue-field-contract.md):"
+"#   milestone: <milestone title>"
+"#   development: <pr-url | owner/repo#N>       (comma list accepted)"
+"#   relationships: <relates-to|blocked-by|duplicates>:NNNN"
 "---"
 ""
 "# Template below supplies the required body sections; its own frontmatter"

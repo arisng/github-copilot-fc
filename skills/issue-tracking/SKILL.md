@@ -3,7 +3,7 @@ name: issue-tracking
 description: >
   Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a
   workstream grouping native sub-issues that carries its own intent and
-  discussion. Bootstraps .github/issue-tracker.json (this skill owns its schema),
+  discussion. Bootstraps .issues/issue-tracker.json (this skill owns its schema),
   triages with evidence checks, links issues into themes, refreshes
   .issues/tree.md and its HTML view, and allocates ids collision-free. Themes use
   the `theme` issue type (provisioned by -Apply), never a label; membership is
@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 2.8.3
+  version: 3.0.0
   author: arisng
 ---
 
@@ -34,9 +34,13 @@ the committed `treeFile` instead of a local store.
 
 ## 0. Resolve the tracker (mandatory first step)
 
-The manifest **`.github/issue-tracker.json`** (repo root) is the tracker contract,
+The manifest **`.issues/issue-tracker.json`** (repo root) is the tracker contract,
 and this skill owns its schema — field reference:
-[references/manifest-schema.md](references/manifest-schema.md). The four-stage data
+[references/manifest-schema.md](references/manifest-schema.md). The shared field
+model both stores comply with is [references/issue-field-contract.md](references/issue-field-contract.md);
+a pre-3.0 repo migrates the legacy `.github/issue-tracker.json` per
+[references/migration.md](references/migration.md) (every script refuses that
+path with the `git mv` command). The four-stage data
 flow (store → sync → gate → render), and which script owns each stage, is
 [references/pipeline.md](references/pipeline.md) — read it before opening a script
 to find out what runs. Never probe `gh`/`az`
@@ -60,10 +64,11 @@ leave the skill folder: [references/GLOSSARY.md](references/GLOSSARY.md) defines
 the terms, and [references/ADR-0001-a-theme-is-an-issue.md](references/ADR-0001-a-theme-is-an-issue.md),
 [ADR-0002](references/ADR-0002-a-theme-section-is-its-issue-number.md),
 [ADR-0003](references/ADR-0003-the-tree-refuses-to-guess.md) and
-[ADR-0004](references/ADR-0004-acceptance-criteria-are-gated-by-status.md)
+[ADR-0004](references/ADR-0004-acceptance-criteria-are-gated-by-status.md) and
+[ADR-0005](references/ADR-0005-the-native-issue-model-is-the-shared-contract.md)
 record why a theme is an issue, why a section id is an issue number, why the
-tree refuses to guess at hierarchy, and why acceptance criteria follow status
-rather than history.
+tree refuses to guess at hierarchy, why acceptance criteria follow status
+rather than history, and why GitHub's native issue model is the shared contract.
 
 The three trackers are **not** symmetric: only `local-markdown` has templates,
 ids, and the theme-closure gate; only `github` has a tree pipeline (derived
@@ -124,9 +129,10 @@ registering its own template in the manifest:
 `## Acceptance Criteria` **with at least one written checklist item** — the
 heading alone, an empty box, a fenced example, or a bare placeholder
 (`<outcome>`, `TBD`) fails the gate. The rule is scoped by the issue's own
-status: `open`, `in-progress` and `blocked` issues are held to it, while
-`done`/`dropped` records are exempt (a settled outcome is not re-stated after
-the fact), and a missing status fails closed. Replace the scope with the
+status: every **live** status (draft through blocked, legacy `open` included)
+is held to it, while settled records (`done`, `not-planned`, `duplicate`,
+`dropped`) are exempt (a settled outcome is not re-stated after the fact), and
+a missing status fails closed. Replace the scope with the
 manifest key `checklistStatuses` when a repo wants stricter or looser
 enforcement. `theme` is exempt: it groups work and states intent, it is not
 work to be accepted. A consumer override opts its own section in with
@@ -225,12 +231,11 @@ pwsh ~/.agents/skills/issue-tracking/scripts/issue-tree.ps1 -Inventory
   enums, theme rules, the cited-probe rule for package claims (the script enforces the
   enums either way). File shape is enforced by the templates (step 0.5), not by prose.
 - **Store shape is validated, not assumed.** The enumeration reads only
-  `NNNN-slug.md`, so any other file at the store root is invisible to every gate.
-  It is a `THEME` error naming the file: rename it with an id from
-  `issue-new-id.ps1`, or move it to the archive. `README.md` and the generated tree
-  file are the allowed root files; `archived/` accepts any shape. Scoped to a
-  manifest-declared store — without `.github/issue-tracker.json` there is no naming
-  contract to enforce.
+  `NNNN-slug.md`, so any other file at the store root is invisible to every gate —
+  a `THEME` error names it: rename it with an id from `issue-new-id.ps1`, or move
+  it to the archive. `README.md` and the generated tree file are the allowed root
+  files; `archived/` accepts any shape. Scoped to a manifest-declared store —
+  without `.issues/issue-tracker.json` there is no naming contract to enforce.
 
 **Github mode** (`tracker: github` + `treeSource: github`) — the committed `treeFile`
 is the source of truth; there is no local store to validate:
@@ -279,9 +284,8 @@ is the source of truth; there is no local store to validate:
   placeholder, is not actionable: rewrite each item as an observable outcome on
   the spot (a behavior, a passing test, a resolved link) and drop or split items
   that cannot be observed. `issue-tree.ps1 -Check` fails with the exact file and
-  section until at least one written item exists on every `open`, `in-progress`
-  or `blocked` issue, so this is a gate, not advice. Settled issues
-  (`done`/`dropped`) are exempt; reopening one re-arms the rule.
+  section until at least one written item exists on every **live** issue (the contract's
+  live set), so this is a gate, not advice. Settled issues are exempt; reopening one re-arms the rule.
 - Apply non-destructive edits directly; propose close/drop/archive and new-id decisions
   to the user first.
 
@@ -306,7 +310,7 @@ A theme is an issue with `type: theme`, so the containment question is about
 | may have children | yes (issues, epics, tasks) | yes (tasks, bugs, chores, other epics) |
 | containment enforced? | yes — a theme under a theme FAILS (one level, ADR 0003) | no — nesting order is convention (see below) |
 | must have active children | required (a childless theme FAILS) | not required |
-| status vs completion | **enforced** — 100% must be `done`/`dropped`, `done` must be 100% | no rule (an epic is not a status boundary) |
+| status vs completion | **enforced** — 100% must be a settled status, `done` must be 100% | no rule (an epic is not a status boundary) |
 | count | one or more | zero or more (optional depth) |
 
 So **a theme is the superset**: it is the boundary of the tree, and every epic,
@@ -329,20 +333,21 @@ are expected to honour, not a gate. Cross-tracker availability:
   intermediate grouping — and only after adding `epic` to `issueTypes`; it does
   not replace the theme.
 - **Close the theme when its work is done — the gate refuses a contradiction.**
-  Completion is `done / (children − dropped)`, the same formula the HTML view
-  prints, so a theme at 100% must carry `status: done` (or `dropped`), and a theme
-  marked `done` must be at 100%. Whichever way it is wrong, `issue-tree.ps1 -Check`
-  fails and names the theme file with the count. A partly-done theme stays
-  `open`/`in-progress` — a `blocked` or `dropped` child is not done; only
-  `dropped` leaves the denominator. `status` is authored, never derived: fixing
-  it is a one-line edit, not a regenerated tree. **`local-markdown` only** — in
+  Completion is `done / (children − excluded)`, the same formula the HTML view
+  prints, excluded = children closed without completing (`not-planned`,
+  `duplicate`, `dropped`): a theme at 100% must carry a settled status, a theme
+  marked `done` must be at 100%, and `issue-tree.ps1 -Check` fails with the
+  theme file and the count either way. A partly-done theme stays live — only
+  excluded children leave the denominator. `status` is authored, never
+  derived: fixing it is a one-line edit, not a regenerated tree.
+  **`local-markdown` only** — in
   github mode the sync *derives* the header from all member rows (so it cannot
   contradict itself) and `-Check` stays structural; do not port the rule.
 - Chain order is the sort key: priority → `order` → id — computed by the script, so
   set `order` only when same-priority children need an explicit sequence.
 
 **Done:** every non-theme issue carries a resolvable link (proved in step 4), and
-every theme whose children are all `done`/`dropped` is closed (local-markdown;
+every theme whose children are all settled is closed (local-markdown;
 github mode derives the header instead).
 
 ## 4. Refresh the tree, the view, and go green
@@ -430,7 +435,8 @@ so every generated `.issues/tree.html` states which template built it.
   `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
   re-fingerprints the template and refuses downgrades). Until you do, every render and
   `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
-  ship. Current template is **v1.3.6** (preset switcher, snapshot banner,
+  ship. Current template is **v1.4.0** (shared status set, completion buckets,
+  preset switcher, snapshot banner,
   hide-closed toggle, github-variant footer) — consumer drift detection covers
   those changes too: a page generated before the upgrade reports
   `version drift` and the patch is the same re-render.

@@ -86,8 +86,8 @@ def manifest(**overrides) -> dict:
 
 def make_repo(tmp_path: Path, m: dict, name: str = "repo") -> Path:
     repo = tmp_path / name
-    (repo / ".github").mkdir(parents=True)
-    (repo / ".github" / "issue-tracker.json").write_text(json.dumps(m), encoding="utf-8")
+    (repo / ".issues").mkdir(parents=True)
+    (repo / ".issues" / "issue-tracker.json").write_text(json.dumps(m), encoding="utf-8")
     return repo
 
 
@@ -277,10 +277,10 @@ def test_happy_path_structure_gates_and_next(
     assert core["rows"][0]["parent"] == "0100" and core["rows"][0]["priority"] == "P0"
     # Unlabeled rows carry the literal "none" priority field.
     assert core["rows"][3]["priority"] == "none"
-    assert core["rows"][4]["status"] == "dropped"
+    assert core["rows"][4]["status"] == "not-planned"
 
     # NEXT = highest-priority actionable shown row.
-    assert tree["next"] == ["0101", "0100", "P0", "open", "Alpha main"]
+    assert tree["next"] == ["0101", "0100", "P0", "todo", "Alpha main"]
 
     # Pipe both offline gates (github mode, per sketch 1.3).
     chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
@@ -373,22 +373,27 @@ def test_status_mapping_table_and_next_absent(tmp_path: Path, pwsh_exe: str, ski
                  labels=("status:dropped",), parent=300),
         gh_issue(306, "bogus label", labels=("status:bogus",), parent=300),
         gh_issue(307, "closed no reason", state="CLOSED", state_reason=None, parent=300),
+        gh_issue(308, "duplicate", state="CLOSED", state_reason="DUPLICATE", parent=300),
     ]
     repo = make_repo(tmp_path, manifest())
     out = sync(pwsh_exe, skill, repo, issues)
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "status label 'status:bogus' is not one of open/in-progress/blocked/done/dropped" in out.stdout
+    assert (
+        "status label 'status:bogus' is not one of "
+        "draft/backlog/todo/in-progress/in-review/blocked/done/not-planned/duplicate/open/dropped"
+    ) in out.stdout
 
     tree = parse_tree(read_tree(repo))
     rows = {r["id"]: r for s in tree["sections"] for r in s["rows"]}
-    assert rows["0301"]["status"] == "open"
+    assert rows["0301"]["status"] == "todo", "an open issue defaults to the canonical todo"
     assert rows["0302"]["status"] == "in-progress"
     assert rows["0303"]["status"] == "done"
-    assert rows["0304"]["status"] == "dropped"
+    assert rows["0304"]["status"] == "not-planned"
     assert rows["0305"]["status"] == "done", "override must not apply to closed issues"
-    assert rows["0306"]["status"] == "open", "invalid label falls back to open"
+    assert rows["0306"]["status"] == "todo", "invalid label falls back to the default"
     assert rows["0307"]["status"] == "done", "null stateReason defaults to done"
-    assert tree["next"] is not None  # open rows exist here
+    assert rows["0308"]["status"] == "duplicate"
+    assert tree["next"] is not None  # actionable rows exist here
 
     # All-closed repo -> no NEXT line at all.
     repo2 = make_repo(
@@ -880,20 +885,20 @@ def theme_status(text: str, section_id: str) -> str:
         # One live member wins over any number of closed ones.
         ([("done", "COMPLETED"), ("open", None)], "open"),
         ([("open", None), ("in-progress", None)], "open"),
-        # All not-planned -> dropped, and dropped alone.
-        ([("dropped", "NOT_PLANNED"), ("dropped", "NOT_PLANNED")], "dropped"),
-        # done outranks dropped: the header only says 'dropped' when nothing
-        # in the theme was actually completed.
+        # All not-planned -> not-planned, and that token alone.
+        ([("dropped", "NOT_PLANNED"), ("dropped", "NOT_PLANNED")], "not-planned"),
+        # done outranks the closed-without-completing tokens: the header only
+        # says 'not-planned' when nothing in the theme was actually completed.
         ([("done", "COMPLETED"), ("dropped", "NOT_PLANNED")], "done"),
     ],
-    ids=["all-done", "open-beats-done", "open-beats-in-progress", "all-dropped", "done-beats-dropped"],
+    ids=["all-done", "open-beats-done", "open-beats-in-progress", "all-not-planned", "done-beats-not-planned"],
 )
 def test_theme_status_is_derived_from_members(
     tmp_path: Path, pwsh_exe: str, skill: Path, members: list, expected: str
 ) -> None:
     # The theme issue itself is closed so the members decide the derived
     # header status (a theme's own live state would win over its members).
-    theme_reason = "NOT_PLANNED" if expected == "dropped" else "COMPLETED"
+    theme_reason = "NOT_PLANNED" if expected in ("dropped", "not-planned") else "COMPLETED"
     issues = [
         gh_issue(
             900,
@@ -926,7 +931,7 @@ def test_github_mode_accepts_header_status_contradicting_visible_rows(
     # rows through: the local rule would call that a contradiction, but here
     # the header derives from members the cap hid, so the gate must stay green.
     repo = make_repo(tmp_path, manifest())
-    (repo / ".issues").mkdir()
+    (repo / ".issues").mkdir(exist_ok=True)
     (repo / ".issues" / "tree.md").write_text(
         "SUMMARY|themes=1|issues=2|total=3|asOfEpoch=1763630400"
         "|P0=0|P1=0|P2=0|P3=0|blocked=0|cap=2|lookback=365\n"
@@ -1089,7 +1094,7 @@ def test_freshness_hours_warns_when_the_previous_snapshot_is_old(
     # never blocked, and the sync still writes the fresh one.
     issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
     repo = make_repo(tmp_path, manifest(treeFreshnessHours=1))
-    (repo / ".issues").mkdir()
+    (repo / ".issues").mkdir(exist_ok=True)
     (repo / ".issues" / "tree.md").write_text(
         "SUMMARY|themes=1|issues=1|total=1|asOfEpoch=1000000000"
         "|P0=0|P1=0|P2=0|P3=0|blocked=0|cap=300|lookback=365\n",
@@ -1106,7 +1111,7 @@ def test_freshness_hours_is_silent_for_a_fresh_snapshot(
 ) -> None:
     issues = [gh_issue(700, "Theme", issue_type="Theme"), gh_issue(701, "Child", parent=700)]
     repo = make_repo(tmp_path, manifest(treeFreshnessHours=24))
-    (repo / ".issues").mkdir()
+    (repo / ".issues").mkdir(exist_ok=True)
     (repo / ".issues" / "tree.md").write_text(
         "SUMMARY|themes=1|issues=1|total=1|asOfEpoch=4102444800"
         "|P0=0|P1=0|P2=0|P3=0|blocked=0|cap=300|lookback=365\n",
