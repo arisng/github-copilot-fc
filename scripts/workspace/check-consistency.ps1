@@ -122,14 +122,14 @@ else {
 $pluginNames = @{}
 Get-ChildItem -Path (Join-Path $repoRoot 'plugins') -Directory -Force |
     Where-Object { $_.Name -notlike '.*' } | ForEach-Object {
-        $runtimeDir = $_
-        Get-VisibleChildDirectory -Path $runtimeDir.FullName | ForEach-Object {
-            $pluginDir = $_
-            $manifestPath = Join-Path $pluginDir.FullName 'plugin.json'
-            if (-not (Test-Path $manifestPath)) {
-                Add-Finding -Level 'FAIL' -Area 'plugin' -Detail "$($runtimeDir.Name)/$($pluginDir.Name): missing plugin.json"
-                return
-            }
+        # Flat layout only: plugins/<plugin>/plugin.json. The old
+        # plugins/<runtime>/<plugin> nesting is retired.
+        $pluginDir = $_
+        $manifestPath = Join-Path $pluginDir.FullName 'plugin.json'
+        if (-not (Test-Path $manifestPath)) {
+            Add-Finding -Level 'FAIL' -Area 'plugin' -Detail "$($pluginDir.Name): missing plugin.json (plugins/<plugin>/ only; no runtime nesting)"
+            return
+        }
             try {
                 $manifest = Get-Content -Path $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
             }
@@ -144,9 +144,9 @@ Get-ChildItem -Path (Join-Path $repoRoot 'plugins') -Directory -Force |
                 Add-Finding -Level 'FAIL' -Area 'plugin' -Detail "$($pluginDir.Name): '-beta' identity in source manifest (beta identity is bundle-only)"
             }
             if ($pluginNames.ContainsKey("$($manifest.name)")) {
-                Add-Finding -Level 'WARN' -Area 'plugin' -Detail "plugin name '$($manifest.name)' appears in multiple runtimes (cli/vscode)"
+                Add-Finding -Level 'WARN' -Area 'plugin' -Detail "plugin name '$($manifest.name)' appears twice under plugins/"
             }
-            else { $pluginNames["$($manifest.name)"] = $runtimeDir.Name }
+            else { $pluginNames["$($manifest.name)"] = $pluginDir.Name }
 
             foreach ($field in @('agents', 'skills', 'commands', 'hooks', 'mcpServers', 'lspServers')) {
                 $values = $manifest.$field
@@ -159,7 +159,6 @@ Get-ChildItem -Path (Join-Path $repoRoot 'plugins') -Directory -Force |
                     }
                 }
             }
-        }
     }
 if (-not ($findings | Where-Object { $_.Area -eq 'plugin' -and $_.Level -eq 'FAIL' })) {
     Add-Finding -Level 'PASS' -Area 'plugin' -Detail "$($pluginNames.Count) plugin manifest(s): identity, component paths, beta scan clean"

@@ -305,6 +305,32 @@ function Test-Consistency {
         if ($LASTEXITCODE -ne 0) { throw 'git archive HEAD failed (cannot build the staged-check sandbox)' }
         Expand-Archive -LiteralPath $zipFile -DestinationPath $sandbox -Force
         Remove-Item -LiteralPath $zipFile -Force
+        # Mirror the index: HEAD plus staged adds/edits, MINUS staged deletions
+        # and renames' old paths. Without the removal pass a moved file exists
+        # twice in the sandbox and directory-level checks see the stale parent.
+        # Mirror the index: HEAD plus staged adds/edits, MINUS staged deletions
+        # and the OLD side of renames. `--diff-filter=DR` reports a rename by its
+        # new path only, so read porcelain status to get both sides.
+        $stagedDeleted = @(
+            & git -C $repoRoot status --porcelain 2>$null | ForEach-Object {
+                $path = $_.Substring(3).Trim('"')
+                if ($_ -match '^(D|R.{1,3} )') { ($path -split ' -> ')[0] }
+            } | Where-Object { $_ }
+        )
+        foreach ($f in $stagedDeleted) {
+            $stale = Join-Path $sandbox $f
+            if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force }
+        }
+        # Second pass: after every staged deletion is applied, drop directories
+        # left empty (deepest first) so a fully moved folder does not linger.
+        foreach ($top in ($stagedDeleted | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique)) {
+            $topDir = Join-Path $sandbox $top
+            if (-not (Test-Path -LiteralPath $topDir)) { continue }
+            Get-ChildItem -LiteralPath $topDir -Recurse -Directory -Force |
+                Sort-Object { $_.FullName.Length } -Descending |
+                Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force | Select-Object -First 1) } |
+                Remove-Item -Force
+        }
         foreach ($f in $stagedFiles) {
             $src = Join-Path $repoRoot $f
             if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }
