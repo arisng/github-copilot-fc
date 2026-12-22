@@ -9,9 +9,9 @@
 # One open issue at a time: the body carries the latest run, so repeated red
 # runs comment on the existing issue rather than filing a new one.
 #
-# The issue is filed unparented. That is safe here because this repo has no
-# `.github/issue-tracker.json`, so `sync-github-tree.ps1` refuses to run rather
-# than reporting an orphan (ADR 0003). If the tracker is ever bootstrapped, the
+# The issue is filed unparented. The tracker manifest lives at
+# `.issues/issue-tracker.json` (tracker: github), so an unparented failure
+# issue surfaces as an orphan to `sync-github-tree.ps1` (ADR 0003) - the
 # escalate step must resolve a Theme issue first.
 name: ci-failure-issue
 

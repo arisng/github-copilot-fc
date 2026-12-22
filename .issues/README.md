@@ -14,7 +14,7 @@ the `Issue tree` gate (`task lint:issues`, also in the quick suite) fails when
 `tree.html` no longer matches its snapshot.
 
 Live issues are not stored here. The tracker is GitHub Issues in
-`arisng/github-copilot-fc` (see `.github/issue-tracker.json`); this folder holds
+`arisng/github-copilot-fc` (see `.issues/issue-tracker.json`); this folder holds
 only the archived documents and the rendered tree view.
 
 ## Priority convention

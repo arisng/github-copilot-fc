@@ -819,9 +819,9 @@ function Invoke-IssueTreeGates {
     # render-issue-tree.ps1 -Check byte-compares the HTML against the snapshot).
     # A plain issue-tree.ps1 run is deliberately not used: in github mode it is a
     # pointer no-op and would gate nothing.
-    $manifest = Join-Path $repoRoot '.github' 'issue-tracker.json'
+    $manifest = Join-Path $repoRoot '.issues' 'issue-tracker.json'
     if (-not (Test-Path -LiteralPath $manifest)) {
-        return @{ Status = 'PASS'; Detail = 'no .github/issue-tracker.json (issue-tracking not configured - gate inert)' }
+        return @{ Status = 'PASS'; Detail = 'no .issues/issue-tracker.json (issue-tracking not configured - gate inert)' }
     }
     $tracker = 'local-markdown'
     $treeSource = 'local-markdown'
@@ -832,7 +832,7 @@ function Invoke-IssueTreeGates {
         if ($names -contains 'treeSource' -and -not [string]::IsNullOrWhiteSpace([string]$m.treeSource)) { $treeSource = [string]$m.treeSource }
     }
     catch {
-        return @{ Status = 'FAIL'; Detail = "cannot read .github/issue-tracker.json: $($_.Exception.Message)" }
+        return @{ Status = 'FAIL'; Detail = "cannot read .issues/issue-tracker.json: $($_.Exception.Message)" }
     }
     if ($tracker -ne 'local-markdown' -and -not ($tracker -eq 'github' -and $treeSource -eq 'github')) {
         return @{ Status = 'PASS'; Detail = "tracker '$tracker' has no tree artifacts to gate (gate inert)" }
