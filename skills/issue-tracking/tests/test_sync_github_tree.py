@@ -1118,6 +1118,33 @@ def test_sync_silent_when_no_type_is_set(
     assert out.returncode == 0, out.stdout + out.stderr
     assert "issue type" not in out.stdout
 
+
+def test_sync_refuses_a_child_repeating_its_parents_type(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # The same rule as the local gate, on the native parent chain: a typed child
+    # may not repeat its typed parent's type (references/issue-field-contract.md).
+    # The refusal lands before any tree file is written.
+    issues = [
+        gh_issue(1400, "Typed theme", issue_type="Theme"),
+        gh_issue(1401, "Task parent", issue_type="Task", parent=1400),
+        gh_issue(1402, "Task child", issue_type="Task", parent=1401),
+    ]
+    repo = make_repo(tmp_path, manifest(issueTypes=["task", "bug", "feature", "theme"]))
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "same type" in out.stdout, out.stdout
+    assert "no tree written" in out.stdout, out.stdout
+    assert not (repo / ".issues" / "tree.md").exists()
+
+    # A different type (Bug under Task) is legal: the rule is equality, not depth.
+    fixed = list(issues)
+    fixed[-1] = gh_issue(1402, "Bug child", issue_type="Bug", parent=1401)
+    repo2 = make_repo(tmp_path, manifest(issueTypes=["task", "bug", "feature", "theme"]), name="fixed")
+    out2 = sync(pwsh_exe, skill, repo2, fixed)
+    assert out2.returncode == 0, out2.stdout + out2.stderr
+    assert (repo2 / ".issues" / "tree.md").exists()
+
 # --- githubQueryPresets ------------------------------------------------------
 
 MULTI_PRESET = {

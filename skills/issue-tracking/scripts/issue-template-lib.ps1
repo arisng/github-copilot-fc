@@ -67,6 +67,11 @@ $issueLinkFields = @('theme', 'parent', 'order')
 # GitHub realizes these as typed issue links (blocked-by/blocking, related,
 # duplicate); a file store has no timeline, so the relation lives in frontmatter.
 $issueRelationshipTypes = @('relates-to', 'blocked-by', 'duplicates')
+# A child may not repeat its parent's type (references/issue-field-contract.md):
+# type-agnostic, so it holds for every taxonomy type - a theme holds no theme,
+# an epic no epic, a task no task. An untyped side (GitHub issues often carry no
+# native type) is not a conflict.
+$issueParentTypeError = "a child issue must not repeat its parent's type - a theme holds no theme, an epic no epic, a task no task (references/issue-field-contract.md)"
 
 # --- Template frontmatter vocabulary (references/issue-templates.md) ---------
 # GitHub-conventional metadata keys (name/about/title/labels/assignees),
@@ -237,6 +242,17 @@ function Test-IssueThemeType {
     param([string]$Type)
     if ([string]::IsNullOrWhiteSpace($Type)) { return $false }
     return ($Type.Trim() -ieq $issueThemeType)
+}
+
+function Test-IssueChildParentTypeConflict {
+    # Type-agnostic containment rule: a child may not repeat its parent's type.
+    # Both sides must be typed - an untyped side ('' - the GitHub normal case for
+    # an issue with no native type) is never a conflict. Case-insensitive after
+    # trim, because GitHub returns display names ("Task") while the store carries
+    # kebab names ("task").
+    param([string]$ChildType, [string]$ParentType)
+    if ([string]::IsNullOrWhiteSpace($ChildType) -or [string]::IsNullOrWhiteSpace($ParentType)) { return $false }
+    return ($ChildType.Trim() -ieq $ParentType.Trim())
 }
 
 function Get-IssueTemplateDefaultPath {

@@ -65,13 +65,17 @@ The rest of the tree rules are unchanged:
   status that matches its completion.
 - **`epic` is an intermediate grouping inside a theme** — an optional mid-level
   bundle of that theme's work. When `epic` is enabled, an epic must itself
-  resolve to a theme, and epics may nest under other epics.
+  resolve to a theme, and an epic never nests under another epic (a child may
+  not repeat its parent's type).
 
 Containment order: **theme ⊃ epic ⊃ task/bug/chore**. Model one workstream as a
 theme, not an epic; add an epic only when a theme's work needs an intermediate
-grouping. Only the theme root is gated — a mis-nested epic (parented by a task or
-chore) passes `-Check`, so the order below `theme` is a convention to honour, not
-an enforced rule.
+grouping. Only the theme root is gated as a *depth* rule — a mis-nested epic
+(parented by a task or chore) passes `-Check`, so the order below `theme` is a
+convention to honour, not an enforced rule. **Type equality is gated**, though:
+a child may not repeat its parent's `type` (any taxonomy type, untyped side
+exempt), in the local gate and the GitHub sync alike
+([issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ)).
 
 ### A theme closes with its work
 

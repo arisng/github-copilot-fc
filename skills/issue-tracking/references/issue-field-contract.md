@@ -119,6 +119,25 @@ expresses *lateral* links between issues. GitHub realizes hierarchy as native
 sub-issues and lateral links as typed issue links; a file store has no
 timeline, so the lateral relation lives in frontmatter.
 
+## Parent and child types differ
+
+A child issue must not have the same `type` as its parent. The rule is
+type-agnostic: it covers every type in the taxonomy, the defaults
+(`task`, `bug`, `feature`, `theme`) and the extensions a manifest enables
+(`epic`, `chore`, any registered type) alike - a theme holds no theme, an epic
+no epic, a feature no feature, a bug no bug, a task no task, an epic no epic.
+
+An **untyped side is not a conflict**. When either the parent or the child
+carries no type - the GitHub normal case, since most issues have no native
+issue type - the pair passes. Only two non-blank, equal types (case-insensitive
+after trim) fail.
+
+Both stores gate it: `issue-tree.ps1` checks every adjacent pair in the
+`parent:` walk of the local store, and `sync-github-tree.ps1` checks every
+native sub-issue pair before it writes the tree. The ordering *below* theme
+(`epic ⊃ task`, `epic ⊃ bug`, and so on) stays a modelling convention - the
+containment order is not enforced - but type equality is, in both stores.
+
 ## What the gate enforces (local)
 
 For every `NNNN-*.md`, beyond the pre-existing core/template rules:
@@ -129,5 +148,7 @@ For every `NNNN-*.md`, beyond the pre-existing core/template rules:
 3. `development`, when present, parses as URL-or-`owner/repo#N` refs.
 4. `relationships`, when present, parses as typed entries whose targets exist
    in the store and are not self-referential.
-5. Acceptance criteria follow the **live** bucket; theme completion follows the
+5. A child repeats no parent's `type` along its `parent:` chain (an untyped
+   side is exempt - see [Parent and child types differ](#parent-and-child-types-differ)).
+6. Acceptance criteria follow the **live** bucket; theme completion follows the
    **settled**/**excluded** buckets — both via the single definitions above.

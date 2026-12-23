@@ -101,6 +101,16 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check
 
 (In `github mode` run `sync-github-tree.ps1` first — step 4's order.)
 
+## 5. A child may not share its parent's type
+
+Both stores refuse a child issue whose `type` repeats its parent's: a theme
+holding a theme, an epic an epic, a task a task, and so on for every taxonomy
+type. An untyped side is exempt, so most GitHub repos (issues with no native
+type) need nothing. If the gate names a pair, either **retype the child** to the
+type its work really is, or **flatten a redundant parent** (move the child up to
+the grandparent and drop the grouping issue that no longer groups anything).
+See [issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ).
+
 ## Gate messages if you skip a step
 
 | You see | Meaning | Fix |
@@ -110,3 +120,5 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check
 | `version drift: generated with template vX, current template is v1.4.0` | step 4 not done | re-render |
 | `invalid status '<value>'` | a status outside the canonical set **and** aliases | use a value from the contract |
 | `relationships '<entry>' does not exist` / `unknown relation` | a malformed or dangling typed link | fix the entry (contract shapes) |
+| `child NNNN has the same type '<t>' as its parent NNNN` (issue-tree) | step 5: a child repeats its parent's type | retype the child, or flatten the redundant parent |
+| `issue #N (type '<t>') is a child of #M (same type)` (sync) | step 5, GitHub side | same |

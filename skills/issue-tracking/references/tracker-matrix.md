@@ -56,7 +56,7 @@ five of the seven scripts run without one at all (see
 | Theme relation: no cycles; a theme is not nested in a theme | yes | **FAIL** — nested themes and cycles both fail (ADR 0003) | **n/a** |
 | Every theme has ≥1 active child | yes | **FAIL** — a childless theme fails the sync | **n/a** |
 | Theme status matches completion (100% ⇒ a settled status; `done` ⇒ 100%) | **yes** | **derive** — sync computes the header from the theme record and members | **n/a** |
-| Epic/theme containment (`theme ⊃ epic ⊃ task/bug/chore`) | **partial** — the theme relation is enforced; the epic-inside-theme ordering is convention only | **partial** — same convention; rows carry no `type:` | **n/a** |
+| Epic/theme containment (`theme ⊃ epic ⊃ task/bug/chore`) | **partial** — the theme relation and type equality are enforced; the epic-inside-theme ordering is convention only | **partial** — same convention for ordering; type equality is gated on the native chain | **n/a** |
 | Tree generation (`issue-tree.ps1`) | yes | **no-op pointer** — exit 0, never writes; run the sync | **refused** |
 | Tree freshness gate (`-Check` byte-compare) | yes | **n/a** — `-Check` is self-consistency only | **refused** |
 | Structural tree validation (`-Check`: grammar + count cross-checks) | yes | **yes** — see the reorder caveat below | **refused** |
@@ -176,10 +176,12 @@ manifest, so it is not a health check.
   cap hid, so there is no authored contradiction to catch and `-Check` stays
   structural by design.
   rows is legal there.
-- **Epic containment is convention, not a gate, even locally.** The gate enforces
-  that a theme is not nested and that every non-theme issue reaches one; it does
-  **not** compare a child's `type` against its parent's. An epic parented by a
-  task or chore passes `-Check` green.
+- **Epic containment is convention; type equality is a gate.** The gate enforces
+  that a theme is not nested and that every non-theme issue reaches one, and it
+  refuses a child whose `type` repeats its parent's (any taxonomy type, an
+  untyped side exempt) in both stores. The *ordering* below theme is still
+  convention: an epic parented by a task or chore passes `-Check` green because
+  the two types differ ([issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ)).
 - **A theme is an issue in every tracker, so grouping has one axis.** The theme
   record carries the workstream, its intent and its discussion; membership is the
   native sub-issue relation. The label model this replaced could not express a

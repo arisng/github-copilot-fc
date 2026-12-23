@@ -31,6 +31,9 @@
          agrees with its completion (100% must be a settled status - done,
          not-planned, duplicate or dropped; 'done' must be 100%). Completion is
          the view's formula: done / (children - closed without completing).
+         Parent chains are also checked for a child that repeats its parent's
+         type (a theme under a theme, an epic under an epic, a task under a
+         task - any taxonomy type; an untyped side is not a conflict).
          LOCAL-MARKDOWN ONLY: in github mode the sync derives each theme
          header's status from its members, so there is no authored value to
          contradict and -Check stays a structural check by design.
@@ -612,7 +615,13 @@ foreach ($record in $records) {
             break
         }
         $visited[$cursor.Parent] = $true
-        $cursor = $byId[$cursor.Parent]
+        $parentRecord = $byId[$cursor.Parent]
+        if (Test-IssueChildParentTypeConflict -ChildType $cursor.Type -ParentType $parentRecord.Type) {
+            # Report and keep walking: a deeper repetition is its own violation.
+            $fail = $true
+            "THEME   $issuesLabel/$($record.File): child $($cursor.Id) has the same type '$($cursor.Type)' as its parent $($parentRecord.Id) - $issueParentTypeError"
+        }
+        $cursor = $parentRecord
     }
 }
 

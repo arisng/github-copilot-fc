@@ -83,6 +83,7 @@ def issue_doc(
     status: str,
     type: str = "task",
     theme: str | None = "0001",
+    parent: str | None = None,
     ac: str = "full",
     extra: tuple[str, ...] = (),
 ) -> str:
@@ -97,6 +98,8 @@ def issue_doc(
     ]
     if theme is not None:
         front.append(f"theme: {theme}")
+    if parent is not None:
+        front.append(f"parent: {parent}")
     front.extend(extra)
     front += ["---", "", "## Summary", "", "Body.", ""]
     if type != "theme" and ac == "full":
@@ -310,3 +313,96 @@ def test_contract_field_shapes_are_gated(
     out = run_gate(pwsh_exe, skill, repo)
     assert out.returncode == 1, out.stdout + out.stderr
     assert needle in out.stdout, out.stdout
+
+
+# ---------------------------------------------------------------------------
+# 4. Parent/child type equality: a child may not repeat its parent's type
+# ---------------------------------------------------------------------------
+
+PARENT_TYPE_ERROR = "a child issue must not repeat its parent's type"
+
+
+def test_child_repeating_its_parents_type_fails(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # task under task: the rule is type-agnostic, so the default taxonomy's
+    # own types are covered without any manifest override.
+    files = {
+        "0001-waves.md": issue_doc("0001", status="todo", type="theme", theme=None),
+        "0002-task.md": issue_doc("0002", status="todo", type="task"),
+        "0003-subtask.md": issue_doc("0003", status="todo", type="task", parent="0002"),
+    }
+    repo = make_repo(tmp_path, files)
+    out = run_gate(pwsh_exe, skill, repo)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "0003-subtask.md" in out.stdout, out.stdout
+    assert PARENT_TYPE_ERROR in out.stdout, out.stdout
+    assert "'task'" in out.stdout, out.stdout
+
+
+def test_epic_under_epic_fails(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # epic is an extension type, so the fixture opts in via issueTypes (which
+    # must still carry theme - a theme is an issue, references/ADR-0001).
+    manifest = {**MANIFEST, "issueTypes": ["task", "bug", "feature", "theme", "epic"]}
+    files = {
+        "0001-waves.md": issue_doc("0001", status="todo", type="theme", theme=None),
+        "0002-epic.md": issue_doc("0002", status="todo", type="epic"),
+        "0003-nested.md": issue_doc("0003", status="todo", type="epic", parent="0002"),
+    }
+    repo = make_repo(tmp_path, files, manifest=manifest)
+    out = run_gate(pwsh_exe, skill, repo)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert PARENT_TYPE_ERROR in out.stdout, out.stdout
+
+
+def test_different_types_pass(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # bug under task: a different-type pair is fine (this is also why epic
+    # under task stays legal, test_tracker_matrix).
+    files = {
+        "0001-waves.md": issue_doc("0001", status="todo", type="theme", theme=None),
+        "0002-task.md": issue_doc("0002", status="todo", type="task"),
+        "0003-bug.md": issue_doc("0003", status="todo", type="bug", parent="0002"),
+    }
+    repo = make_repo(tmp_path, files)
+    out = run_gate(pwsh_exe, skill, repo)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_deep_chain_reports_every_adjacent_conflict(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # The walk checks every adjacent pair in the chain and keeps going after a
+    # conflict: 0004 -> 0003 -> 0002 is feature under feature under feature, so
+    # one record's walk prints two lines. Only adjacent pairs are gated - a
+    # grandchild that repeats a grandparent's type with a different type in
+    # between is legal (that is also why epic under task stays legal).
+    files = {
+        "0001-waves.md": issue_doc("0001", status="todo", type="theme", theme=None),
+        "0002-feature.md": issue_doc("0002", status="todo", type="feature"),
+        "0003-feature.md": issue_doc("0003", status="todo", type="feature", parent="0002"),
+        "0004-feature.md": issue_doc("0004", status="todo", type="feature", parent="0003"),
+    }
+    repo = make_repo(tmp_path, files)
+    out = run_gate(pwsh_exe, skill, repo)
+    assert out.returncode == 1, out.stdout + out.stderr
+    lines = [ln for ln in out.stdout.splitlines() if "0004-feature.md" in ln and PARENT_TYPE_ERROR in ln]
+    assert len(lines) == 2, out.stdout
+
+
+def test_non_adjacent_type_repeat_is_allowed(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # feature grandparent, bug parent, feature grandchild: no adjacent pair repeats.
+    files = {
+        "0001-waves.md": issue_doc("0001", status="todo", type="theme", theme=None),
+        "0002-feature.md": issue_doc("0002", status="todo", type="feature"),
+        "0003-bug.md": issue_doc("0003", status="todo", type="bug", parent="0002"),
+        "0004-feature.md": issue_doc("0004", status="todo", type="feature", parent="0003"),
+    }
+    repo = make_repo(tmp_path, files)
+    out = run_gate(pwsh_exe, skill, repo)
+    assert out.returncode == 0, out.stdout + out.stderr

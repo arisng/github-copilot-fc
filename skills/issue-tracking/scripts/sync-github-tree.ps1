@@ -56,12 +56,14 @@
         by the native issue type `theme` (case-insensitive); labels carry no
         grouping meaning. A `theme` or `theme:<slug>` label is a hard error that
         names the migration fix - the retired label model is refused, never
-        silently ignored. Membership is the native sub-issue chain. Four
+        silently ignored. Membership is the native sub-issue chain. Five
         situations FAIL the run instead of emitting a plausible-looking tree:
         a nested theme, a theme with no children, an issue whose chain never
-        reaches a theme, and an issue whose parent was excluded by the lookback,
-        the query, or the cap. Section ids are theme issue numbers, padded for
-        display and sorted numerically (references/ADR-0002).
+        reaches a theme, an issue whose parent was excluded by the lookback,
+        the query, or the cap, and a child whose type repeats its parent's (any
+        taxonomy type - a theme under a theme is the nested-theme case above;
+        an untyped side is not a conflict). Section ids are theme issue numbers,
+        padded for display and sorted numerically (references/ADR-0002).
       - Issue type: GitHub's native `type` field (fetched as `issueType`) is
         load-bearing - it decides theme roots - and the tree row grammar has no
         slot for it, so the sync does not render it. A value outside the
@@ -384,12 +386,10 @@ $asOf = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 # Pre-epoch guard: refuse BEFORE any gh/network call. GitHub's issue search
 # silently returns 0 rows when the composed created:>=(asOf - treeLookbackDays)
 # anchor precedes the Unix epoch - an empty tree that looks valid and exits 0.
-# Empirical probe (gh issue list --search "created:>=<date>" on a repo whose
-# issues are all from 2026): 1969-12-31 -> [], 1970-01-01 -> an issue; the
-# boundary is exactly 1970-01-01T00:00:00Z (the anchor becomes a Unix
-# timestamp), so the threshold keeps a one-year margin: 1971-01-01.
-# issue-tracker-init.ps1 -Apply enforces the same threshold at write time.
-$safeAnchorEpoch = [DateTimeOffset]::new(1971, 1, 1, 0, 0, 0, [TimeSpan]::Zero).ToUnixTimeSeconds()
+# The threshold lives in query-composition-lib.ps1 ($GithubSearchSafeAnchorEpoch,
+# dot-sourced above) with the empirical probe that justifies it; both this script
+# and issue-tracker-init.ps1 enforce the same constant.
+$safeAnchorEpoch = [int64]$GithubSearchSafeAnchorEpoch
 if (($asOf - ([int64]$treeLookbackDays * 86400)) -lt $safeAnchorEpoch) {
     $maxSafeLookbackDays = [int64][math]::Floor(($asOf - $safeAnchorEpoch) / 86400)
     "sync-github-tree: treeLookbackDays in .issues/issue-tracker.json ($treeLookbackDays days) composes a created:>= anchor before 1971-01-01 - GitHub's issue search silently returns 0 rows for a pre-epoch anchor (an empty tree that looks valid, exit 0); fix treeLookbackDays in .issues/issue-tracker.json to <= $maxSafeLookbackDays (or remove it for the 365-day default)"
@@ -1010,6 +1010,7 @@ foreach ($presetEntry in $presetList) {
         # --- 12. Sections (native parent chain; references/ADR-0001) --------------------
 
         $childGroups = @{}
+        $parentTypeErrors = [System.Collections.Generic.List[string]]::new()
         foreach ($r in $rows) {
             $r.IsRoot = $true
             $r.NestParentId = $null
@@ -1018,6 +1019,13 @@ foreach ($presetEntry in $presetList) {
                 $parentRow = $byNumber[$r.ParentNumber]
             }
             if ($null -ne $parentRow) {
+                # A child may not repeat its parent's type (references/issue-field-contract.md):
+                # type-agnostic, an untyped side exempt. Collected here and refused below,
+                # before any tree file is written - a theme-under-theme is already refused,
+                # more specifically, by theme resolution.
+                if (Test-IssueChildParentTypeConflict -ChildType $r.NativeType -ParentType $parentRow.NativeType) {
+                    $parentTypeErrors.Add("issue #$($r.Id) (type '$($r.NativeType)') is a child of #$($parentRow.Id) (same type) - $issueParentTypeError")
+                }
                 # Open children of closed ancestors become roots so they land in the
                 # section's open region and survive the cap (F.4.1). Cross-theme
                 # children can no longer occur: theme resolution already failed the run
@@ -1055,6 +1063,15 @@ foreach ($presetEntry in $presetList) {
         }
         $themeBySection = @{}
         foreach ($t in $themeRows) { $themeBySection[$t.Id] = $t }
+
+        # A child repeating its parent's type is refused before anything is written
+        # (references/issue-field-contract.md): every conflicting pair was collected
+        # in the section loop above, and each names both issues and the shared type.
+        if ($parentTypeErrors.Count -gt 0) {
+            foreach ($parentTypeError in $parentTypeErrors) { "sync-github-tree: $parentTypeError" }
+            "sync-github-tree: FAILED - $($parentTypeErrors.Count) parent/child type error(s); no tree written"
+            exit 1
+        }
 
         # A theme must carry work, or it is clutter to archive (same rule as local
         # markdown). Checked against the fetched set, so an empty section can never

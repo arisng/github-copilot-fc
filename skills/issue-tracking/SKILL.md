@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.1.2
+  version: 3.2.0
   author: arisng
 ---
 
@@ -308,7 +308,7 @@ A theme is an issue with `type: theme`, so the containment question is about
 | role | **root grouping** — the workstream every issue must belong to | **intermediate grouping** — a sub-bundle of one theme's work |
 | relation | must not be a sub-issue of anything | must resolve to a theme (a `parent:` chain) |
 | may have children | yes (issues, epics, tasks) | yes (tasks, bugs, chores, other epics) |
-| containment enforced? | yes — a theme under a theme FAILS (one level, ADR 0003) | no — nesting order is convention (see below) |
+| containment enforced? | yes — a theme under a theme FAILS (one level, ADR 0003) | type equality yes (an epic under an epic FAILS); ordering no — convention |
 | must have active children | required (a childless theme FAILS) | not required |
 | status vs completion | **enforced** — 100% must be a settled status, `done` must be 100% | no rule (an epic is not a status boundary) |
 | count | one or more | zero or more (optional depth) |
@@ -317,13 +317,13 @@ So **a theme is the superset**: it is the boundary of the tree, and every epic,
 task, bug and chore lives under exactly one theme. An epic is a *narrower* container
 than a theme — an optional mid-level grouping whose members are a subset of that
 theme's work. "Theme ⊃ epic ⊃ task/bug/chore" is the containment order; two epics
-may sit side by side in one theme, and an epic may nest under another epic.
+may sit side by side in one theme; an epic never nests under another epic.
 
-**Only the theme relation is gated.** `issue-tree.ps1` proves that a theme is not
-nested and that every non-theme issue reaches one; it does **not** compare a
-child's `type` against its parent's, so a mis-nested epic (parented by a task or
-chore) passes. The containment order below `theme` is a modelling convention you
-are expected to honour, not a gate. Cross-tracker availability:
+**Theme relation and type equality are gated.** `issue-tree.ps1` proves that a
+theme is not nested and that every non-theme issue reaches one; it also refuses a
+child whose `type` repeats its parent's (any taxonomy type, untyped side exempt),
+as the GitHub sync does. The containment order below `theme` stays convention:
+an epic parented by a task differs in type, so it passes. Cross-tracker availability:
 [references/tracker-matrix.md](references/tracker-matrix.md).
 
 - A new cluster of related work with no home → create a theme issue: id from
