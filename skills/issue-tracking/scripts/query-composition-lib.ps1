@@ -22,6 +22,16 @@
 #   Test-GithubIssueQuery        -> object { IsValid; Errors[] } (section 1.1)
 #   ComposedGithubIssueQuery     -> object { Query; SkippedKnobs[] }
 #
+# Shared guard constant (also dot-sourced by issue-tracker-init.ps1 and
+# sync-github-tree.ps1, so the threshold has ONE source):
+#   $GithubSearchSafeAnchorEpoch -> 1971-01-01T00:00:00Z as a Unix epoch. GitHub's
+#     issue search silently returns 0 rows for a created:>= anchor before the
+#     Unix epoch (empirical probe on a repo whose issues are all from 2026:
+#     created:>=1969-12-31 -> [], created:>=1970-01-01 -> an issue - the
+#     boundary is exactly 1970-01-01T00:00:00Z). The constant keeps a one-year
+#     margin over that boundary.
+$GithubSearchSafeAnchorEpoch = 31536000
+#
 # Tokenizer rules (sketch 1.5 step 2): left-to-right scan with double-quote
 # state; a token boundary is whitespace OUTSIDE quotes only; quote characters
 # stay inside Text. Quoted spans never yield classes - `label:"is:open"` is a

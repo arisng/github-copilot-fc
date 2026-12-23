@@ -104,10 +104,10 @@ writes it after validating against this document. The companion renderer
   anchor — an empty tree that looks valid — so both enforcement points refuse
   with the safe maximum in the message: `issue-tracker-init.ps1 -Apply` at write
   time, and `sync-github-tree.ps1` offline before any `gh` call. The threshold is
-  empirical (probed with `gh issue list --search "created:>=<date>"` on a repo
-  whose issues are all from 2026): `created:>=1969-12-31` returns 0 rows while
-  `created:>=1970-01-01` returns an issue — the boundary is exactly the Unix
-  epoch, and 1971-01-01 keeps a one-year margin over it.
+  the single constant `$GithubSearchSafeAnchorEpoch` in
+  `scripts/query-composition-lib.ps1` (its comment records the empirical probe
+  that justifies it: the search boundary is exactly the Unix epoch, and
+  1971-01-01 keeps a one-year margin over it).
 - `issueTypes` must include `theme`: a theme IS an issue (ADR 0001), so a
   taxonomy that omits it cannot express the model. The writer refuses such a
   list rather than injecting the value, because a manifest must state what the

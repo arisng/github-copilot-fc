@@ -124,8 +124,9 @@ Hooks are wired by `core.hooksPath=.githooks`, set once per clone via
 
 `.github/workflows/ci.yml` triggers on pushes to `main` and on pull requests,
 then runs `task check` (Full mode) after installing the toolchain: go-task,
-Go + waza (pinned `v0.40.1`), Python 3.12 with `jsonschema`, `PyYAML`, and
-`pytest`, and Pester. Toolchain pins in effect across both lanes:
+Go + waza (pinned `v0.40.1`), Python 3.12 with `jsonschema`, `PyYAML`,
+`pytest` and `pytest-xdist` (the skill tests run `-n auto`), and Pester.
+Toolchain pins in effect across both lanes:
 
 | Tool | Pinned by |
 |---|---|
@@ -177,7 +178,7 @@ the first (2026-11-21); the growth is the skill test suites, which dominate.
 | Mode | Wall clock |
 |---|---|
 | Quick | ~11 s |
-| Push | **3–6 min** — measured 278 s and 329 s on 2026-12-06 (pytest ~255 s + Pester ~60 s dominate) |
+| Push | **3–6 min** before 2026-12-23 (measured 278 s and 329 s on 2026-12-06; pytest ~255 s + Pester ~60 s dominated). Pytest now runs `-n auto` (pytest-xdist; trial-verified, 634 passed in 47 s), so the pytest share drops to well under a minute and Pester is the remaining floor |
 | Full | ~103 s (2026-11-21 baseline; superseded by the Push row above — the same test suites run in both) |
 
 ## Related references

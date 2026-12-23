@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.1.1
+  version: 3.1.2
   author: arisng
 ---
 
@@ -426,25 +426,8 @@ The HTML is rendered from `assets/tree-template.html` + the parsed tree — neve
 edited by hand; `-Check` fails when either the template or the tree moved without a
 re-render. Deterministic: same inputs, byte-identical output.
 
-**Template versioning — drift detection and patch.** The template's identity lives in
-`assets/tree-template.version.json` (`version` + `sha256` of `assets/tree-template.html`);
-the render injects the version into the page (head `tree-template-version` meta + footer),
-so every generated `.issues/tree.html` states which template built it.
-
-- **Every edit to `assets/tree-template.html` must bump the version** — run
-  `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
-  re-fingerprints the template and refuses downgrades). Until you do, every render and
-  `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
-  ship. Current template is **v1.4.0** (shared status set, completion buckets,
-  preset switcher, snapshot banner,
-  hide-closed toggle, github-variant footer) — consumer drift detection covers
-  those changes too: a page generated before the upgrade reports
-  `version drift` and the patch is the same re-render.
-- **Consumer repos detect drift at `-Check`**, before data staleness: the embedded version
-  is compared against the installed template's recorded one —
-  `version drift: generated with template vX, current template is vY` means a skill
-  upgrade moved the template. Patch = re-run `render-issue-tree.ps1`, which re-embeds the
-  new version (the pre-commit wiring below does this automatically).
+**Template versioning** (bump rule, drift detection, current version): see
+[references/pipeline.md](references/pipeline.md) → Stage 4.
 
 **Auto-refresh wiring (pre-commit):** when a commit stages store files, run
 `issue-tree.ps1 -Fix` then `render-issue-tree.ps1 -Fix` — each regenerates

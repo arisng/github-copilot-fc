@@ -52,6 +52,28 @@ and a plain run syncs the default preset only. One run shares one `asOf` anchor.
 deliberately offline-deferred (it points at stages 3 and 4 instead of pretending
 to validate the remote).
 
+### Where to look inside the two large scripts
+
+Use this index before grepping a 900+ line script; the section comments in the
+source carry the same numbers (grep `# --- <n>.`).
+
+| Question / symptom | Script | Section |
+|---|---|---|
+| lookback window, `created:>=` anchor, pre-epoch guard | `sync-github-tree.ps1` | 2-3 (guard sits after the asOf anchor) |
+| composed query, skipped knobs | `sync-github-tree.ps1` | 4 |
+| `@me` unresolved, fixture mode | `sync-github-tree.ps1` | 5 |
+| fetched/limit, gh list call | `sync-github-tree.ps1` | 6 |
+| exact count, `total=` exact or floor | `sync-github-tree.ps1` | 7 |
+| a row's status looks wrong, status coverage warning | `sync-github-tree.ps1` | 7b (native status fetch), 8 (precedence) |
+| theme nesting/containment FAIL, section ids | `sync-github-tree.ps1` | 9, 12 |
+| priority floor, row order, cap, truncation | `sync-github-tree.ps1` | 11, 13 |
+| SUMMARY totals, the written tree file | `sync-github-tree.ps1` | 13-14 |
+| manifest fields, presets, limits, repo | `sync-github-tree.ps1` | 1, 1b, 2 |
+| issue type / theme type provisioning | `issue-tracker-init.ps1` | Issue-type provisioning (top) |
+| `-Probe` evidence rows | `issue-tracker-init.ps1` | -Probe |
+| `-Apply` validation errors, written manifest | `issue-tracker-init.ps1` | -Apply |
+| template registry, `issueTemplateOverrides` | `issue-tracker-init.ps1` | Template registry |
+
 ## Stage 3 — gate
 
 No network. `-Check` is the repo lint; a plain run regenerates the tree
@@ -72,6 +94,27 @@ output.
 | Script | Role |
 |---|---|
 | `render-issue-tree.ps1` | parse the tree grammar, hydrate `assets/tree-template.html`, `-Check` drift |
+
+### Template versioning — drift detection and patch
+
+The template's identity lives in `assets/tree-template.version.json` (`version` +
+`sha256` of `assets/tree-template.html`); the render injects the version into the page
+(head `tree-template-version` meta + footer), so every generated `.issues/tree.html`
+states which template built it.
+
+- **Every edit to `assets/tree-template.html` must bump the version** — run
+  `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
+  re-fingerprints the template and refuses downgrades). Until you do, every render and
+  `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
+  ship. Current template is **v1.4.0** (shared status set, completion buckets, preset
+  switcher, snapshot banner, hide-closed toggle, github-variant footer) — consumer drift
+  detection covers those changes too: a page generated before the upgrade reports
+  `version drift` and the patch is the same re-render.
+- **Consumer repos detect drift at `-Check`**, before data staleness: the embedded
+  version is compared against the installed template's recorded one —
+  `version drift: generated with template vX, current template is vY` means a skill
+  upgrade moved the template. Patch = re-run `render-issue-tree.ps1`, which re-embeds
+  the new version (a pre-commit `-Fix` wiring does this automatically).
 
 ## The shared grammar
 

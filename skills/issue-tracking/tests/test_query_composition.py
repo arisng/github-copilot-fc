@@ -431,3 +431,14 @@ def test_composed_lookback_comes_from_passed_epoch_not_wall_clock(pwsh_exe: str)
     assert compose(pwsh_exe, "label:bug", include_closed=False)["Query"].endswith(
         "created:>=2024-11-21"
     )
+
+
+def test_safe_anchor_constant_is_one_year_past_the_epoch(pwsh_exe: str) -> None:
+    # The pre-epoch guard's threshold is ONE constant, shared by the sync and
+    # the manifest writer: GitHub's search silently returns 0 rows for a
+    # created:>= anchor before the Unix epoch. Pin it to its calendar date so a
+    # stray edit (a dropped digit once slipped in) fails here, not in a sync
+    # that quietly writes an empty tree.
+    epoch = ps_json(pwsh_exe, "ConvertTo-Json -InputObject $GithubSearchSafeAnchorEpoch")
+    assert epoch == 31536000
+    assert lookback_date(epoch, 0) == "1971-01-01"

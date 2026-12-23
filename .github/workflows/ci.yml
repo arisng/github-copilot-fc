@@ -40,7 +40,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Python gate dependencies
-        run: python3 -m pip install --quiet jsonschema PyYAML pytest
+        run: python3 -m pip install --quiet jsonschema PyYAML pytest pytest-xdist
 
       - name: Install Pester
         shell: pwsh

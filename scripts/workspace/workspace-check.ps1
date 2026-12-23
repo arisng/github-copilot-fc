@@ -726,7 +726,13 @@ function Invoke-SkillTests {
             # Without it the gate printed only the node id, so a flake and a
             # real regression looked identical and the only safe response was a
             # full re-run (retro 2026-11-23).
-            & python3 -m pytest skills -q --tb=line *> $tempOut
+            # -n auto (pytest-xdist) parallelizes the suite: it is hundreds of
+            # isolated pwsh subprocess spawns, so serial execution spent
+            # 4-6 min per push waiting on the machine. Trial-verified safe
+            # (634 passed in 47 s vs ~360 s serial, retro 2026-12-23); without
+            # the plugin installed pytest exits nonzero on the unknown -n, so
+            # the gate FAILs loudly instead of silently running serial.
+            & python3 -m pytest skills -q --tb=line -n auto *> $tempOut
             $code = $LASTEXITCODE
         }
         finally {

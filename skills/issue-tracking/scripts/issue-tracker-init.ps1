@@ -113,6 +113,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path -Path $PSScriptRoot -ChildPath 'issue-template-lib.ps1')
+# The pre-epoch guard needs $GithubSearchSafeAnchorEpoch even when no query is
+# supplied - the same library the issueQuery reject list lives in (no side
+# effects on load, so eager dot-sourcing is safe).
+. (Join-Path -Path $PSScriptRoot -ChildPath 'query-composition-lib.ps1')
 
 $validTrackers = @('local-markdown', 'github', 'azure-devops')
 $manifestRel = '.issues/issue-tracker.json'
@@ -427,13 +431,11 @@ if ($Tracker -eq 'github') {
     }
     # Pre-epoch guard (references/manifest-schema.md): GitHub's issue search
     # silently returns 0 rows when the composed created:>=(now - days) anchor
-    # precedes the Unix epoch - an empty tree that looks valid. Empirical probe
-    # (gh issue list --search "created:>=<date>", issues all from 2026):
-    # 1969-12-31 -> [], 1970-01-01 -> an issue; the boundary is exactly
-    # 1970-01-01T00:00:00Z, so the threshold keeps a one-year margin:
-    # 1971-01-01. sync-github-tree.ps1 enforces the same threshold offline.
+    # precedes the Unix epoch - an empty tree that looks valid. The threshold is
+    # $GithubSearchSafeAnchorEpoch in query-composition-lib.ps1 (dot-sourced
+    # above), shared with sync-github-tree.ps1.
     if ($PSBoundParameters.ContainsKey('TreeLookbackDays') -and $TreeLookbackDays -gt 0) {
-        $safeAnchorDate = [DateTimeOffset]::new(1971, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+        $safeAnchorDate = [DateTimeOffset]::FromUnixTimeSeconds([long]$GithubSearchSafeAnchorEpoch)
         if ([DateTimeOffset]::UtcNow.AddDays(-[double]$TreeLookbackDays) -lt $safeAnchorDate) {
             $maxSafeLookbackDays = [int][math]::Floor(([DateTimeOffset]::UtcNow - $safeAnchorDate).TotalDays)
             $errors += "-TreeLookbackDays $TreeLookbackDays reaches back before 1971-01-01 - GitHub's issue search silently returns 0 rows for a pre-epoch created:>= anchor (an empty tree that looks valid); use -TreeLookbackDays <= $maxSafeLookbackDays"
