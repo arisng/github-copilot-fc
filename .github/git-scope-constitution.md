@@ -148,6 +148,14 @@ Style or formatting changes only (whitespace, formatting — no logic changes).
 
 - `workspace`: VS Code workspace configuration *(legacy — use `chore(vscode)` or `devtool(vscode)`)*
 
+### `test`
+
+Test content only: new or changed test cases, fixtures, and eval suites, with no production or skill-instruction behavior change.
+
+- `skill`: Tests and evals under `skills/**` (`tests/`, `evals/` fixtures and task files)
+- `script`: Tests for automation under `scripts/**`
+- `workspace`: Workspace-level eval suites and their fixtures (`evals/**`)
+
 ## `agent` vs `copilot` — Selection Guide
 
 These two commit types often apply to the same files. Use this guide to choose:
@@ -224,6 +232,22 @@ To propose a new scope or modify an existing one:
 6. **Document amendment**: Add an entry to the Amendment History below
 
 ## Amendment History
+
+### 2026-12-23 — Amendment #5 (Approve `test` type for test-only commits)
+
+**Changes:**
+
+- Added the `test` commit type with scopes `skill`, `script`, and `workspace`
+- Named the eval-fixture check (`Eval fixtures`) that keeps `evals/**` fixtures in sync with their sources
+
+**Rationale:**
+
+The guardrail (`check-commit-message.ps1`) rejected `test(*)` while the history already carried `test(skill)` commits on the eval suites (`2c73382`, `9040414`, `8b0eef8`) - the constitution and the practice disagreed, and `git log -- evals` taught the next agent a type the gate refuses. Approving the type with an explicit scope list (rather than every scope) keeps `fix` deliberately unapproved: a test-only change has an honest type, a behavior change does not hide in one.
+
+**Migration Notes:**
+
+- New test-only commits use `test(skill)`, `test(script)`, or `test(workspace)`; existing commits keep their messages
+- A change that edits both tests and the code they cover is typed by the code change (`agent(skill)`, `devtool(script)`), not `test`
 
 ### 2026-07-26 — Amendment #4 (Add `copilot-extension` scope for Copilot CLI extensions)
 

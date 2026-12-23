@@ -100,10 +100,15 @@
        schema/inventory validation against waza's embedded authoritative schema
        (no execution - waza gate/run stays deferred). Schema/configuration
        errors FAIL; resource.file fixture debt WARNs.
-    13. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
+    13. Eval fixtures - every path a task declares under inputs.files exists
+       under evals/<name>/fixtures/ and matches the skills/ source it mirrors.
+       A missing fixture is what preflight WARNs about; drift is invisible to
+       preflight, so a changed source silently left the eval testing stale
+       copies (retro 2026-12-23). Refresh a fixture by copying the source.
+    14. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
        skills/*/tests (regression tests for skill scripts). Wired here so a red
        suite blocks the push instead of sitting unwired behind `task test`.
-    14. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
+    15. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
        (*.Tests.ps1). A FAIL detail names the failing test paths, because a
        count alone hid that the failures were one suite (retro 2026-11-21).
 
@@ -582,6 +587,72 @@ function Test-EvalPreflight {
     return @{ Status = 'PASS'; Detail = "$($evalFiles.Count) eval(s) pass offline waza preflight" }
 }
 
+function Test-EvalFixtures {
+    [CmdletBinding()]
+    param()
+
+    # The fixture contract behind Test-EvalPreflight (retro 2026-12-23): each
+    # task's inputs.files paths resolve against evals/<name>/fixtures, so a
+    # missing declared file is a preflight error, and a fixture that drifts
+    # from the skills/ source it mirrors makes the eval test stale copies
+    # while preflight still passes. A path entry that carries inline
+    # `content:` is written by waza at run time, not a fixture lookup, so it
+    # is skipped; the drift half covers fixtures that mirror a path that
+    # exists in the repo.
+    $evalFiles = @(Get-ChildItem -Path (Join-Path $repoRoot 'evals') -Filter 'eval.yaml' -File -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '\\\.archived\\' } |
+        Sort-Object FullName)
+    if ($evalFiles.Count -eq 0) {
+        return @{ Status = 'SKIP'; Detail = 'no evals/*/eval.yaml found' }
+    }
+
+    $pathLine = '^\s*-\s+path:\s*["'']?([^"''\s#]+)'
+    $declared = 0
+    $missing = [System.Collections.Generic.List[string]]::new()
+    $drift = [System.Collections.Generic.List[string]]::new()
+    foreach ($evalFile in $evalFiles) {
+        $evalDir = $evalFile.Directory
+        $fixtureBase = Join-Path $evalDir 'fixtures'
+        $taskFiles = @(Get-ChildItem -Path (Join-Path $evalDir 'tasks') -Filter '*.yaml' -File -ErrorAction SilentlyContinue)
+        foreach ($task in $taskFiles) {
+            $lines = @(Get-Content -Path $task.FullName)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -notmatch $pathLine) { continue }
+                $rel = $Matches[1]
+                $indent = $lines[$i].Length - $lines[$i].TrimStart().Length
+                # A deeper-indented `content:` under this entry means inline data.
+                $inline = $false
+                for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+                    $next = $lines[$j]
+                    if ($next.Trim() -eq '') { continue }
+                    $nextIndent = $next.Length - $next.TrimStart().Length
+                    if ($nextIndent -le $indent -and $next -match '^\s*-\s') { break }
+                    if ($nextIndent -gt $indent -and $next -match '^\s*content:\s*\S') { $inline = $true; break }
+                }
+                if ($inline) { continue }
+                $declared++
+                $fixture = Join-Path $fixtureBase $rel
+                if (-not (Test-Path -LiteralPath $fixture -PathType Leaf)) {
+                    $missing.Add("$($evalDir.Name)/$($task.Name): $rel")
+                    continue
+                }
+                $source = Join-Path $repoRoot $rel
+                if ((Test-Path -LiteralPath $source -PathType Leaf) -and
+                    ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $fixture).Hash)) {
+                    $drift.Add("$($evalDir.Name): $rel")
+                }
+            }
+        }
+    }
+    if ($missing.Count -gt 0 -or $drift.Count -gt 0) {
+        $parts = @()
+        if ($missing.Count -gt 0) { $parts += "missing declared fixture(s): $($missing -join '; ')" }
+        if ($drift.Count -gt 0) { $parts += "fixture(s) drifted from source: $($drift -join '; ')" }
+        return @{ Status = 'FAIL'; Detail = (($parts -join ' | ') + ' - copy the source into evals/<name>/fixtures/ or fix the declaration') }
+    }
+    return @{ Status = 'PASS'; Detail = "$declared declared file(s) across $($evalFiles.Count) eval(s): every fixture present and in sync with its source" }
+}
+
 function Test-SkillPester {
     [CmdletBinding()]
     param()
@@ -922,6 +993,7 @@ if (-not $Quick) {
     }
     $checks += @(
         @{ Name = 'Eval preflight'; Action = { Test-EvalPreflight } },
+        @{ Name = 'Eval fixtures'; Action = { Test-EvalFixtures } },
         @{ Name = 'Skill tests'; Action = { Invoke-SkillTests } },
         @{ Name = 'Skill tests (Pester)'; Action = { Test-SkillPester } }
     )
