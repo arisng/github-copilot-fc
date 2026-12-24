@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Repair Agents window sessions pinned to a withdrawn provider model.
 
-Rewrites the retired model id to a registered replacement across:
-  * Agent Host SQLite DB (chats_v2.provider_data)
+Rewrites the retired model id to a registered replacement across every chat and
+mirror of the target sessions:
+  * Agent Host SQLite DB (chats_v2, session_chats, chat_row_mirror,
+    session_state_values, and legacy metadata mirrors)
   * Copilot CLI session events (session.resume / session.model_change)
   * VS Code chat state (memento/interactive-session, chat.ChatSessionStore.index)
   * VS Code global model configuration and chatLanguageModels.json
@@ -29,6 +31,11 @@ UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 CHAT_STATE_KEYS = ("memento/interactive-session", "chat.ChatSessionStore.index")
 GLOBAL_CONFIG_KEY = "chat.modelConfiguration.panel.agent-host-copilotcli"
 EVENT_TYPES = {"session.resume", "session.model_change"}
+MIRROR_TABLES = (
+    ("session_chats", "provider_data", "session_uri"),
+    ("chat_row_mirror", "base", "session_uri"),
+    ("session_state_values", "value", "session_uri"),
+)
 
 
 def make_backup_dir(tag: str = "repair-agent-host-session") -> Path:
@@ -63,6 +70,19 @@ def full_model_id(model: str, detected_provider: str | None = None) -> str:
     return f"{provider.rstrip('/')}/{model}"
 
 
+def bare_model_id(model: str) -> str:
+    return model.rsplit("/", 1)[-1]
+
+
+def has_table(conn: sqlite3.Connection, table: str) -> bool:
+    return (
+        conn.execute(
+            "select 1 from sqlite_master where type='table' and name=?", (table,)
+        ).fetchone()
+        is not None
+    )
+
+
 def find_healthy_template(obj: Any, new_model: str) -> dict | None:
     found: dict | None = None
 
@@ -88,7 +108,7 @@ def find_healthy_template(obj: Any, new_model: str) -> dict | None:
     return found
 
 
-def render_template(template: dict, old_model: str, new_model: str) -> dict:
+def render_template(template: dict, old_model: str, new_model: str) -> dict | None:
     if template is None:
         return None
     result = copy.deepcopy(template)
@@ -169,6 +189,27 @@ def update_chat_language_models(obj: Any, old_model: str, new_model: str, thinki
     return changes
 
 
+def stale_authoritative_events(events_path: Path, old_model: str) -> int:
+    stale = 0
+    for line in events_path.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
+        if old_model not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, UnicodeError):
+            continue
+        if event.get("type") not in EVENT_TYPES:
+            continue
+        data = event.get("data") or {}
+        for field in ("selectedModel", "newModel", "previousModel"):
+            if data.get(field) == old_model:
+                stale += 1
+        routing = data.get("providerRouting")
+        if isinstance(routing, dict) and routing.get("registeredModel") == old_model:
+            stale += 1
+    return stale
+
+
 def update_events(events_path: Path, old_model: str, new_model: str, backups: Path, dry_run: bool) -> int:
     changes = 0
     lines = events_path.read_text(encoding="utf-8", errors="surrogateescape").splitlines(keepends=True)
@@ -208,7 +249,7 @@ def discover_sessions(
     session_args: list[str],
     old_model: str,
 ) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """Return {session_uuid: {sdk_session_id, chat_uri, provider_data}} across all matching rows."""
+    """Return {session_uuid: {"chats": [...]}} for every chat registering old_model."""
     sessions: dict[str, dict[str, Any]] = {}
     detected_provider: str | None = None
     conn = sqlite3.connect(f"file:{agent_host_db.as_posix()}?mode=ro", uri=True)
@@ -233,11 +274,13 @@ def discover_sessions(
             if not uid_match:
                 continue
             uid = uid_match.group(0).lower()
-            sessions.setdefault(uid, {})
-            if pd.get("sdkSessionId"):
-                sessions[uid]["sdk_session_id"] = pd["sdkSessionId"]
-                sessions[uid]["chat_uri"] = chat_uri
-                sessions[uid]["provider_data"] = pd
+            sessions.setdefault(uid, {"chats": []})["chats"].append(
+                {
+                    "chat_uri": chat_uri,
+                    "sdk_session_id": pd.get("sdkSessionId"),
+                    "provider_data": pd,
+                }
+            )
     finally:
         conn.close()
 
@@ -252,46 +295,12 @@ def discover_sessions(
     return sessions, detected_provider
 
 
-def repair(
-    copilot_home: Path,
-    vscode_user_dir: Path,
-    old_model: str,
-    new_model: str,
-    session_args: list[str],
-    thinking_level: str = "high",
-    dry_run: bool = False,
-) -> None:
-    agent_host_db = vscode_user_dir / "globalStorage" / "agent-host.db"
-    if not agent_host_db.exists():
-        raise SystemExit(f"Agent Host DB not found: {agent_host_db}")
-
-    sessions, detected_provider = discover_sessions(agent_host_db, session_args, old_model)
-    old_model = full_model_id(old_model, detected_provider)
-    new_model = full_model_id(new_model, detected_provider)
-    session_ids = set(sessions)
-    backups = make_backup_dir()
-    print(f"DRY RUN (no writes)" if dry_run else f"BACKUP_DIR {backups}")
-    print(f"OLD_MODEL {old_model} -> NEW_MODEL {new_model} (thinkingLevel={thinking_level})")
-    for uid, info in sorted(sessions.items()):
-        print(f"TARGET session={uid} sdkSessionId={info.get('sdk_session_id')}")
-
-    # 1. agent-host.db chats_v2.provider_data
-    if not dry_run:
-        for suffix in ("", "-wal", "-shm"):
-            src = Path(str(agent_host_db) + suffix)
-            if src.exists():
-                backup_file(src, backups, f"agent-host__agent-host.db{suffix}")
-    conn = sqlite3.connect(agent_host_db, isolation_level=None)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        changed = 0
-        for uid, info in sessions.items():
-            chat_uri = info.get("chat_uri")
-            if not chat_uri:
-                continue
-            row = conn.execute(
-                "select provider_data from chats_v2 where chat_uri=?", (chat_uri,)
-            ).fetchone()
+def update_chats_v2(conn: sqlite3.Connection, sessions: dict[str, dict[str, Any]], old_model: str, new_model: str, dry_run: bool) -> int:
+    changed = 0
+    for uid, info in sessions.items():
+        for chat in info["chats"]:
+            chat_uri = chat["chat_uri"]
+            row = conn.execute("select provider_data from chats_v2 where chat_uri=?", (chat_uri,)).fetchone()
             if not row or not row[0]:
                 continue
             pd = json.loads(row[0])
@@ -305,21 +314,195 @@ def repair(
                     )
                 changed += 1
                 print(f"CHATS_V2 {uid} {chat_uri}")
+    return changed
+
+
+def update_mirrors(
+    conn: sqlite3.Connection,
+    session_ids: set[str],
+    old_model: str,
+    new_model: str,
+    dry_run: bool,
+) -> int:
+    """Rewrite target-scoped mirror/draft rows that cache the retired model id."""
+    if not session_ids:
+        return 0
+    uid_params = [f"%{uid}%" for uid in sorted(session_ids)]
+    stale = "%" + old_model + "%"
+    bare = bare_model_id(old_model)
+    bare_like = "%" + bare + "%"
+    changed = 0
+
+    for table, col, owner_col in (MIRROR_TABLES[:2]):
+        if not has_table(conn, table):
+            continue
+        owner_like = "(" + " or ".join(f"{owner_col} like ?" for _ in session_ids) + ")"
+        rows = conn.execute(
+            f"select rowid, {owner_col}, {col} from {table} where {owner_like} "
+            + f"and ({col} like ? or {col} like ?)",
+            [*uid_params, stale, bare_like],
+        ).fetchall()
+        for rowid, owner, raw in rows:
+            try:
+                obj = read_json(raw)
+            except (json.JSONDecodeError, UnicodeError):
+                continue
+            model = obj.get("model") if isinstance(obj, dict) else None
+            if not isinstance(model, dict) or model.get("id") not in (old_model, bare):
+                continue
+            model["id"] = new_model
+            if not dry_run:
+                conn.execute(f"update {table} set {col}=? where rowid=?", (dump_compact(obj), rowid))
+            changed += 1
+            print(f"MIRROR {table} {owner} updated=1")
+
+    table, col, owner_col = MIRROR_TABLES[2]
+    if has_table(conn, table):
+        owner_like = "(" + " or ".join(f"{owner_col} like ?" for _ in session_ids) + ")"
+        rows = conn.execute(
+            f"select rowid, {owner_col}, {col} from {table} where {owner_like} and {col} like ?",
+            [*uid_params, stale],
+        ).fetchall()
+        for rowid, owner, raw in rows:
+            original = read_json(raw)
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
+            updated = text.replace(old_model, new_model)
+            if updated == text:
+                continue
+            if not dry_run:
+                conn.execute(
+                    f"update {table} set {col}=? where rowid=?",
+                    (as_stored(updated, original), rowid),
+                )
+            changed += 1
+            print(f"MIRROR {table} {owner} updated=1")
+
+    if has_table(conn, "metadata"):
+        key_like = "(" + " or ".join("key like ?" for _ in session_ids) + ")"
+        rows = conn.execute(
+            f"select rowid, key, value from metadata where {key_like} and value like ?",
+            [*uid_params, stale],
+        ).fetchall()
+        for rowid, key, raw in rows:
+            original = read_json(raw)
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
+            updated = text.replace(old_model, new_model)
+            if updated == text:
+                continue
+            if not dry_run:
+                conn.execute(
+                    "update metadata set value=? where rowid=?",
+                    (as_stored(updated, original), rowid),
+                )
+            changed += 1
+            print(f"MIRROR metadata {key} updated=1")
+    return changed
+
+
+def stale_counts(conn: sqlite3.Connection, session_ids: set[str], old_model: str) -> dict[str, int]:
+    """Count remaining old-model registrations for target sessions across every store."""
+    counts: dict[str, int] = {}
+    if not session_ids:
+        return counts
+    uid_like = " or ".join("?" for _ in session_ids)
+    uid_params = [f"%{uid}%" for uid in sorted(session_ids)]
+    stale = "%" + old_model + "%"
+    bare_like = "%" + bare_model_id(old_model) + "%"
+
+    def count(table: str, where: str, params: list[Any]) -> int:
+        if not has_table(conn, table):
+            return 0
+        return conn.execute(f"select count(*) from {table} where {where}", params).fetchone()[0]
+
+    counts["chats_v2"] = count(
+        "chats_v2", f"(owner_session_uri like {uid_like}) and provider_data like ?", [*uid_params, stale]
+    )
+    for table, col, owner_col in MIRROR_TABLES:
+        pattern = f"({col} like ? or {col} like ?)" if table == "chat_row_mirror" else f"{col} like ?"
+        params = [*uid_params, stale] + ([bare_like] if table == "chat_row_mirror" else [])
+        counts[table] = count(table, f"({owner_col} like {uid_like}) and {pattern}", params)
+    counts["metadata"] = count(
+        "metadata", f"(key like {uid_like}) and value like ?", [*uid_params, stale]
+    )
+    return counts
+
+
+def target_sdk_paths(copilot_home: Path, agent_host_db: Path, session_ids: set[str]) -> dict[str, Path]:
+    conn = sqlite3.connect(f"file:{agent_host_db.as_posix()}?mode=ro", uri=True)
+    sdks: set[str] = set()
+    try:
+        owner_like = " or ".join("?" for _ in sorted(session_ids))
+        params = [f"%{uid}%" for uid in sorted(session_ids)]
+        for (pd,) in conn.execute(
+            f"select provider_data from chats_v2 where (owner_session_uri like {owner_like}) "
+            "and provider_data is not null",
+            params,
+        ):
+            sdk = json.loads(pd).get("sdkSessionId")
+            if sdk:
+                sdks.add(sdk)
+    finally:
+        conn.close()
+    return {
+        sdk: copilot_home / "session-state" / sdk / "events.jsonl"
+        for sdk in sorted(sdks)
+    }
+
+
+def repair(
+    copilot_home: Path,
+    vscode_user_dir: Path,
+    old_model: str,
+    new_model: str,
+    session_args: list[str],
+    thinking_level: str = "high",
+    dry_run: bool = False,
+    all_sessions: bool = False,
+) -> None:
+    agent_host_db = vscode_user_dir / "globalStorage" / "agent-host.db"
+    if not agent_host_db.exists():
+        raise SystemExit(f"Agent Host DB not found: {agent_host_db}")
+
+    sessions, detected_provider = discover_sessions(
+        agent_host_db, [] if all_sessions else session_args, old_model
+    )
+    old_model = full_model_id(old_model, detected_provider)
+    new_model = full_model_id(new_model, detected_provider)
+    session_ids = set(sessions)
+    backups = make_backup_dir()
+    print("DRY RUN (no writes)" if dry_run else f"BACKUP_DIR {backups}")
+    print(f"OLD_MODEL {old_model} -> NEW_MODEL {new_model} (thinkingLevel={thinking_level})")
+    for uid, info in sorted(sessions.items()):
+        sdks = sorted({c.get("sdk_session_id") for c in info["chats"] if c.get("sdk_session_id")})
+        print(f"TARGET session={uid} chats={len(info['chats'])} sdks={','.join(sdks)}")
+
+    # 1. agent-host.db chats_v2.provider_data and mirror/draft caches
+    if not dry_run:
+        for suffix in ("", "-wal", "-shm"):
+            src = Path(str(agent_host_db) + suffix)
+            if src.exists():
+                backup_file(src, backups, f"agent-host__agent-host.db{suffix}")
+    conn = sqlite3.connect(agent_host_db, isolation_level=None)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        changed = update_chats_v2(conn, sessions, old_model, new_model, dry_run)
+        mirrors_changed = update_mirrors(conn, session_ids, old_model, new_model, dry_run)
         if not dry_run:
             conn.execute("COMMIT")
         else:
             conn.execute("ROLLBACK")
     finally:
         conn.close()
-    # 2. CLI session events (authoritative resume/model_change only)
-    for uid, info in sorted(sessions.items()):
-        sdk = info.get("sdk_session_id")
-        if not sdk:
-            continue
-        events = copilot_home / "session-state" / sdk / "events.jsonl"
+    print(f"CHATS_V2 sessions={len(sessions)} updated={changed} MIRRORS updated={mirrors_changed}")
+
+    # 2. CLI session events for every SDK owned by the target sessions
+    events_total = 0
+    for sdk, events in target_sdk_paths(copilot_home, agent_host_db, session_ids).items():
         if events.exists():
             n = update_events(events, old_model, new_model, backups, dry_run)
-            print(f"EVENTS {uid} {sdk} updated={n}")
+            events_total += n
+            print(f"EVENTS sdk={sdk} updated={n}")
+    print(f"EVENTS total_updated={events_total}")
 
     # 3. VS Code workspace chat state
     ws_root = vscode_user_dir / "workspaceStorage"
@@ -410,7 +593,7 @@ def repair(
     if dry_run:
         return
 
-    # Verify integrity and authoritative registrations
+    # Verify integrity and that no target registration still carries old_model
     for db in (agent_host_db, global_db):
         conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
         result = conn.execute("pragma integrity_check").fetchone()[0]
@@ -419,36 +602,94 @@ def repair(
         if result != "ok":
             raise SystemExit(f"SQLite integrity check failed for {db}")
 
-    target_chat_uris = [info["chat_uri"] for info in sessions.values() if info.get("chat_uri")]
     conn = sqlite3.connect(f"file:{agent_host_db.as_posix()}?mode=ro", uri=True)
-    if target_chat_uris:
-        placeholders = ",".join("?" for _ in target_chat_uris)
-        remaining = conn.execute(
-            f"select count(*) from chats_v2 where provider_data like ? and chat_uri in ({placeholders})",
-            [f"%{old_model}%", *target_chat_uris],
-        ).fetchone()[0]
-    else:
-        remaining = 0
+    remaining = stale_counts(conn, session_ids, old_model)
     other_sessions = conn.execute(
         "select count(distinct owner_session_uri) from chats_v2 where provider_data like ?",
         (f"%{old_model}%",),
     ).fetchone()[0]
     conn.close()
-    if remaining:
-        raise SystemExit(f"{remaining} target chats_v2 rows still register {old_model}")
+    for store, count in remaining.items():
+        print(f"REMAINING {store} {count}")
+        if count:
+            raise SystemExit(f"{count} {store} row(s) for target session(s) still register {old_model}")
+    for sdk, events in target_sdk_paths(copilot_home, agent_host_db, session_ids).items():
+        if events.exists():
+            stale = stale_authoritative_events(events, old_model)
+            if stale:
+                raise SystemExit(f"{stale} authoritative event field(s) in {sdk} still register {old_model}")
     if other_sessions:
         print(f"NOTE {other_sessions} other session(s) in agent-host.db still register {old_model} (out of scope)")
-    print(f"VERDICT GREEN sessions={len(sessions)} chats_v2_updated={changed} chat_state_updated={ws_changed}")
+    print(
+        f"VERDICT GREEN sessions={len(sessions)} chats_v2_updated={changed} "
+        f"mirrors_updated={mirrors_changed} events_updated={events_total} chat_state_updated={ws_changed}"
+    )
+
+
+def inspect_mode(
+    copilot_home: Path,
+    vscode_user_dir: Path,
+    old_model: str,
+    session_args: list[str],
+    all_sessions: bool,
+) -> int:
+    """Read-only diagnostic: report every chat, SDK, and mirror for target sessions."""
+    agent_host_db = vscode_user_dir / "globalStorage" / "agent-host.db"
+    if not agent_host_db.exists():
+        raise SystemExit(f"Agent Host DB not found: {agent_host_db}")
+    requested = {UUID_RE.search(s).group(0).lower() for s in session_args if UUID_RE.search(s)}
+    if requested:
+        session_ids = requested
+    elif all_sessions:
+        conn = sqlite3.connect(f"file:{agent_host_db.as_posix()}?mode=ro", uri=True)
+        session_ids = {
+            UUID_RE.search(row[0]).group(0).lower()
+            for row in conn.execute("select distinct owner_session_uri from chats_v2")
+            if UUID_RE.search(row[0] or "")
+        }
+        conn.close()
+    else:
+        raise SystemExit("pass --session <uuid> (repeatable) or --all")
+
+    conn = sqlite3.connect(f"file:{agent_host_db.as_posix()}?mode=ro", uri=True)
+    print(f"INSPECT old_model={old_model} sessions={len(session_ids)}")
+    for uid in sorted(session_ids):
+        chats = conn.execute(
+            "select chat_uri, provider_data from chats_v2 where owner_session_uri like ?",
+            (f"%{uid}%",),
+        ).fetchall()
+        sdks = set()
+        for _, pd in chats:
+            if pd:
+                sdk = json.loads(pd).get("sdkSessionId")
+                if sdk:
+                    sdks.add(sdk)
+        print(f"SESSION {uid} chats={len(chats)} sdks={','.join(sorted(sdks))}")
+    counts = stale_counts(conn, session_ids, old_model)
+    for store, count in counts.items():
+        print(f"INSPECT {store} stale={count}")
+    conn.close()
+    total_stale = sum(counts.values())
+    for sdk, events in target_sdk_paths(copilot_home, agent_host_db, session_ids).items():
+        stale = stale_authoritative_events(events, old_model) if events.exists() else 0
+        total_stale += stale
+        print(f"INSPECT events {sdk} exists={events.exists()} stale={stale}")
+    if total_stale:
+        print(f"VERDICT RED stale={total_stale}")
+        return 1
+    print("VERDICT GREEN stale=0")
+    return 0
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", action="append", default=[], help="AHP session UUID or link; repeatable. Omit with --all.")
-    parser.add_argument("--all", action="store_true", help="Repair every session registering --old-model.")
+    parser.add_argument("--all", action="store_true", help="Target every session registering --old-model (or every session with --inspect).")
     parser.add_argument("--old-model", required=True, help="Withdrawn model id, e.g. opencodego/subq-savant-1.4-free")
-    parser.add_argument("--new-model", required=True, help="Registered replacement, e.g. opencodego/hy4-flash")
+    parser.add_argument("--new-model", help="Registered replacement, e.g. opencodego/hy4-flash (required unless --inspect)")
     parser.add_argument("--thinking-level", default="high", help="Thinking/reasoning level for the replacement (default: high)")
     parser.add_argument("--dry-run", action="store_true", help="Report planned changes without writing")
+    parser.add_argument("--inspect", action="store_true", help="Read-only report of target chats, SDKs, and remaining stale references")
     parser.add_argument("--copilot-home", type=Path, default=Path(os.environ.get("COPILOT_HOME", Path.home() / ".copilot")))
     parser.add_argument(
         "--vscode-user-dir",
@@ -458,14 +699,27 @@ def main() -> None:
     args = parser.parse_args()
     if not args.session and not args.all:
         parser.error("pass --session <uuid> (repeatable) or --all")
+    if args.inspect:
+        raise SystemExit(
+            inspect_mode(
+                copilot_home=args.copilot_home,
+                vscode_user_dir=args.vscode_user_dir,
+                old_model=full_model_id(args.old_model),
+                session_args=args.session,
+                all_sessions=args.all,
+            )
+        )
+    if not args.new_model:
+        parser.error("--new-model is required unless --inspect")
     repair(
         copilot_home=args.copilot_home,
         vscode_user_dir=args.vscode_user_dir,
         old_model=args.old_model,
         new_model=args.new_model,
-        session_args=[] if args.all else args.session,
+        session_args=args.session,
         thinking_level=args.thinking_level,
         dry_run=args.dry_run,
+        all_sessions=args.all,
     )
 
 
