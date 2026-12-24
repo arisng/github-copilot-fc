@@ -130,7 +130,7 @@ skills/
 | `refine-copilot-fc` | 1.0.1 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
 | `repair-agent-host-session` | 1.1.1 | Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer… |
 | `skill-eval` | 0.3.0 | Optimize existing AI agent skills with a dual-loop workflow for activation tuning and execution quality. Use when improving a skill after initial creation,… |
-| `skill-lint-setup` | 0.5.3 | Skill-frontmatter validation as local CI in any repo with Copilot skills: install a JSON Schema (description 10-1024 chars, kebab name, metadata.version… |
+| `skill-lint-setup` | 0.5.4 | Skill-frontmatter validation as local CI in any repo with Copilot skills: install a JSON Schema (description 10-1024 chars, kebab name, metadata.version… |
 | `speckit-task-grounding` | 1.0.0 | Task grounding validation framework for ensuring development tasks are properly specified in planning artifacts before implementation. Use when validating… |
 | `standup` | 0.6.2 | Generate daily standup reports from Copilot session history and git data. Scoped to the current git user; files accumulate multi-author contributions in… |
 | `taskfile-authoring` | 0.1.0 | Author and maintain Taskfile.yml files for the Task runner (taskfile.dev). Use when creating, editing, or troubleshooting Taskfiles, writing task definitions,… |

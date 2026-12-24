@@ -16,7 +16,7 @@ description: >-
   scripts/validate_skill_frontmatter.py directly), or any Copilot
   hook/postToolUse automation (out of scope by design).
 metadata:
-  version: 0.5.3
+  version: 0.5.4
   status: candidate
 ---
 
@@ -175,6 +175,13 @@ Exit 0 = in step, 3 = drifted (named file(s) listed), 2 = the installed standard
 is missing. `validate_skill_frontmatter.py` is compared byte-for-byte;
 `check_skill_version_bump.py` is compared with its candidate tuple neutralised,
 so a legitimately trimmed layout is not reported as an edit.
+
+A green drift check only proves this repo matches the copy installed on this
+machine — it is not proof the rule matches upstream. Hand-editing the installed
+copies (`~/.agents/skills/...`, `~/.copilot/skills/...`) makes the check compare
+two edited copies and pass while `npx skills update` will overwrite them. Send
+rule changes to the skill source (`github-copilot-fc`), push, then refresh
+installs with `npx skills update`.
 
 ## Troubleshooting
 
