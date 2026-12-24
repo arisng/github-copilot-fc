@@ -247,14 +247,20 @@ class MultiChatRepairTests(unittest.TestCase):
             "provider_data text, metadata_hash text)"
         )
         c.execute(
-            "create table session_chats (session_uri text, chat_uri text, chat_order int, "
-            "provider_data text, origin text, inherited_turn_id text, archived int, is_read int)"
+            "create table session_chats (session_uri text not null, chat_uri text not null, "
+            "chat_order int, provider_data text, origin text, inherited_turn_id text, "
+            "archived int, is_read int, primary key (session_uri, chat_uri))"
         )
         c.execute(
-            "create table chat_row_mirror (session_uri text, chat_uri text, kind text, base text)"
+            "create table chat_row_mirror (session_uri text not null, chat_uri text not null, "
+            "kind text not null, base text not null, primary key (session_uri, chat_uri, kind)) "
+            "without rowid"
         )
-        c.execute("create table session_state_values (session_uri text, key text, value text)")
-        c.execute("create table metadata (key text, value text)")
+        c.execute(
+            "create table session_state_values (session_uri text not null, key text not null, "
+            "value text, primary key (session_uri, key)) without rowid"
+        )
+        c.execute("create table metadata (key text primary key, value text)")
         for i, (uri, sdk) in enumerate(zip(self.chat_uris, self.sdks)):
             pd = json.dumps({"sdkSessionId": sdk, "model": {"id": OLD, "config": {"thinkingLevel": "high"}}}, separators=(",", ":"))
             c.execute("insert into chats_v2 values (?, ?, ?, ?)", (uri, f"copilotcli:/{UID}", pd, "hash" + str(i)))

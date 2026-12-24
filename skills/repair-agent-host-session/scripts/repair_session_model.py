@@ -317,6 +317,16 @@ def update_chats_v2(conn: sqlite3.Connection, sessions: dict[str, dict[str, Any]
     return changed
 
 
+def primary_key_columns(conn: sqlite3.Connection, table: str) -> list[str]:
+    return [
+        row[1]
+        for row in sorted(
+            (r for r in conn.execute(f"pragma table_info({table})") if r[5]),
+            key=lambda r: r[5],
+        )
+    ]
+
+
 def update_mirrors(
     conn: sqlite3.Connection,
     session_ids: set[str],
@@ -333,16 +343,26 @@ def update_mirrors(
     bare_like = "%" + bare + "%"
     changed = 0
 
+    def write_row(table: str, pk_cols: list[str], row: tuple[Any, ...], col: str, value: Any) -> None:
+        if not dry_run:
+            where = " and ".join(f"{name}=?" for name in pk_cols)
+            conn.execute(
+                f"update {table} set {col}=? where {where}",
+                [value, *row[:len(pk_cols)]],
+            )
+
     for table, col, owner_col in (MIRROR_TABLES[:2]):
         if not has_table(conn, table):
             continue
+        pk_cols = primary_key_columns(conn, table)
         owner_like = "(" + " or ".join(f"{owner_col} like ?" for _ in session_ids) + ")"
         rows = conn.execute(
-            f"select rowid, {owner_col}, {col} from {table} where {owner_like} "
+            f"select {', '.join(pk_cols)}, {owner_col}, {col} from {table} where {owner_like} "
             + f"and ({col} like ? or {col} like ?)",
             [*uid_params, stale, bare_like],
         ).fetchall()
-        for rowid, owner, raw in rows:
+        for row in rows:
+            owner, raw = row[len(pk_cols)], row[len(pk_cols) + 1]
             try:
                 obj = read_json(raw)
             except (json.JSONDecodeError, UnicodeError):
@@ -351,49 +371,44 @@ def update_mirrors(
             if not isinstance(model, dict) or model.get("id") not in (old_model, bare):
                 continue
             model["id"] = new_model
-            if not dry_run:
-                conn.execute(f"update {table} set {col}=? where rowid=?", (dump_compact(obj), rowid))
+            write_row(table, pk_cols, row, col, dump_compact(obj))
             changed += 1
             print(f"MIRROR {table} {owner} updated=1")
 
     table, col, owner_col = MIRROR_TABLES[2]
     if has_table(conn, table):
+        pk_cols = primary_key_columns(conn, table)
         owner_like = "(" + " or ".join(f"{owner_col} like ?" for _ in session_ids) + ")"
         rows = conn.execute(
-            f"select rowid, {owner_col}, {col} from {table} where {owner_like} and {col} like ?",
+            f"select {', '.join(pk_cols)}, {owner_col}, {col} from {table} where {owner_like} and {col} like ?",
             [*uid_params, stale],
         ).fetchall()
-        for rowid, owner, raw in rows:
+        for row in rows:
+            owner, raw = row[len(pk_cols)], row[len(pk_cols) + 1]
             original = read_json(raw)
             text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
             updated = text.replace(old_model, new_model)
             if updated == text:
                 continue
-            if not dry_run:
-                conn.execute(
-                    f"update {table} set {col}=? where rowid=?",
-                    (as_stored(updated, original), rowid),
-                )
+            write_row(table, pk_cols, row, col, as_stored(updated, original))
             changed += 1
             print(f"MIRROR {table} {owner} updated=1")
 
     if has_table(conn, "metadata"):
+        pk_cols = primary_key_columns(conn, "metadata")
         key_like = "(" + " or ".join("key like ?" for _ in session_ids) + ")"
         rows = conn.execute(
-            f"select rowid, key, value from metadata where {key_like} and value like ?",
+            f"select {', '.join(pk_cols)}, value from metadata where {key_like} and value like ?",
             [*uid_params, stale],
         ).fetchall()
-        for rowid, key, raw in rows:
+        for row in rows:
+            key, raw = row[0], row[len(pk_cols)]
             original = read_json(raw)
             text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
             updated = text.replace(old_model, new_model)
             if updated == text:
                 continue
-            if not dry_run:
-                conn.execute(
-                    "update metadata set value=? where rowid=?",
-                    (as_stored(updated, original), rowid),
-                )
+            write_row("metadata", pk_cols, row, "value", as_stored(updated, original))
             changed += 1
             print(f"MIRROR metadata {key} updated=1")
     return changed

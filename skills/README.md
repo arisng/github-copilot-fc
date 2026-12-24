@@ -128,7 +128,7 @@ skills/
 | `postrboard-design` | 1.0.0 | Apply the Postrboard design language — a refined, airy, code-native aesthetic used across postrboard.com and burkeholland.github.io — when designing or… |
 | `prototype-user-flow` | 2.0.0 | Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with… |
 | `refine-copilot-fc` | 1.0.1 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
-| `repair-agent-host-session` | 1.1.0 | Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer… |
+| `repair-agent-host-session` | 1.1.1 | Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer… |
 | `skill-eval` | 0.3.0 | Optimize existing AI agent skills with a dual-loop workflow for activation tuning and execution quality. Use when improving a skill after initial creation,… |
 | `skill-lint-setup` | 0.5.2 | Standardize skill-frontmatter validation as local CI in any repo containing Copilot skills: install a JSON Schema (SKILL.md description 10-1024 chars, kebab… |
 | `speckit-task-grounding` | 1.0.0 | Task grounding validation framework for ensuring development tasks are properly specified in planning artifacts before implementation. Use when validating… |

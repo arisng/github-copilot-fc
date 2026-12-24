@@ -2,7 +2,7 @@
 name: repair-agent-host-session
 description: "Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer registered' (GenericFailure). Rewrites the withdrawn model id to a currently registered replacement across Agent Host SQLite state, Copilot CLI session events, and VS Code chat state, with timestamped backups and integrity checks. Use when fixing one or all broken sessions after a BYOK provider retires a model; requires the withdrawn model id and replacement model id as arguments."
 metadata:
-  version: 1.1.0
+  version: 1.1.1
   author: arisng
 ---
 
