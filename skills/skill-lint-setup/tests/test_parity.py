@@ -136,6 +136,8 @@ BATTERY = {
     "comment_first": "# lead comment\n" + base(
         desc="comment-first description that is long enough"
     ),
+    # Repo-level skills may omit metadata entirely; both engines accept that.
+    "missing_metadata_repo_level": f"name: {NAME}\ndescription: {DQ_DESC}\n",
     # ---- shapes both engines must FAIL (parser errors, schema violations) ----
     "plain_colon_space": base(desc="Does X. USE FOR: y unquoted"),
     "wrap_colon_space": base(desc="some plain text here\n  nested: value line"),
@@ -148,7 +150,6 @@ BATTERY = {
     "unclosed_flow": base(meta=META + "\nallowed-tools: [\n  read"),
     "bad_semver": base(meta="metadata:\n  version: latest"),
     "unknown_key": base(meta=META + "\nbogus: true"),
-    "missing_metadata": f"name: {NAME}\ndescription: {DQ_DESC}\n",
     "desc_too_long": base(desc=json.dumps("x" * 1025)),
     "desc_too_short": base(desc=json.dumps("short")),
     "name_bad_kebab": base(desc=DQ_DESC, name="Bad_Name"),

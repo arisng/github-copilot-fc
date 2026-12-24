@@ -5,6 +5,7 @@ name/directory equality, required metadata.version (semver), unknown top-level
 keys, folded-scalar descriptions, and exit codes. Run with: python3 -m pytest skills -q
 """
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -58,9 +59,9 @@ def write_skill(
     (skill_dir / "SKILL.md").write_text(text, encoding="utf-8")
 
 
-def run_check(repo: Path) -> tuple[int, str]:
+def run_check(repo: Path, *flags: str) -> tuple[int, str]:
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--root", str(repo)],
+        [sys.executable, str(SCRIPT), "--root", str(repo), *flags],
         capture_output=True,
         text=True,
     )
@@ -128,10 +129,48 @@ def test_name_directory_mismatch_fails(tmp_path: Path) -> None:
     assert "!= directory" in out
 
 
-def test_missing_metadata_fails(tmp_path: Path) -> None:
+def test_repo_level_missing_metadata_passes(tmp_path: Path) -> None:
     code, out = run_check(make_repo(tmp_path, metadata=None))
+    assert code == 0, out
+    assert "green" in out
+
+
+def test_user_level_missing_metadata_fails(tmp_path: Path) -> None:
+    code, out = run_check(make_repo(tmp_path, metadata=None), "--level", "user")
     assert code == 1, out
     assert "missing required 'metadata'" in out
+
+
+def test_user_level_metadata_without_version_fails(tmp_path: Path) -> None:
+    code, out = run_check(
+        make_repo(tmp_path, metadata="    status: candidate"),
+        "--level", "user",
+    )
+    assert code == 1, out
+    assert "missing required 'version'" in out
+
+
+def test_user_level_complete_metadata_passes(tmp_path: Path) -> None:
+    code, out = run_check(make_repo(tmp_path), "--level", "user")
+    assert code == 0, out
+
+
+def test_level_auto_detects_user_skills_folder(tmp_path: Path, monkeypatch) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "validator_under_test", SCRIPT
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    home = tmp_path / "home"
+    user_skills = home / ".copilot" / "skills"
+    user_skills.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    assert module.resolve_skill_level("auto", user_skills) == "user"
+    assert (
+        module.resolve_skill_level("auto", home / "repo" / ".github" / "skills")
+        == "repo"
+    )
+    assert module.resolve_skill_level("repo", user_skills) == "repo"
 
 
 def test_non_semver_version_fails(tmp_path: Path) -> None:

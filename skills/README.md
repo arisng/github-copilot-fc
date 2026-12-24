@@ -115,7 +115,7 @@ skills/
 | `github-pr-media` | 0.2.2 | Upload a local image or video file to GitHub's user-attachments API and embed the returned hosted URL in a pull request description or comment. Use when asked… |
 | `googleworkspace-cli` | 0.1.1 | Unified CLI interface for Google Workspace APIs (Drive, Gmail, Calendar, Sheets, Docs, Chat, Admin, etc.) with structured output and multi-service support |
 | `handoff` | 1.0.0 | Compact the current conversation into a handoff document for another agent to pick up. |
-| `home-repo-bootstrap` | 0.3.1 | Bootstrap and verify a personal home repo (the Home Repo pattern) on a new developer machine or teammate laptop — seed AGENTS.md repo pointers, shared docs,… |
+| `home-repo-bootstrap` | 0.3.2 | Bootstrap and verify a personal home repo (the Home Repo pattern) on a new developer machine or teammate laptop — seed AGENTS.md repo pointers, shared docs,… |
 | `issue-md-writer` | 2.2.0 | Create and draft markdown-based issue documents (bug reports, feature plans, RFCs, ADRs, tasks, retrospectives) in the top-level `.issues/` folder. Use this… |
 | `issue-relevance-check` | 0.1.0 | Slash command to evaluate whether an issue or pull request is still relevant, actionable, and worth keeping open |
 | `issue-tracking` | 3.2.0 | Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a workstream grouping native sub-issues that carries its own intent and discussion.… |
@@ -130,7 +130,7 @@ skills/
 | `refine-copilot-fc` | 1.0.1 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
 | `repair-agent-host-session` | 1.1.1 | Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer… |
 | `skill-eval` | 0.3.0 | Optimize existing AI agent skills with a dual-loop workflow for activation tuning and execution quality. Use when improving a skill after initial creation,… |
-| `skill-lint-setup` | 0.5.2 | Standardize skill-frontmatter validation as local CI in any repo containing Copilot skills: install a JSON Schema (SKILL.md description 10-1024 chars, kebab… |
+| `skill-lint-setup` | 0.5.3 | Skill-frontmatter validation as local CI in any repo with Copilot skills: install a JSON Schema (description 10-1024 chars, kebab name, metadata.version… |
 | `speckit-task-grounding` | 1.0.0 | Task grounding validation framework for ensuring development tasks are properly specified in planning artifacts before implementation. Use when validating… |
 | `standup` | 0.6.2 | Generate daily standup reports from Copilot session history and git data. Scoped to the current git user; files accumulate multi-author contributions in… |
 | `taskfile-authoring` | 0.1.0 | Author and maintain Taskfile.yml files for the Task runner (taskfile.dev). Use when creating, editing, or troubleshooting Taskfiles, writing task definitions,… |
@@ -156,7 +156,7 @@ Generated from every `skills/*/SKILL.md` frontmatter. Regenerate after adding or
 
 **Adding a skill — the whole sequence.** Four of these five steps are enforced by the gate, but each fails late and alone, so run them in this order and finish with the gate:
 
-1. `skills/<name>/SKILL.md`, directory name equal to the frontmatter `name`, plus `metadata.version` (semver) and `metadata.status`. The schema and consistency engine check all three.
+1. `skills/<name>/SKILL.md`, directory name equal to the frontmatter `name`, plus `metadata.version` (semver) and `metadata.status`. Every published skill declares all three: `metadata.version` is required for user-level skills and optional for repo-level skills in `schemas/skill.schema.json`; the catalog and `npx skills update` compare it.
 2. Put scripts in `scripts/` and reusable prose in `references/`; keep the body under 500 lines.
 3. Add a Pester suite (`tests/*.Tests.ps1`) or a pytest suite (`tests/test_*.py`) for any script you ship. Both suites are wired into the full gate.
 4. `python3 scripts/workspace/generate-skills-catalog.py` — the catalog in this file is generated and its freshness is gated.

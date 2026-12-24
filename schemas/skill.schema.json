@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/arisng/github-copilot-fc/schemas/skill.schema.json",
   "title": "Copilot FC SKILL.md frontmatter",
-  "description": "Frontmatter schema for skills/<name>/SKILL.md. Delta vs existing layers: waza check reports spec compliance/token budgets (advisory) and workspace-check gates metadata.version. This schema adds blocking structure: kebab name <=64, description 10-1024, required metadata.version, and rejects unknown top-level keys.",
+  "description": "Frontmatter schema for SKILL.md. Repo-level skills may omit metadata.version; user-level skills must declare it (enforced by validate_skill_frontmatter.py when validating a user-level skills folder). This schema adds blocking structure: kebab name <=64, description 10-1024, optional semver metadata.version, and rejects unknown top-level keys.",
   "type": "object",
-  "required": ["name", "description", "metadata"],
+  "required": ["name", "description"],
   "additionalProperties": false,
   "properties": {
     "name": {
@@ -22,13 +22,12 @@
     },
     "metadata": {
       "type": "object",
-      "required": ["version"],
       "properties": {
         "version": { "$ref": "#/$defs/semver" },
         "author": { "type": "string" }
       },
       "additionalProperties": true,
-      "description": "Bookkeeping block. version (semver) is required and gated; author recommended; auxiliary keys (lastVerified, tags, ...) are permitted."
+      "description": "Bookkeeping block. version (semver) is optional for repo-level skills and required for user-level skills; author recommended; auxiliary keys (lastVerified, tags, ...) are permitted."
     },
     "argument-hint": {
       "type": "string",

@@ -46,7 +46,7 @@ Key facts:
 `skills/` holds the public skills. Conventions are documented in `skills/README.md`:
 
 - The `description` is a **router**: partition on the real discriminator with explicit `USE FOR:` and `DO NOT USE FOR:` clauses. Sibling skills must claim each other's exclusions (for example `diataxis` vs `diataxis-categorizer`).
-- `metadata.version` (semver) is **required** by `schemas/skill.schema.json`; descriptions are 10–1024 chars and the frontmatter rejects unknown top-level keys.
+- `metadata.version` (semver) is **required for user-level skills** and optional for repo-level skills in `schemas/skill.schema.json`; every skill published from this workspace still declares it (the catalog and `npx skills update` compare it). Descriptions are 10–1024 chars and the frontmatter rejects unknown top-level keys.
 - Keep the SKILL.md body at **500 lines or fewer**; push rare detail into `references/` and point to it with an explicit relative path — never say "search the skill directory".
 - Declare `metadata.status` as `candidate` or `stable` (`stable` is assumed when omitted).
 - The catalog table between `<!-- SKILLS-CATALOG:BEGIN -->` and `<!-- SKILLS-CATALOG:END -->` markers in `skills/README.md` is generated; regenerate with `task skills:catalog` after any skill add or frontmatter change.

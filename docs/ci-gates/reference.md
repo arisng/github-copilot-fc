@@ -58,7 +58,9 @@ The **Skill version bump** step dogfoods the standard this factory publishes as
 `scripts/validate_skill_frontmatter.py` and `scripts/check_skill_version_bump.py`,
 exactly as a consumer repo receives them, and `task lint:skills` runs the pair
 directly. It compares `HEAD` against `merge-base(origin/main, HEAD)` and fails any
-skill whose files changed while `metadata.version` did not move. The `-Quick` lane
+skill whose files changed while `metadata.version` did not move; a changed
+repo-level skill that omits `metadata.version` is skipped with an explicit
+`[SKIP]` line. The `-Quick` lane
 inherits it, so a skill edit that forgets the bump can no longer reach a commit.
 
 The **Consistency** lane also compares the manifest key table

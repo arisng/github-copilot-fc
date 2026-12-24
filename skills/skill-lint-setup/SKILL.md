@@ -1,22 +1,22 @@
 ---
 name: skill-lint-setup
 description: >-
-  Standardize skill-frontmatter validation as local CI in any repo containing
-  Copilot skills: install a JSON Schema (SKILL.md description 10-1024 chars,
-  kebab name, metadata.version), a stdlib-only validator, a version-bump gate
-  (skill changes must move metadata.version), a .githooks/pre-commit gate, and
-  a Taskfile lint task; GitHub Actions stays opt-in and disabled by default,
-  and Copilot hooks are never used. USE FOR: (1) bootstrapping the skill-lint
-  gate into a fresh repo in one command; (2) wiring the same gate into an
-  existing repo that already has .githooks, core.hooksPath, a pre-commit hook,
-  or a Taskfile - chain what exists, never clobber it; (3) enforcing a
+  Skill-frontmatter validation as local CI in any repo with Copilot skills:
+  install a JSON Schema (description 10-1024 chars, kebab name, metadata.version
+  optional for repo-level, required for user-level skills), a stdlib-only
+  validator, a version-bump gate (changed skills move metadata.version when
+  declared), a .githooks/pre-commit gate, and a Taskfile lint task; GitHub
+  Actions stays opt-in and off by default; Copilot hooks are never used. USE
+  FOR: (1) bootstrapping the gate into a fresh repo in one command; (2) wiring
+  it into an existing repo with .githooks, core.hooksPath, a pre-commit hook, or
+  a Taskfile - chain what exists, never clobber it; (3) enforcing a
   metadata.version bump when files under skills/<name>/ change; (4) opting into
   the cloud workflow with --ci. DO NOT USE FOR: authoring or improving skill
   content itself (use skill-creator), a one-off description length check (run
-  scripts/validate_skill_frontmatter.py directly), or any Copilot hook/postToolUse
-  automation (out of scope by design).
+  scripts/validate_skill_frontmatter.py directly), or any Copilot
+  hook/postToolUse automation (out of scope by design).
 metadata:
-  version: 0.5.2
+  version: 0.5.3
   status: candidate
 ---
 
@@ -30,7 +30,7 @@ an opt-in extra, never the default gate.
 
 | File | Role |
 |---|---|
-| `schemas/skill.schema.json` | Canonical rules: description 10–1024 chars, kebab `name` ≤64, required `metadata.version` |
+| `schemas/skill.schema.json` | Canonical rules: description 10–1024 chars, kebab `name` ≤64, `metadata.version` optional for repo-level skills and required for user-level skills |
 | `scripts/validate_skill_frontmatter.py` | Stdlib-only validator (no PyYAML/jsonschema); discovers `skills/` or `.github/skills/` and its schema; exit 0 green, 1 violations, 2 config error, 3 drift |
 | `scripts/check_skill_version_bump.py` | Stdlib+git bump gate; exit 0 green/skipped, 1 forgot-to-bump, 2 config error |
 | `.githooks/pre-commit` | Runs the validator, then the bump gate, on every commit |
@@ -42,6 +42,12 @@ This skill's own layout follows the factory convention: executable code lives in
 `scripts/` (`validate_frontmatter.py`, `check_skill_version_bump.py`,
 `setup_skill_lint.py`), while `assets/` holds only non-executable seed content —
 the schema and the pre-commit template the installer copies out.
+
+**Skill level rule.** Repo-level skills may omit `metadata.version` (and
+`metadata` entirely); user-level skills must declare it. The validator resolves
+the level from the skills folder — `~/.copilot/skills`, `~/.agents/skills`, and
+`~/.claude/skills` are user-level, any other location is repo-level — and
+`--level repo|user` overrides the detection.
 
 ## Bootstrap a fresh repo
 
@@ -84,7 +90,11 @@ removed `SKILL.md` passes - nothing to bump; a rename reads as remove + add
 increase"); a changed build-metadata suffix (`1.0.0+a` -> `1.0.0+b`) counts
 as changed. Non-semver baselines compare by string inequality (format is the
 validator's job). Baselines without `metadata.version` (pre-adoption history)
-are skipped with an explicit line until the first enforced bump.
+are skipped with an explicit line until the first enforced bump. A changed
+repo-level skill whose current frontmatter omits `metadata.version` is skipped
+with an explicit `[SKIP]` line (the validator still enforces the field for
+user-level skills); unparseable frontmatter still fails and points at the
+validator.
 
 The staged mode also detects the partial-stage trap: if the working tree
 already carries the bump but the index does not, the failure message says

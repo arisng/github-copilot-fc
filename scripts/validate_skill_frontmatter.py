@@ -22,7 +22,8 @@ Rules enforced (all read from the schema, never hardcoded):
   - no unknown top-level keys
   - name: kebab-case, 1-64 chars, equal to the containing directory name
   - description: 10-1024 chars (the Copilot harness cap)
-  - metadata.version: semver
+  - metadata.version: semver; optional for repo-level skills, required for
+    user-level skills (resolved from the skills folder location or --level)
   - oneOf/anyOf unions and array item types (at least one branch must accept
     the value; branch errors are reported joined)
 
@@ -39,6 +40,7 @@ unreadable schema file), 3 drift reported by --check-drift.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -638,6 +640,45 @@ def _normalized_engine(path: Path) -> list[str]:
     return lines
 
 
+def resolve_skill_level(explicit: str, skills_dir: Path) -> str:
+    """Return 'repo' or 'user' for the skills folder being validated.
+
+    Repo-level skills may omit metadata.version; user-level skills must
+    declare it. Auto-detection recognizes the standard user skills folders
+    under the home directory; any other location is a repo-level folder.
+    """
+    if explicit in ("repo", "user"):
+        return explicit
+    resolved = skills_dir.resolve()
+    home = Path.home().resolve()
+    for candidate in (
+        home / ".copilot" / "skills",
+        home / ".agents" / "skills",
+        home / ".claude" / "skills",
+    ):
+        try:
+            resolved.relative_to(candidate.resolve())
+            return "user"
+        except ValueError:
+            continue
+    return "repo"
+
+
+def schema_for_level(schema: dict, level: str) -> dict:
+    """Return a schema copy enforcing the level-specific metadata rule."""
+    if level != "user":
+        return schema
+    effective = copy.deepcopy(schema)
+    required = effective.setdefault("required", [])
+    if "metadata" not in required:
+        required.append("metadata")
+    metadata = effective.setdefault("properties", {}).setdefault("metadata", {})
+    meta_required = metadata.setdefault("required", [])
+    if "version" not in meta_required:
+        meta_required.append("version")
+    return effective
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -654,6 +695,13 @@ def main(argv: list[str] | None = None) -> int:
         "--schema",
         help="explicit schema path (default: discover <root>/schemas/, beside "
         "this script, or <script dir>/schemas/)",
+    )
+    parser.add_argument(
+        "--level",
+        choices=("auto", "repo", "user"),
+        default="auto",
+        help="skill level rule: repo-level may omit metadata.version, "
+        "user-level must declare it (default: auto-detect from the folder)",
     )
     parser.add_argument(
         "--check-drift",
@@ -705,9 +753,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    level = resolve_skill_level(args.level, skills_dir)
+    effective_schema = schema_for_level(schema, level)
+
     failures = 0
     for skill in skills:
-        errors = check_skill(skill, schema, repo)
+        errors = check_skill(skill, effective_schema, repo)
         rel = skill.relative_to(repo).as_posix()
         if errors:
             failures += len(errors)

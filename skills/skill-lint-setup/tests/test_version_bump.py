@@ -241,13 +241,24 @@ def test_non_semver_baseline_uses_string_inequality(tmp_path: Path) -> None:
     assert code == 0, out
 
 
-def test_missing_current_version_fails_with_validator_pointer(
-    tmp_path: Path,
-) -> None:
+def test_repo_level_changed_skill_without_version_skips(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     path = repo / "skills" / "demo-skill" / "SKILL.md"
     path.write_text("---\nname: demo-skill\ndescription: " + QDESC +
                     "\n---\n# demo-skill\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    code, out = run_bump(repo, "--staged")
+    assert code == 0, out
+    assert "[SKIP]" in out and "may omit it" in out
+
+
+def test_unparseable_current_frontmatter_fails_with_validator_pointer(
+    tmp_path: Path,
+) -> None:
+    repo = make_repo(tmp_path)
+    path = repo / "skills" / "demo-skill" / "SKILL.md"
+    path.write_text("---\nname: demo-skill\ndescription: broken: plain\n---\n",
+                    encoding="utf-8")
     git(repo, "add", "-A")
     code, out = run_bump(repo, "--staged")
     assert code == 1, out

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Enforce a metadata.version bump whenever files under skills/<name>/ change.
 
+Repo-level skills may omit metadata.version; when a changed skill omits it,
+the bump rule is skipped instead of failing. User-level skills must declare
+metadata.version, enforced by validate_skill_frontmatter.py.
+
 Stateless sibling of validate_frontmatter.py; both are installed into
 scripts/. Standardized local gate installed by skill-lint-setup: the
 validator checks what a skill SAYS; this gate checks that a changed skill's
@@ -323,6 +327,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
         new_v, new_err = _version_of(mod, new_txt)
         if new_v is None:
+            if new_err == "metadata.version missing":
+                print(
+                    f"[SKIP] {sk}: metadata.version omitted "
+                    "(repo-level skills may omit it)"
+                )
+                continue
             print(
                 f"[FAIL] {sk}: cannot read metadata.version in the current "
                 f"file ({new_err}) - run "
