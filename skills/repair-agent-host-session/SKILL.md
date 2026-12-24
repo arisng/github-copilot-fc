@@ -1,12 +1,12 @@
 ---
-name: repare-agent-host-session
+name: repair-agent-host-session
 description: "Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer registered' (GenericFailure). Rewrites the withdrawn model id to a currently registered replacement across Agent Host SQLite state, Copilot CLI session events, and VS Code chat state, with timestamped backups and integrity checks. Use when fixing one or all broken sessions after a BYOK provider retires a model; requires the withdrawn model id and replacement model id as arguments."
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   author: arisng
 ---
 
-# Repare Agent Host Session
+# Repair Agent Host Session
 
 Fix sessions blocked by a withdrawn provider model without losing their conversation history or worktree changes.
 
@@ -31,8 +31,8 @@ Prefer the model currently selected in another healthy session on the same provi
 ## Run the repair
 
 ```powershell
-python ~/.agents/skills/repare-agent-host-session/scripts/repair_session_model.py --session <uuid> --old-model <withdrawn-id> --new-model <replacement-id> --dry-run
-python ~/.agents/skills/repare-agent-host-session/scripts/repair_session_model.py --session <uuid> --old-model <withdrawn-id> --new-model <replacement-id>
+python ~/.agents/skills/repair-agent-host-session/scripts/repair_session_model.py --session <uuid> --old-model <withdrawn-id> --new-model <replacement-id> --dry-run
+python ~/.agents/skills/repair-agent-host-session/scripts/repair_session_model.py --session <uuid> --old-model <withdrawn-id> --new-model <replacement-id>
 ```
 
 Repeat `--session` for several sessions, or use `--all` for every session registering the withdrawn model. Optional flags: `--thinking-level high` (default `high`), `--copilot-home <path>`, `--vscode-user-dir <path>`.

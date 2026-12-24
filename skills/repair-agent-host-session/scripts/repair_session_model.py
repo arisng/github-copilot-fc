@@ -31,7 +31,7 @@ GLOBAL_CONFIG_KEY = "chat.modelConfiguration.panel.agent-host-copilotcli"
 EVENT_TYPES = {"session.resume", "session.model_change"}
 
 
-def make_backup_dir(tag: str = "repare-agent-host-session") -> Path:
+def make_backup_dir(tag: str = "repair-agent-host-session") -> Path:
     path = Path(tempfile.gettempdir()) / f"{tag}-{time.strftime('%Y%m%d-%H%M%S')}"
     path.mkdir(parents=True, exist_ok=True)
     return path
