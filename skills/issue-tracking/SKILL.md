@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.2.0
+  version: 3.3.0
   author: arisng
 ---
 
@@ -100,10 +100,19 @@ availability table is [references/tracker-matrix.md](references/tracker-matrix.m
    `-TreeLookbackDays`, `-TreeIncludeClosed`, `-TreeMinPriority`,
    `-TreeFreshnessHours`) are optional. See
    [references/manifest-schema.md](references/manifest-schema.md).
+5. **Finish the drift-prevention wiring** (mandatory on first use): run
+   `pwsh <skill-folder>/scripts/wire-drift-guard.ps1 -Apply` — installed
+   automatically by `issue-tracker-init.ps1 -Apply` for `tracker: github` with
+   `treeSource: github`. It places a managed, idempotent block in the repo's
+   active pre-push hook that calls `check-github-tree-drift.ps1` (the online
+   drift check); `-Check` verifies the wiring offline. A repo that uses this
+   skill for the first time is not bootstrapped until that wiring is in place.
 
-**Done:** manifest present and a tracker route chosen. For `azure-devops` (and
-any tracker other than `local-markdown` / `github`-with-`treeSource: github`),
-the workflow below does not apply until adapted — route per the table.
+**Done:** manifest present, tracker route chosen, and (for `github` with
+`treeSource: github`) the drift-prevention pre-push guard wired and verified.
+For `azure-devops` (and any tracker other than `local-markdown` /
+`github`-with-`treeSource: github`), the workflow below does not apply until
+adapted — route per the table.
 
 ## 0.5 Templates — the file shape is gated, not advisory
 
@@ -413,14 +422,14 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
   snapshot's `FILTER|` line as `@me→<login>` (echoed into the page banner via the
   `filter` dataJson field) — the snapshot discloses whose view it is; that is the
   one deliberate cross-machine non-reproducibility.
-- **Freshness is advisory by design:** the `asOf` epoch is baked into `SUMMARY`
-  and the lookback window anchors to it, so a committed snapshot is a frozen,
-  offline-verifiable artifact — `render -Check` byte-compares unchanged in both
-  modes. There is **no `-MaxAgeHours` switch and no blocking enforcement**;
-  `treeFreshnessHours`, when set, makes the sync print a warning when the
-  snapshot it is about to replace is older than that many hours (it never
-  blocks). The freshness policy that always exists is *run the sync* (step 1's
-  refresh) when the snapshot may be old.
+- **Offline freshness is advisory; live state drift is gated:** the `asOf` epoch
+  is baked into `SUMMARY` and the lookback window anchors to it, so a committed
+  snapshot is a frozen, offline-verifiable artifact — `render -Check` byte-compares
+  unchanged in both modes and never touches the network. There is **no
+  `-MaxAgeHours` switch**; `treeFreshnessHours`, when set, makes the sync print a
+  warning when the snapshot it is about to replace is older than that many hours.
+  By contrast, a remote issue state change (close, reopen, title edit) is real
+  drift, gated by the pre-push drift guard below.
 
 The HTML is rendered from `assets/tree-template.html` + the parsed tree — never
 edited by hand; `-Check` fails when either the template or the tree moved without a
@@ -446,19 +455,22 @@ way). Validation and `-Inventory` still see every working-dir file, so `NEXT_ID`
 keeps reserving ids that exist only as untracked files; a store with **zero**
 index entries (brand-new, or outside git) renders from disk as always.
 
-Note the limit for **github mode**: a staged-file hook cannot observe *remote*
-issue changes — nothing staged moves when someone files an issue on GitHub. A
-`gh`-backed refresh hook is possible but must stay optional and auth/offline
-aware (pre-commit itself stays fully offline: it runs the two `-Check`s against
-the committed artifacts). The freshness path there is the explicit sync in step 1,
-or a scheduled/manual refresh — not a gate. In this repo the gates are
-`scripts/workspace/workspace-check.ps1` (via `task lint` / `task check` in
-`Taskfile.yml`); wire `lint:issues` to the two `-Check` commands above for either
-mode.
+**Drift-prevention contract for github mode (wired at bootstrap):** pre-commit
+stays offline, so `wire-drift-guard.ps1 -Apply` (called automatically by
+`issue-tracker-init.ps1 -Apply` on first use, re-runnable on existing repos)
+installs a managed pre-push block calling `check-github-tree-drift.ps1`. That
+online check compares `treeFile` rows with GitHub's live states and titles,
+ignores PRs, fails closed on `gh` errors, and exits 1 on drift. Prove the wiring
+offline with `wire-drift-guard.ps1 -Check`. After any close — including a PR's
+`Closes #N` — run `sync-github-tree.ps1`, `render-issue-tree.ps1`, then commit
+both artifacts before reporting done; details in
+[references/pipeline.md](references/pipeline.md) → Stage 5.
 
-**Done:** both `-Check`s exit 0. A stale tree or view exits 1 here; a repo wired
-with the pattern above regenerates and stages the artifacts itself, and still
-refuses an invalid store (store files live under `.issues/` by default).
+**Done:** both `-Check`s exit 0 (plus `wire-drift-guard.ps1 -Check` and
+`check-github-tree-drift.ps1` for `github` with `treeSource: github`). A stale
+tree or view exits 1 here; a repo wired with the pattern above regenerates and
+stages the artifacts itself, and still refuses an invalid store (store files
+live under `.issues/` by default).
 
 ## 5. Report and land
 

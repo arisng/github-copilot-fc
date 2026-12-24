@@ -925,4 +925,17 @@ if (-not (Test-Path -LiteralPath $manifestParent)) {
 [System.IO.File]::WriteAllText($manifestFull, $json, [System.Text.UTF8Encoding]::new($false))
 
 "issue-tracker-init: wrote $manifestRel (tracker=$Tracker$(if ($Tracker -eq 'local-markdown') { ", store=$IssuesDir" }))"
+
+# First-use contract (github tree source): a remote issue close cannot be seen
+# by the offline -Check gates, so wire the pre-push drift guard deterministically
+# before the bootstrap is considered done. The guard skips cleanly for other
+# trackers, so calling it unconditionally is safe.
+$wireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-drift-guard.ps1'
+if (Test-Path -LiteralPath $wireScript) {
+    & pwsh -NoProfile -File $wireScript -Apply
+    if ($LASTEXITCODE -ne 0) {
+        "issue-tracker-init: drift-guard wiring failed (exit $LASTEXITCODE) - fix the hook before using this tracker"
+        exit 1
+    }
+}
 exit 0

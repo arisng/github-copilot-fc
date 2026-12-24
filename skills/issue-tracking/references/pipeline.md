@@ -18,6 +18,9 @@ here instead of by scanning 800-line scripts.
                           .issues/tree.md   (generated; the machine grammar)
                                      |
                               [4] RENDER (.issues/tree.html)
+                                     |
+              [5] DRIFT GUARD (network; pre-push, github tree source)
+                    committed tree vs live GitHub issue states
 ```
 
 ## Stage 1 — store (local-markdown)
@@ -116,6 +119,22 @@ states which template built it.
   upgrade moved the template. Patch = re-run `render-issue-tree.ps1`, which re-embeds
   the new version (a pre-commit `-Fix` wiring does this automatically).
 
+## Stage 5 — drift guard (github + treeSource: github)
+
+Stages 3 and 4 are offline: they prove the view matches the snapshot, not that
+the snapshot matches GitHub. A close on GitHub (`gh issue close` or a PR's
+`Closes #N`) changes the source of truth outside the local checkout, so this
+stage compares `treeFile` rows against GitHub's live issue states and titles.
+
+| Script | Role |
+|---|---|
+| `wire-drift-guard.ps1` | `-Apply` installs the managed block into the active pre-push hook (called by `issue-tracker-init.ps1 -Apply` on first use); `-Check` proves the wiring offline |
+| `check-github-tree-drift.ps1` | online check: theme + issue rows vs `gh api repos/<repo>/issues`, ignores PRs, fails closed (exit 2) on auth/network errors, exit 1 on drift; `-FromJson` is the offline fixture mode |
+
+The hook stays out of pre-commit (offline by design) and instead blocks a push
+carrying a stale tree; a close is followed by sync → render → commit of both
+artifacts. There are no hosted CI workflows in this contract.
+
 ## The shared grammar
 
 All three tree-aware parsers read the same lines. A change to the row format
@@ -133,6 +152,7 @@ NEXT|id|theme|priority|status|title          (absent when nothing actionable)
 - `render-issue-tree.ps1` parses it for the HTML view (one file per preset,
   embedded together when `githubQueryPresets` registers several).
 - `sync-github-tree.ps1` writes it (github).
+- `check-github-tree-drift.ps1` reads it for the live drift guard.
 
 The `id|type|...` line of `issue-tree.ps1 -Inventory` is a **different**,
 pipe-delimited dump for the caller — not this grammar.
