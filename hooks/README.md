@@ -141,6 +141,7 @@ Hook commands are written repo-root-relative (`hooks\<name>\scripts\...`). When 
 4. Keep hook scripts under the owning hook's `scripts/` folder (for example, `hooks/security-policy/scripts/`) or, for skill-owned hooks, under the skill folder (for example, `skills/<skill>/hooks/<name>/scripts/`).
 5. Always validate and sanitize stdin input in hook scripts to prevent injection.
 6. Never hardcode secrets — use environment variables or credential stores.
+7. Give `-File` a literal `.ps1` path, never a variable or an executable. `pwsh -File` exits 64 for any other target (`Processing -File '<x>' failed because the file does not have a '.ps1' extension`); use `-Command` to run a native executable. Keep hook scripts fail-open (exit 0) so a hook fault cannot block a tool call.
 
 ## Security
 
