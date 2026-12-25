@@ -56,6 +56,14 @@
                not imply it; -DryRun reports what provisioning would do without
                touching the account.
 
+               -ActiveMilestone <name|template> declares the repo's single active
+               milestone for new issues (references/filing-contract.md): a literal
+               name or a date-token template ({yyyy}, {yyMM}, {yy}, {MM}, {M}) such
+               as 'Milestone {yyMM}'. github only; a -Force rewrite carries the
+               persisted value over. For tracker github, -Apply also wires the
+               filing guard (wire-filing-guard.ps1 -Apply) into the repo's
+               .github/hooks/.
+
     Schema ownership and the bootstrap flow (interactive vs autopilot inference)
     live in this skill's SKILL.md step 0 and references/manifest-schema.md.
 
@@ -67,6 +75,8 @@
     pwsh ~/.agents/skills/issue-tracking/scripts/issue-tracker-init.ps1 -Apply -Tracker github -Repo owner/name -Force
 .EXAMPLE
     pwsh ~/.agents/skills/issue-tracking/scripts/issue-tracker-init.ps1 -Apply -Tracker github -Repo owner/name -TreeFile .issues/tree.md -IssueQuery 'label:area/*' -Force
+.EXAMPLE
+    pwsh ~/.agents/skills/issue-tracking/scripts/issue-tracker-init.ps1 -Apply -Tracker github -Repo owner/name -ActiveMilestone 'Milestone {yyMM}'
 .EXAMPLE
     pwsh ~/.agents/skills/issue-tracking/scripts/issue-tracker-init.ps1 -Apply -Tracker local-markdown -Force -IssueTemplateOverride bug=bug-report.md
 #>
@@ -102,6 +112,10 @@ param(
     # the preset a plain sync follows when more than one is registered.
     [string[]]$GithubQueryPreset,
     [string]$DefaultQueryPreset,
+    # Single active milestone new issues are filed into (references/filing-contract.md):
+    # a literal name or a date-token template ({yyyy}, {yyMM}, {yy}, {MM}, {M}),
+    # e.g. 'Milestone {yyMM}'. github only; carried over on a -Force rewrite.
+    [string]$ActiveMilestone,
     # Owner whose issue-type vocabulary the `theme` type is provisioned into.
     # Defaults to the owner in -Repo; issue types are owner-scoped in GitHub,
     # so one call serves every repo that owner holds.
@@ -136,6 +150,7 @@ $githubParams = [ordered]@{
     TreeMinPriority    = 'treeMinPriority'
     TreeFreshnessHours = 'treeFreshnessHours'
     IssueQuery         = 'issueQuery'
+    ActiveMilestone    = '-ActiveMilestone'
     GithubQueryPreset  = '-GithubQueryPreset'
     DefaultQueryPreset = '-DefaultQueryPreset'
 }
@@ -500,6 +515,7 @@ $carriedTemplatesDir = $null
 $carriedIssueTypes = $null
 $carriedChecklistStatuses = $null
 $carriedPresets = @()
+$carriedActiveMilestone = $null
 if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)) {
     $existingManifest = $null
     if ((Test-Path -LiteralPath $manifestRel) -and $Force) {
@@ -521,6 +537,10 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
         }
         if ($existingNames -contains 'checklistStatuses') {
             $carriedChecklistStatuses = @($existingManifest.checklistStatuses)
+        }
+        if ($existingNames -contains 'activeMilestone' -and
+            -not [string]::IsNullOrWhiteSpace([string]$existingManifest.activeMilestone)) {
+            $carriedActiveMilestone = ([string]$existingManifest.activeMilestone).Trim()
         }
         if ($existingNames -contains 'githubQueryPresets') {
             foreach ($carriedPreset in @($existingManifest.githubQueryPresets)) {
@@ -616,6 +636,28 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
     elseif ($PSBoundParameters.ContainsKey('DefaultQueryPreset')) {
         $errors += "-DefaultQueryPreset requires -GithubQueryPreset entries (or a persisted preset list with -Force)"
     }
+
+# Active milestone (references/filing-contract.md): github-only. A literal name
+# or a date-token template ({yyyy}, {yyMM}, {yy}, {MM}, {M}); a -Force rewrite
+# carries the persisted value over when the flag is omitted.
+$activeMilestoneValue = $carriedActiveMilestone
+if ($Tracker -eq 'github' -and $PSBoundParameters.ContainsKey('ActiveMilestone')) {
+    $activeMilestoneCandidate = ([string]$ActiveMilestone).Trim()
+    if ([string]::IsNullOrWhiteSpace($activeMilestoneCandidate)) {
+        $errors += '-ActiveMilestone must not be blank'
+    }
+    else {
+        $unknownMilestoneTokens = @([regex]::Matches($activeMilestoneCandidate, '\{(?<t>[^{}]*)\}') |
+            ForEach-Object { $_.Groups['t'].Value } |
+            Where-Object { $_ -notin @('yyyy', 'yyMM', 'yy', 'MM', 'M') })
+        if ($unknownMilestoneTokens.Count -gt 0) {
+            $errors += "activeMilestone token '{$($unknownMilestoneTokens[0])}' is not one of the supported date tokens: {yyyy}, {yyMM}, {yy}, {MM}, {M}"
+        }
+        else {
+            $activeMilestoneValue = $activeMilestoneCandidate
+        }
+    }
+}
 
 if ($Tracker -eq 'local-markdown') {
     if ($PSBoundParameters.ContainsKey('IssueTemplateOverride')) {
@@ -898,6 +940,9 @@ if ($Tracker -eq 'github') {
     if ($presetByName.Count -gt 0) {
         Add-JsonObjectArrayPair -Key 'githubQueryPresets' -Presets @($presetByName.Values)
     }
+    if (-not [string]::IsNullOrWhiteSpace($activeMilestoneValue)) {
+        Add-JsonPair -Key 'activeMilestone' -Value $activeMilestoneValue
+    }
 }
 
 if ($Tracker -eq 'github') {
@@ -935,6 +980,18 @@ if (Test-Path -LiteralPath $wireScript) {
     & pwsh -NoProfile -File $wireScript -Apply
     if ($LASTEXITCODE -ne 0) {
         "issue-tracker-init: drift-guard wiring failed (exit $LASTEXITCODE) - fix the hook before using this tracker"
+        exit 1
+    }
+}
+
+# First-use contract (github tracker): the filing guard (references/filing-contract.md)
+# is wired with the manifest so a newly bootstrapped repo is enforced from its
+# first issue. The guard SKIPs cleanly for other trackers.
+$filingWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-filing-guard.ps1'
+if (Test-Path -LiteralPath $filingWireScript) {
+    & pwsh -NoProfile -File $filingWireScript -Apply
+    if ($LASTEXITCODE -ne 0) {
+        "issue-tracker-init: filing-guard wiring failed (exit $LASTEXITCODE) - fix the hook before filing issues"
         exit 1
     }
 }

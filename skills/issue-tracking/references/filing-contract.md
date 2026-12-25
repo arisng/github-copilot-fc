@@ -1,0 +1,89 @@
+# The filing contract — native parent and active milestone
+
+Every new issue filed in a consumer repo carries two required native fields,
+whether it is filed from an agent session or by hand:
+
+1. **A native parent issue** — `--parent <number|url>` on `gh issue create` links
+   the issue as a native sub-issue of its owning theme or epic. A body reference
+   (`Related: #123`) is prose, not a parent: the theme tree reads only the native
+   relation. A child's `type` must not repeat its parent's
+   ([issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ)).
+2. **The repository's single active milestone** — `--milestone "<name>"`. The
+   repo declares which milestone is active with the manifest key `activeMilestone`
+   ([manifest-schema.md](manifest-schema.md)); when none is declared the contract
+   still requires a milestone, and the guard's denial asks the repo to declare
+   one.
+
+This is the repo-agnostic half. The value is the repo's own convention: a repo
+may pin a literal name (`"activeMilestone": "Release 5"`), or use a date-token
+template for a monthly-named active milestone — `"activeMilestone": "Milestone {yyMM}"`
+resolves to `Milestone 2612` in December 2026. Supported tokens are `{yyyy}`,
+`{yyMM}`, `{yy}`, `{MM}` and `{M}`; an unknown `{token}` is rejected at `-Apply`.
+
+## Enforcement — the preToolUse guard
+
+`scripts/issue-filing-guard.ps1` is a `preToolUse` hook on the `powershell`
+tool. It reads the payload on stdin (a single call or a `toolCalls[]` envelope)
+and:
+
+- allows every call when `.issues/issue-tracker.json` is absent, unreadable, or
+  names a tracker other than `github` (the guard is inert outside the github
+  route);
+- denies `gh issue create` when `--parent` is missing or empty;
+- denies `gh issue create` when `--milestone` is missing or empty, or — when the
+  manifest declares `activeMilestone` — when the milestone differs from the
+  active milestone resolved for the filing date;
+- allows `gh issue edit` backfills, read-only commands, comments, here-string
+  bodies, and quoted prose that merely mentions `gh issue create`.
+
+`-AsOf yyyy-MM-dd` (or the `ISSUE_TRACKING_ASOF` environment variable) fixes the
+filing date used for token expansion, so the resolved active milestone is
+deterministic in tests and backfills.
+
+A root theme has no parent to name. The guard has no bypass for it: file a root
+theme outside the agent tool (the user runs `gh issue create`), or ask the user
+to.
+
+## Wiring — managed copy
+
+`scripts/wire-filing-guard.ps1` owns the install:
+
+```powershell
+pwsh <skill-folder>/scripts/wire-filing-guard.ps1 -Check
+pwsh <skill-folder>/scripts/wire-filing-guard.ps1 -Apply
+```
+
+`-Apply` copies `issue-filing-guard.ps1` byte-for-byte to
+`.github/hooks/issue-filing-guard.ps1` and registers it in
+`.github/hooks/hooks.json` for the `powershell` tool (`matcher: "^powershell$"`,
+`timeoutSec: 30`). It is idempotent and preserves every other hook and
+registration. `-Check` is the offline proof:
+
+| Result | Meaning |
+|---|---|
+| `OK` | the wired copy matches this skill's script and the registration is canonical |
+| `MISSING` | the hook file or its registration is absent — run `-Apply` |
+| `STALE` | the wired copy differs from this skill's script, or the registration was edited — run `-Apply` |
+
+## Lifecycle — first setup and upgrades
+
+- **First setup:** `issue-tracker-init.ps1 -Apply` writes the manifest and calls
+  `wire-filing-guard.ps1 -Apply` for tracker `github`; declare the milestone with
+  `-ActiveMilestone '<name or template>'`. The bootstrap is not done until
+  `wire-filing-guard.ps1 -Check` reports `OK`.
+- **Existing repo after a skill upgrade:** the installed skill copy refreshed by
+  `npx skills update issue-tracking` is what `-Check` compares against, so the
+  next skill run reports `STALE` until `wire-filing-guard.ps1 -Apply` refreshes
+  the repo copy. Run `-Check` on every run.
+- **Non-github trackers:** `wire-filing-guard.ps1` SKIPs cleanly and the guard
+  allows every call; the contract is a GitHub filing rule.
+
+## Backfilling a misfiled issue
+
+The guard does not rewrite history; correct the issue in place:
+
+```powershell
+gh issue edit <n> --parent <parent-number> --milestone "<active milestone>"
+```
+
+Behaviour is pinned by `tests/test_filing_contract.py`.

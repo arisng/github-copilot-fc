@@ -64,6 +64,7 @@ five of the seven scripts run without one at all (see
 | html view render (`render-issue-tree.ps1`) | yes | **yes** — full feature parity, rendered from `treeFile` | **refused** |
 | html freshness + template-drift gate (`render -Check`) | yes | **yes** — the only gate that catches a hand-edited snapshot | **refused** |
 | Remote sync (`sync-github-tree.ps1`) | **refused** | yes (network; `-FromJson` offline) | **refused** |
+| Filing contract guard (`issue-filing-guard.ps1`: native parent + active milestone on `gh issue create`) | **n/a** — no `gh issue create` workflow | yes — preToolUse hook wired by `wire-filing-guard.ps1` | **n/a** |
 | Pre-commit auto-refresh wiring | regenerate → stage → both `-Check`s | both `-Check`s only (offline) | **n/a** |
 
 ### Gate-wiring caveats the table cannot show
@@ -114,6 +115,7 @@ Enforced by `issue-tracker-init.ps1`. Reference: [manifest-schema.md](manifest-s
 | `treeSource` | rejected | yes (`github`) | rejected |
 | `treeFile` | yes (default) | yes (committed snapshot; default `.issues/tree.md`) | rejected |
 | `treeMaxIssues`, `treeLookbackDays`, `treeIncludeClosed`, `treeMinPriority`, `issueQuery`, `githubQueryPresets` | rejected | yes | rejected |
+| `activeMilestone` | rejected | yes | rejected |
 | `treeFreshnessHours` | rejected | yes (advisory) | rejected |
 | `repo` | **ignored** | required | **ignored** |
 | `org`, `project` | **ignored** | **ignored** | required |
@@ -238,4 +240,5 @@ confirmed to be machine-scoped).
 
 Behaviour is pinned by `tests/test_tracker_matrix.py`, which asserts the
 dispatch and refusal claims above so a widened guard fails the suite rather than
-silently invalidating this table.
+silently invalidating this table. The filing-contract row and the
+`activeMilestone` key are pinned by `tests/test_filing_contract.py`.

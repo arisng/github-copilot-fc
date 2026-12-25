@@ -16,7 +16,7 @@ description: >
   templates, or set up a tracker manifest. Routes GitHub issues to
   triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.3.0
+  version: 3.4.0
   author: arisng
 ---
 
@@ -77,6 +77,9 @@ availability table is [references/tracker-matrix.md](references/tracker-matrix.m
 — read it before assuming a script works for the tracker in front of you, and
 [references/pipeline.md](references/pipeline.md) for which script owns each stage.
 
+**Filing guard (github tracker, every run):** [references/filing-contract.md](references/filing-contract.md) requires a native parent and the active milestone (`activeMilestone` in the manifest) on every new issue; prove the wiring with
+`pwsh <skill-folder>/scripts/wire-filing-guard.ps1 -Check` — `MISSING`/`STALE` (e.g. after `npx skills update issue-tracking`) → `-Apply`. `issue-tracker-init.ps1 -Apply` wires it at bootstrap.
+
 **Manifest missing** → bootstrap it now (first use in any repo):
 
 1. Probe: `pwsh <skill-folder>/scripts/issue-tracker-init.ps1 -Probe` — evidence rows
@@ -98,7 +101,7 @@ availability table is [references/tracker-matrix.md](references/tracker-matrix.m
    (membership query, validated by the single reject list in
    `query-composition-lib.ps1`); the limit knobs (`-TreeMaxIssues`,
    `-TreeLookbackDays`, `-TreeIncludeClosed`, `-TreeMinPriority`,
-   `-TreeFreshnessHours`) are optional. See
+   `-TreeFreshnessHours`) are optional; `-ActiveMilestone '<name or template>'` declares the repo's single active milestone (for example `Milestone {yyMM}`). See
    [references/manifest-schema.md](references/manifest-schema.md).
 5. **Finish the drift-prevention wiring** (mandatory on first use): run
    `pwsh <skill-folder>/scripts/wire-drift-guard.ps1 -Apply` — installed
@@ -108,7 +111,7 @@ availability table is [references/tracker-matrix.md](references/tracker-matrix.m
    drift check); `-Check` verifies the wiring offline. A repo that uses this
    skill for the first time is not bootstrapped until that wiring is in place.
 
-**Done:** manifest present, tracker route chosen, and (for `github` with
+**Done:** manifest present, tracker route chosen, the filing guard wired and verified (`wire-filing-guard.ps1 -Check`, `github`), and (for `github` with
 `treeSource: github`) the drift-prevention pre-push guard wired and verified.
 For `azure-devops` (and any tracker other than `local-markdown` /
 `github`-with-`treeSource: github`), the workflow below does not apply until

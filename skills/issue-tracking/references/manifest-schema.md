@@ -55,6 +55,7 @@ writes it after validating against this document. The companion renderer
 | `treeFreshnessHours` | `github`: no | absent = no freshness warning | advisory threshold in hours: the sync warns when the snapshot it replaces is older |
 | `issueQuery` | `github`: no | absent = knob-built defaults | single-line GitHub search query deciding membership (which issues are candidates) — composed with the fixed knobs sync-side, never delegated to gh. When `githubQueryPresets` is present it is the `default` preset's query (backward compatible: an old manifest keeps syncing the same view) |
 | `githubQueryPresets` | `github`: no | absent = one implicit preset named `default` built from `issueQuery` | named membership presets for the local tree view: an array of `{ "name": "<slug>", "query": "<search>", "default": true? }`. Each preset syncs to its own snapshot file (`tree.<name>.md` beside `treeFile`) and `tree.html` embeds them all behind a switcher. Names are lowercase kebab-case, unique, at most 32 chars; every `query` runs through the same reject list as `issueQuery`; at most one entry may set `default` (the sync target when no `-Preset` is passed). When `issueQuery` is also present it must equal the default preset's query |
+| `activeMilestone` | `github`: no | — | the repository's single active milestone: the milestone every new issue is filed into, enforced by the filing guard ([filing-contract.md](filing-contract.md)). A literal name or a date-token template — `{yyyy}`, `{yyMM}`, `{yy}`, `{MM}`, `{M}` resolve against the filing date, so a monthly-named active milestone (`"Milestone {yyMM}"` resolves to `Milestone 2612` in December 2026) rolls automatically. Written only when supplied, or carried over by a `-Force` rewrite; absent, the guard still requires a milestone but cannot validate its value |
 | `repo` | `github`: **yes** | — | `owner/name` of the GitHub repository |
 | `org` | `azure-devops`: **yes** | — | Azure DevOps organization |
 | `project` | `azure-devops`: **yes** | — | Azure DevOps project |
@@ -94,6 +95,12 @@ writes it after validating against this document. The companion renderer
   over, merging new entries by name.
 - `treeSource` must be `local-markdown` or `github`; `-NoTree` (omit the key) and an
   explicit `-TreeSource` are mutually exclusive.
+- `activeMilestone` (github only — `-ActiveMilestone` is rejected for
+  `local-markdown` and `azure-devops`) must be a non-blank single line; every
+  `{token}` must be one of the supported date tokens (`{yyyy}`, `{yyMM}`, `{yy}`,
+  `{MM}`, `{M}`) — an unknown token fails rather than expanding literally. A
+  `-Force` rewrite carries the persisted value over when the flag is omitted.
+  The filing guard resolves and enforces it ([filing-contract.md](filing-contract.md)).
 - `treeMaxIssues`, `treeLookbackDays` and `treeFreshnessHours` must be positive
   integers when supplied. `treeMaxIssues` (300), `treeLookbackDays` (365) and
   `treeIncludeClosed` (true) are always written for `github` — their schema
