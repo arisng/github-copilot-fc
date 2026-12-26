@@ -110,7 +110,7 @@ skills/
 | `git-atomic-commit` | 2.4.0 | Group changed files into atomic conventional commits: assign each file a type and scope, plan a build-safe sequence, write type(scope) messages, and execute… |
 | `git-commit-scope-constitution` | 2.1.1 | Build and maintain the repository's commit scope constitution (.github/git-scope-constitution.md): approved scopes per type, naming rules, boundaries,… |
 | `git-session-atomic-commits` | 0.3.0 | Session-scoped commit orchestrator: commit only files with evidence of belonging to the current agent session and leave every other dirty worktree change… |
-| `git-worktree` | 1.0.0 | Create, guard, inspect, rebase, integrate, and clean up isolated git worktrees from one shared repo-agnostic contract. A repo wires its own conventions… |
+| `git-worktree` | 1.0.1 | Create, guard, inspect, rebase, integrate, and clean up isolated git worktrees from one shared repo-agnostic contract. A repo wires its own conventions… |
 | `github-pages-deploy` | 0.1.0 | Deploy a static HTML file or static site directory to GitHub Pages. Use when the user wants a durable GitHub-hosted URL for a static page, diagram, report, or… |
 | `github-pr-media` | 0.2.2 | Upload a local image or video file to GitHub's user-attachments API and embed the returned hosted URL in a pull request description or comment. Use when asked… |
 | `googleworkspace-cli` | 0.1.1 | Unified CLI interface for Google Workspace APIs (Drive, Gmail, Calendar, Sheets, Docs, Chat, Admin, etc.) with structured output and multi-service support |

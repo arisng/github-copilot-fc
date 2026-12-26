@@ -2,7 +2,7 @@
 name: git-worktree
 description: "Create, guard, inspect, rebase, integrate, and clean up isolated git worktrees from one shared repo-agnostic contract. A repo wires its own conventions through a committed .worktree-conventions.json manifest merged over skill defaults; this skill owns the manifest schema (.worktree-conventions.json), the pre-action identity guard, worktree naming and placement, safety protocol, integration, cleanup, lock recovery, and QA artifact preservation. USE FOR: 'worktree session', 'new worktree', 'create a worktree', 'parallel branches', 'clean up worktree', 'remove worktree', 'integrate worktree', 'rebase worktree', 'worktree status', 'EXPECTED_WORKTREE guard', '.worktree-conventions.json', 'worktree lock'. DO NOT USE FOR: reviewing or merging pull requests (use worktree-pr-ship or pr-review-merge-remediate), or drafting commits (use git-atomic-commit)."
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   author: arisng
 user-invocable: true
 ---

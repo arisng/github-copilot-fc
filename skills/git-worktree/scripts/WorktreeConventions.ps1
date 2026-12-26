@@ -68,7 +68,6 @@ function Assert-WorktreeConventions {
     param([Parameter(Mandatory)]$Conventions)
 
     $requiredStrings = @(
-        @('remote', $Conventions.remote),
         @('integrationBranch', $Conventions.integrationBranch),
         @('worktreeRoot', $Conventions.worktreeRoot),
         @('naming.dateFormat', $Conventions.naming.dateFormat),

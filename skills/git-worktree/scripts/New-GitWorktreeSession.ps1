@@ -328,7 +328,7 @@ elseif ($hasWorktreeIssue) {
 $resolvedMode = if ($hasMode) { "$Mode".ToLowerInvariant() } else { [string]$naming.defaultType }
 $resolvedBaseRef = if ($hasBaseRef) { $BaseRef } else { [string]$conv.integrationBranch }
 $remote = [string]$conv.remote
-if (-not [string]::IsNullOrWhiteSpace($remote) -and ($resolvedBaseRef -match "^$([regex]::Escape($remote))/" -or $resolvedBaseRef -match '^refs/')) {
+if ($resolvedBaseRef -match '^refs/' -or (-not [string]::IsNullOrWhiteSpace($remote) -and $resolvedBaseRef -match "^$([regex]::Escape($remote))/")) {
     throw "BaseRef '$resolvedBaseRef' is already remote-qualified; pass the branch name alone, for example '$($conv.integrationBranch)'."
 }
 
