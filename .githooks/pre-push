@@ -8,4 +8,8 @@ fi
 # Banner first: the gate takes 3-6 minutes (pytest ~255 s + Pester ~60 s
 # dominate, measured 2026-12-06), and a silent wait reads as a failed/hung push.
 echo "pre-push: running workspace check (3-6 min expected; slow is normal, [FAIL] below is the real error)" >&2
+# Git exports GIT_DIR for hooks in linked worktrees. Drop repo-locator vars so
+# nested git fixtures in pytest/Pester discover their own temporary repos
+# instead of committing/checking out against the outer repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 exec pwsh -NoProfile -File scripts/workspace/workspace-check.ps1 -SkipAdvisoryWaza
