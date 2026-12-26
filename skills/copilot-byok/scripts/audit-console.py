@@ -185,15 +185,66 @@ def evaluate(
     return {"ok": ok, "findings": findings, "info": info}
 
 
+def _playwright_cmd(args: list[str]) -> list[str]:
+    """Resolve playwright-cli to an executable subprocess can actually launch.
+
+    On Windows shutil.which finds playwright-cli.cmd via PATHEXT, but a bare
+    subprocess name only resolves .exe - so pass the full path and route .cmd
+    / .bat through cmd.exe.
+    """
+    resolved = shutil.which("playwright-cli")
+    if resolved is None:
+        raise FileNotFoundError("playwright-cli not on PATH")
+    if resolved.lower().endswith((".cmd", ".bat")):
+        return ["cmd", "/c", resolved, *args]
+    return [resolved, *args]
+
+
 def run_playwright(args: list[str], timeout: float = 60.0) -> tuple[int, str]:
-    proc = subprocess.run(
-        ["playwright-cli", *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        cmd = _playwright_cmd(args)
+    except FileNotFoundError as err:
+        return 127, str(err)
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"playwright-cli timed out after {timeout}s"
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def _result_value(out: str) -> str:
+    """Extract the value from playwright-cli's '### Result' block."""
+    match = re.search(r"### Result\r?\n\s*(.+)", out)
+    if not match:
+        return ""
+    raw = match.group(1).strip()
+    try:
+        return str(json.loads(raw))
+    except ValueError:
+        return raw
+
+
+def is_login_complete(target: str) -> str:
+    """True only when the browser is back on the opencode console, off auth pages.
+
+    The OAuth flow passes through hosts like github.com and
+    login.microsoftonline.com whose paths never contain '/login', so host
+    matching is mandatory - a path-only check fires while the user is still
+    signing in.
+    """
+    target = target.strip()
+    if "://" in target:
+        target = target.split("://", 1)[1]
+    host, _, path = target.partition("/")
+    if not host.endswith("opencode.ai"):
+        return False
+    return path.startswith("console/") and "/login" not in path and "/signup" not in path
 
 
 def do_login(scope: str, cfg: dict[str, Any], wait_sec: int = 300) -> int:
@@ -217,9 +268,12 @@ def do_login(scope: str, cfg: dict[str, Any], wait_sec: int = 300) -> int:
     deadline = time.time() + wait_sec
     while time.time() < deadline:
         time.sleep(3)
-        code, out = run_playwright(["-s=" + scope, "eval", "() => location.pathname"])
-        if code == 0 and "/login" not in out:
-            print(f"login complete (now at {out.strip()[-80:]})")
+        code, out = run_playwright(
+            ["-s=" + scope, "eval", "() => location.host + location.pathname"]
+        )
+        where = _result_value(out) if code == 0 else ""
+        if code == 0 and is_login_complete(where):
+            print(f"login complete (now at {where})")
             print(f"state persists in {profile} - future audits need no login")
             return 0
     print(f"error: login not completed within {wait_sec}s", file=sys.stderr)

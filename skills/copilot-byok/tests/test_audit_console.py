@@ -129,6 +129,49 @@ def test_profile_dir_convention_uses_copilot_home(tmp_path) -> None:
     assert got.parts[-2:] == ("browser-profiles", "opencode-go")
 
 
+def test_playwright_cmd_wraps_windows_cmd_shims(monkeypatch) -> None:
+    monkeypatch.setattr(
+        audit.shutil, "which", lambda name: r"C:\npm\playwright-cli.cmd"
+    )
+    assert audit._playwright_cmd(["open"]) == [
+        "cmd", "/c", r"C:\npm\playwright-cli.cmd", "open",
+    ]
+    monkeypatch.setattr(
+        audit.shutil, "which", lambda name: "/usr/local/bin/playwright-cli"
+    )
+    assert audit._playwright_cmd(["open"]) == ["/usr/local/bin/playwright-cli", "open"]
+    monkeypatch.setattr(audit.shutil, "which", lambda name: None)
+    try:
+        audit._playwright_cmd(["open"])
+        raise AssertionError("expected FileNotFoundError")
+    except FileNotFoundError:
+        pass
+
+
+def test_is_login_complete_requires_opencode_console_host() -> None:
+    # back on the console -> done
+    assert audit.is_login_complete("opencode.ai/console/go") is True
+    assert audit.is_login_complete("https://opencode.ai/console/wrk_1/go") is True
+    # mid-OAuth on other hosts -> wait (path has no '/login', host must decide)
+    assert audit.is_login_complete("github.com/session") is False
+    assert audit.is_login_complete("login.microsoftonline.com/common/oauth2") is False
+    # still on opencode auth pages -> wait
+    assert audit.is_login_complete("opencode.ai/console/login") is False
+    assert audit.is_login_complete("opencode.ai/console/signup") is False
+    assert audit.is_login_complete("opencode.ai/") is False
+
+
+def test_result_value_extracts_playwright_cli_block() -> None:
+    out = (
+        '### Result\n'
+        '"opencode.ai/console/go"\n'
+        "### Ran Playwright code\n"
+        "```js\nawait page.evaluate('...')\n```\n"
+    )
+    assert audit._result_value(out) == "opencode.ai/console/go"
+    assert audit._result_value("no result block here") == ""
+
+
 def test_audit_provider_end_to_end_with_fake_fetch() -> None:
     plan_html = REAL_ROW + REAL_ROW_HY4
     gateway_payload = json.dumps(
