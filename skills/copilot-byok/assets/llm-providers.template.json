@@ -39,25 +39,15 @@
             "note": "Default model for new sessions; reasoning effort low, medium, high per the live catalog. Live audit 2026-12-26: listed and answering (healthy)."
           },
           {
-            "id": "opencodego/hy4-flash",
-            "name": "HY4 Flash",
-            "note": "Harness-reported OpenCode Go model; observed working in nested sessions. Live audit 2026-12-26: listed and answering (healthy)."
-          },
-          {
             "id": "opencodego/mimo-v2.6-flash",
             "name": "MiMo V2.6 Flash",
             "note": "Binary thinking toggle on by default; no configurable reasoning effort. Live audit 2026-12-26: listed and answering (healthy)."
-          },
-          {
-            "id": "opencodego/subq-savant-1.5",
-            "name": "Subquadratic Savant 1.5",
-            "note": "Harness-reported replacement for withdrawn subq-savant-1.4-free. Live audit 2026-12-26: listed and answering (healthy)."
           }
         ]
       },
       {
         "id": "commandcode",
-        "name": "Command Code",
+        "name": "CommandCode GOAT",
         "vendor": "customendpoint",
         "active": false,
         "apiType": "chat-completions",

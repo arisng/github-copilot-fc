@@ -91,7 +91,7 @@ skills/
 | `chrome-extension` | 1.0.0 | Expert knowledge in developing Chrome extensions covering all aspects from basic architecture to advanced features. Covers Manifest V3, service workers,… |
 | `cli-wizard-pattern` | 0.1.0 | Add an opt-in interactive wizard mode to an existing script, CLI, or Taskfile task, or build a new script whose required arguments are supplied by the user at… |
 | `context7-cli` | 1.0.0 | CLI tool for managing AI coding skills across different AI assistants like Claude, Cursor, and others. Use when you need to search, install, generate, or… |
-| `copilot-byok` | 0.23.6 | Configure and switch between BYOK (Bring Your Own Key) LLM providers for GitHub Copilot Agents window and legacy Copilot CLI; own the machine-level LLM… |
+| `copilot-byok` | 0.23.7 | Configure and switch between BYOK (Bring Your Own Key) LLM providers for GitHub Copilot Agents window and legacy Copilot CLI; own the machine-level LLM… |
 | `copilot-cli-agent-customization` | 0.1.0 | **WORKFLOW SKILL** — Create, update, review, fix, or debug Copilot CLI customization files (`copilot-instructions.md`, `AGENTS.md`, `*.instructions.md`,… |
 | `copilot-cli-subsession` | 0.6.4 | Spawn a new isolated Copilot CLI sub-session from a main Copilot CLI or VS Code session. Use when you need to programmatically create, resume, or chain… |
 | `copilot-context-engineering` | 0.3.0 | **DISCIPLINE SKILL** — refine a repo's `.github` customization files (agents, skills, instructions, prompts, constitution) after a merge: each lesson… |

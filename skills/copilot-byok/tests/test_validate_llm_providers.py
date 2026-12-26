@@ -69,9 +69,7 @@ def test_template_uses_harness_reported_opencodego_slug() -> None:
     assert "opencodego/deepseek-v4.1-flash" in ids
     assert ids == {
         "opencodego/deepseek-v4.1-flash",
-        "opencodego/hy4-flash",
         "opencodego/mimo-v2.6-flash",
-        "opencodego/subq-savant-1.5",
     }
 
 
