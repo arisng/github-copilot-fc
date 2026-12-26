@@ -61,6 +61,20 @@ def test_shipped_template_is_valid() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_template_uses_harness_reported_opencodego_slug() -> None:
+    data = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    assert data["model"]["default"] == "opencodego/deepseek-v4.1-flash"
+    provider = next(p for p in data["model"]["providers"] if p["id"] == "opencodego")
+    ids = {entry["id"] for entry in provider["models"]}
+    assert "opencodego/deepseek-v4.1-flash" in ids
+    assert ids == {
+        "opencodego/deepseek-v4.1-flash",
+        "opencodego/hy4-flash",
+        "opencodego/mimo-v2.6-flash",
+        "opencodego/subq-savant-1.5",
+    }
+
+
 def test_missing_manifest_returns_2(tmp_path: Path) -> None:
     result = run_validator(tmp_path / "absent.json")
     assert result.returncode == 2

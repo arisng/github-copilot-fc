@@ -3,7 +3,7 @@ name: copilot-byok
 description: Configure and switch between BYOK (Bring Your Own Key) LLM providers for GitHub Copilot Agents window and legacy Copilot CLI; own the machine-level LLM provider manifest. Use when setting up OpenAI, Azure OpenAI, Anthropic, Ollama, Moonshot, OpenCode Go, OpenRouter, or other OpenAI-compatible endpoints; maintaining or validating $COPILOT_HOME/llm-providers.json (provider entries, vendor taxonomy, active/inactive, model.default); creating or switching reusable provider profiles for CLI (including the account-first interactive -i wizard with scope filtering and enable/disable); switching between multiple accounts (API keys) for the same provider; calculating max prompt or output token overrides; configuring wire API and reasoning effort; or troubleshooting COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_TYPE, COPILOT_PROVIDER_API_KEY, COPILOT_MODEL, COPILOT_PROVIDER_WIRE_API, COPILOT_PROVIDER_MAX_PROMPT_TOKENS, COPILOT_PROVIDER_MAX_OUTPUT_TOKENS, COPILOT_OFFLINE.
 metadata:
   author: arisng
-  version: 0.23.5
+  version: 0.23.6
   lastVerified: 2026-12-26
 ---
 
@@ -19,9 +19,10 @@ This skill is the owner and manager of the machine-level manifest at `$COPILOT_H
 - **Validator**: run `python3 scripts/validate-llm-providers.py` (optional `--path <file>`) to validate the machine manifest against `schemas/llm-providers.schema.json` plus the cross-field rules: `model.default` must name a model under an active provider, provider ids are unique, every model id is `<provider-id>/<model-id>`, and model ids are unique.
 - **Audit**: run `python3 scripts/audit-models.py` (two live signals: catalog listing + inference probe) and `python3 scripts/audit-console.py` (console plan vs gateway vs manifest) to detect stale/withdrawn models empirically; see the audit sections below.
 - **Shape**: the envelope has `schemaVersion`, `model.default`, `model.rule`, and `model.providers[]`. Each provider has a manifest-only kebab-case `id`, native `name` and `vendor`, an `active` boolean, optional `apiType`/`url`, and `models[]` whose entries carry only `id`, `name`, optional `url`, `apiType`, and `note` (no `toolCalling`, `streaming`, `thinking`, `maxInputTokens`, `maxOutputTokens`, or `supportsReasoningEffort`).
+- **Provider id vs CLI scope**: use the harness-reported provider slug in the manifest — `opencodego`, so ids are `opencodego/<model-id>` such as `opencodego/deepseek-v4.1-flash` — because that is the id `create_session` and the harness accept. The legacy Copilot CLI profile/account scope keeps the hyphenated `opencode-go` spelling (`opencode-go-work`, profile keys such as `opencode-go-deepseek-v4-flash`); it is a separate namespace, never substitute it into a manifest model id.
 - **Baseline model list**: the models shipped in the template are the curated baseline. Treat the current machine manifest's models as the baseline and **do not add new models without explicit user confirmation**; add one only when the user names it.
 - **Vendor taxonomy**: `vendor` uses the VS Code vocabulary (`copilot`, `customendpoint`, `openai`, `azure`, `anthropic`); it is an open string so `openai` can be added later without a schema edit. `github-copilot` uses `copilot` and is inactive by default; the working BYOK providers use `customendpoint`.
-- **Active/inactive**: `active` is per provider. Inactive providers keep their models as reference and are not offered for selection; multiple providers may be active. `model.default` must point at an active provider (the template ships `opencode-go` active, `github-copilot` and `commandcode` inactive, and default `opencode-go/deepseek-v4-flash`).
+- **Active/inactive**: `active` is per provider. Inactive providers keep their models as reference and are not offered for selection; multiple providers may be active. `model.default` must point at an active provider (the template ships `opencodego` active, `github-copilot` and `commandcode` inactive, and default `opencodego/deepseek-v4.1-flash`).
 - **Boundary with `byok-profiles.json`**: `byok-profiles.json` is the legacy Copilot CLI credential/runtime store owned by `scripts/byok-profile.ps1` (`baseUrl`, API-key env references, token limits, accounts). `llm-providers.json` is the harness-neutral provider/model registry; neither file reads or writes the other. Agents window credentials live in VS Code's own language-model configuration/secret storage. Never put API keys, request headers, account ids, or VS Code `settings` in the manifest.
 - **Advisory only**: the manifest is the declarative registry the skill reads and guides setup from. VS Code continues to consume its own `chatLanguageModels.json`; this skill never edits that file.
 - **References kept for other providers**: OpenRouter, Moonshot, OpenAI, Azure OpenAI, Anthropic, and Ollama remain documented in `references/` but are not declared in the manifest by default.
@@ -31,9 +32,9 @@ This skill is the owner and manager of the machine-level manifest at `$COPILOT_H
 When `$COPILOT_HOME/llm-providers.json` is **missing or empty** (absent, unreadable, or `providers` empty), walk the user through setup with the `ask_user` tool one decision at a time before doing anything else:
 
 1. Confirm the manifest path (`$COPILOT_HOME/llm-providers.json` or `~/.copilot/llm-providers.json`) and whether to create it.
-2. Offer the named providers to declare (`github-copilot` — inactive by default — `opencode-go`, `commandcode`, and an option to add a custom named provider or defer a vendor such as `openai`).
-3. Ask which provider(s) should be **active** on this machine (default: `opencode-go` only).
-4. Ask for the **default model** from the active providers' models (default: `opencode-go/deepseek-v4-flash`).
+2. Offer the named providers to declare (`github-copilot` — inactive by default — `opencodego`, `commandcode`, and an option to add a custom named provider or defer a vendor such as `openai`).
+3. Ask which provider(s) should be **active** on this machine (default: `opencodego` only).
+4. Ask for the **default model** from the active providers' models (default: `opencodego/deepseek-v4.1-flash`).
 5. Ask whether to keep the curated baseline model list; edit only ids/notes the user asks for, and do not add new models unless the user names one. Then write the manifest from the template and run `python3 scripts/validate-llm-providers.py` to verify it.
 
 Do not store credentials during setup: point the user to VS Code language-model setup for Agents window, or to `byok-profile.ps1` for legacy CLI. Do **not** trigger the guided setup on later turns when a valid machine manifest already exists; only run it when missing/empty or when the user asks to reconfigure.

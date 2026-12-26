@@ -2,8 +2,8 @@
   "$comment": "Machine-level LLM provider and model manifest template, owned and managed by the copilot-byok skill. Copy to $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json), or let the copilot-byok interactive setup write it. Shape mirrors the VS Code chatLanguageModels.json provider/model vocabulary with a manifest-only provider id and active flag. Credentials, request headers, and per-model settings never live here; Agent Host credentials stay in VS Code secret storage and legacy Copilot CLI profiles stay in byok-profiles.json. The model list is a curated baseline: do not add new models without explicit user confirmation.",
   "schemaVersion": 1,
   "model": {
-    "default": "opencode-go/deepseek-v4.1-flash",
-    "rule": "A model id is written <provider-id>/<model-id>, where <provider-id> is the manifest-only provider id and <model-id> is the provider-native model id kept verbatim (including '/' and ':'). model.default must equal one id listed under a provider whose active flag is true. Inactive providers keep their models as reference and are not offered for selection; github-copilot is inactive by default. A provider is added by appending one entry (id, name, vendor, active, models) without editing prose. Credentials, base URLs with secrets, and account ids never appear here: a BYOK provider's key and endpoint are configured in its own profile or VS Code language-model setup. The model list is a curated baseline - do not add new models without explicit user confirmation. Ids are role placeholders where the live catalog is environment-specific - the harness-reported id is authoritative at run time.",
+    "default": "opencodego/deepseek-v4.1-flash",
+    "rule": "A model id is written <provider-id>/<model-id>, where <provider-id> is the manifest-only, harness-reported provider slug (for example opencodego, not the legacy CLI profile prefix opencode-go) and <model-id> is the provider-native model id kept verbatim (including '/' and ':'). model.default must equal one id listed under a provider whose active flag is true. Inactive providers keep their models as reference and are not offered for selection; github-copilot is inactive by default. A provider is added by appending one entry (id, name, vendor, active, models) without editing prose. Credentials, base URLs with secrets, and account ids never appear here: a BYOK provider's key and endpoint are configured in its own profile or VS Code language-model setup. The model list is a curated baseline - do not add new models without explicit user confirmation. Ids are role placeholders where the live catalog is environment-specific - the harness-reported id is authoritative at run time; for create_session use the harness-reported id in this manifest (for example opencodego/deepseek-v4.1-flash).",
     "providers": [
       {
         "id": "github-copilot",
@@ -25,23 +25,33 @@
         ]
       },
       {
-        "id": "opencode-go",
+        "id": "opencodego",
         "name": "OpenCode Go",
         "vendor": "customendpoint",
         "active": true,
         "apiType": "chat-completions",
         "url": "https://opencode.ai/zen/go/v1",
-        "note": "OpenCode Go OpenAI-compatible and Anthropic-compatible gateway. The key lives in the provider profile or VS Code secret storage, never here. Model ids are the bare ids the gateway serves; the manifest adds the opencode-go/ prefix for addressing.",
+        "note": "OpenCode Go OpenAI-compatible and Anthropic-compatible gateway (VS Code provider extension slug opencodego). The key lives in the provider profile or VS Code secret storage, never here. Model ids are the bare ids the gateway serves; the manifest adds the opencodego/ prefix for addressing. Legacy Copilot CLI profile names/scopes keep the hyphenated opencode-go spelling and are a separate namespace.",
         "models": [
           {
-            "id": "opencode-go/deepseek-v4.1-flash",
+            "id": "opencodego/deepseek-v4.1-flash",
             "name": "DeepSeek V4.1 Flash",
-            "note": "Default model for new sessions; reasoning effort low, high, max per the live catalog (audited 2026-12-25)."
+            "note": "Default model for new sessions; reasoning effort low, medium, high per the live catalog. Live audit 2026-12-26: listed and answering (healthy)."
           },
           {
-            "id": "opencode-go/mimo-v2.6-flash",
+            "id": "opencodego/hy4-flash",
+            "name": "HY4 Flash",
+            "note": "Harness-reported OpenCode Go model; observed working in nested sessions. Live audit 2026-12-26: listed and answering (healthy)."
+          },
+          {
+            "id": "opencodego/mimo-v2.6-flash",
             "name": "MiMo V2.6 Flash",
-            "note": "Binary thinking toggle on by default; no configurable reasoning effort."
+            "note": "Binary thinking toggle on by default; no configurable reasoning effort. Live audit 2026-12-26: listed and answering (healthy)."
+          },
+          {
+            "id": "opencodego/subq-savant-1.5",
+            "name": "Subquadratic Savant 1.5",
+            "note": "Harness-reported replacement for withdrawn subq-savant-1.4-free. Live audit 2026-12-26: listed and answering (healthy)."
           }
         ]
       },
