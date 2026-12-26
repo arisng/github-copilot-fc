@@ -124,7 +124,7 @@ skills/
 | `machina-driving` | 0.5.2 | Drive a Machina state machine to a deterministic outcome on behalf of an AI agent. USE WHEN: a task is governed by a state machine (a machine definition JSON… |
 | `mermaid-creator` | 1.0.0 | Create Mermaid diagrams (activity, deployment, sequence, architecture) from text descriptions or source code. Use when asked to "create a diagram", "generate… |
 | `mssql-cli` | 1.0.0 | Query SQL Server databases from the command line using mssql-cli (or sqlcmd). Use when the user provides a SQL Server connection string and needs to execute… |
-| `playwright-cli` | 1.1.0 | Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with… |
+| `playwright-cli` | 1.2.0 | Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with… |
 | `postrboard-design` | 1.0.0 | Apply the Postrboard design language — a refined, airy, code-native aesthetic used across postrboard.com and burkeholland.github.io — when designing or… |
 | `prototype-user-flow` | 2.0.0 | Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with… |
 | `refine-copilot-fc` | 1.0.1 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |

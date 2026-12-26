@@ -6,6 +6,13 @@ Manage cookies, localStorage, sessionStorage, and browser storage state.
 
 Save and restore complete browser state including cookies and storage.
 
+Native shortcuts (v0.1.23) - prefer these over `run-code`:
+
+```bash
+playwright-cli state-save auth.json    # save the session's cookies + storage to a file
+playwright-cli state-load auth.json    # restore them into the current session
+```
+
 ### Save Storage State
 
 ```bash
@@ -352,4 +359,4 @@ playwright-cli open https://app.example.com/dashboard
 - Add `*.auth-state.json` to `.gitignore`
 - Delete state files after automation completes
 - Use environment variables for sensitive data
-- Consider using `--isolated` mode for sensitive operations
+- Use a throwaway `--profile` directory (or the default temp profile) for sensitive operations

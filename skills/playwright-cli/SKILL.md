@@ -3,10 +3,14 @@ name: playwright-cli
 description: Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, or extract information from web pages.
 allowed-tools: Bash(playwright-cli:*)
 metadata:
-    version: 1.1.0
+    version: 1.2.0
 ---
 
 # Browser Automation with playwright-cli
+
+> **Source of truth:** this document caches CLI behavior; the installed binary wins.
+> Verify any command with `playwright-cli --help [command]` before relying on it
+> (checked against v0.1.23 on 2026-12-26).
 
 ## Why playwright-cli?
 
@@ -140,27 +144,41 @@ playwright-cli video-start
 playwright-cli video-stop video.webm
 ```
 
-### Configuration
+### Launch flags (passed to `open`)
+
 ```bash
-# Configure the session
-playwright-cli config --config my-config.json
-playwright-cli config --headed --isolated --browser=firefox
-# Configure named session
-playwright-cli --session=mysession config my-config.json
-# Start with configured session
-playwright-cli open --config=my-config.json
+playwright-cli open --headed https://example.com       # visible window (default is headless)
+playwright-cli open --persistent https://example.com   # persistent browser profile
+playwright-cli open --profile "C:\profiles\site" https://example.com  # your own user-data-dir
+playwright-cli open --browser firefox https://example.com             # chrome|firefox|webkit|msedge
+playwright-cli open --config my-config.json           # config file, default .playwright/cli.config.json
+playwright-cli open --idle-timeout 0 https://example.com              # never auto-shut (headed default)
 ```
+
+There is no `config` subcommand (v0.1.23) - pass flags to `open`. Global flags:
+`--json` (structured output), `--raw` (result value only), `-s=<session>` (session name).
 
 ### Sessions
 
 ```bash
-playwright-cli --session=mysession open example.com
+playwright-cli --session=mysession open example.com   # -s=mysession also works
 playwright-cli --session=mysession click e6
-playwright-cli session-list
-playwright-cli session-stop mysession
-playwright-cli session-stop-all
-playwright-cli session-delete
-playwright-cli session-delete mysession
+playwright-cli list                     # list browsers/sessions (v0.1.23 name)
+playwright-cli close                    # close this session's browser; profile data survives
+playwright-cli close-all
+playwright-cli kill-all                 # stale/zombie processes
+playwright-cli delete-data              # delete session data (incl. --profile dirs)
+```
+
+### Persistent profiles (login state)
+
+The default profile is a temp dir (`Temp\playwright_chromiumdev_profile-*`) that does
+NOT survive restarts. Pass `--profile` for anything that must persist (cookies, logins):
+
+```bash
+playwright-cli -s=opencode-go open --headed --profile "$env:COPILOT_HOME\browser-profiles\opencode-go" https://example.com/login
+playwright-cli -s=opencode-go state-save auth.json    # export cookies/storage explicitly
+playwright-cli -s=opencode-go state-load auth.json    # restore them into a session
 ```
 
 ## Example: Form submission

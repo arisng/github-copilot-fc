@@ -31,20 +31,20 @@ Each session has independent:
 ## Session Commands
 
 ```bash
-# List all sessions
-playwright-cli session-list
+# List browsers/sessions (v0.1.23 name; there is no session-list)
+playwright-cli list
 
-# Stop a specific session
-playwright-cli session-stop mysession
+# Close a session's browser - profile data survives
+playwright-cli -s=mysession close
 
-# Stop all sessions
-playwright-cli session-stop-all
+# Close everything
+playwright-cli close-all
 
-# Restart a session (useful after version updates)
-playwright-cli session-restart mysession
+# Force-kill stale/zombie browser processes
+playwright-cli kill-all
 
-# Delete session data (cookies, storage, etc.)
-playwright-cli session-delete mysession
+# Delete the current session's data (cookies, storage, profile dirs)
+playwright-cli delete-data
 ```
 
 ## Environment Variable
@@ -93,13 +93,14 @@ playwright-cli --session=variant-a screenshot
 playwright-cli --session=variant-b screenshot
 ```
 
-### Testing without persistent profile
+### Profile persistence
 
-Use `--isolated` flag to keep the browser profile in memory only:
+By default the profile is a temp dir (`Temp\playwright_chromiumdev_profile-*`) that does
+not survive restarts - nothing to pass for throwaway work. Opt into persistence with
+`--profile` (v0.1.23; there is no `--isolated` flag):
 
 ```bash
-# Session data won't persist to disk
-playwright-cli --isolated open https://example.com
+playwright-cli -s=mysession open --profile "C:\profiles\mysession" https://example.com
 ```
 
 ## Default Session
@@ -115,20 +116,17 @@ playwright-cli close  # Closes default session
 
 ## Session Configuration
 
-Configure a session with specific settings:
+Session settings are passed per `open` (v0.1.23 has no `config` subcommand):
 
 ```bash
-# Configure session with config file
-playwright-cli --session=mysession config --config=playwright-cli.json
+# Config file (default .playwright/cli.config.json)
+playwright-cli --session=mysession open --config=playwright-cli.json
 
-# Configure session with specific browser
-playwright-cli --session=mysession config --browser=firefox
+# Browser / channel: chrome, firefox, webkit, msedge
+playwright-cli --session=mysession open --browser=firefox https://example.com
 
-# Configure session in headed mode
-playwright-cli --session=mysession config --headed
-
-# Restart session to apply changes
-playwright-cli session-restart mysession
+# Headed mode (default is headless)
+playwright-cli --session=mysession open --headed https://example.com
 ```
 
 ## Best Practices
@@ -147,17 +145,17 @@ playwright-cli --session=s1 open https://github.com
 ### 2. Always Clean Up
 
 ```bash
-# Stop sessions when done
-playwright-cli session-stop auth
-playwright-cli session-stop scrape
+# Close session browsers when done (profile data survives)
+playwright-cli -s=auth close
+playwright-cli -s=scrape close
 
-# Or stop all at once
-playwright-cli session-stop-all
+# Or close all at once
+playwright-cli close-all
 ```
 
 ### 3. Delete Stale Session Data
 
 ```bash
-# Remove old session data to free disk space
-playwright-cli session-delete oldsession
+# Remove the current session's data to free disk space
+playwright-cli delete-data
 ```
