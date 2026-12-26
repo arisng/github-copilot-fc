@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "remote": "origin",
+  "integrationBranch": "main",
+  "worktreeRoot": "../{repo}.worktrees",
+  "includeFile": ".worktreeinclude",
+  "naming": {
+    "dateFormat": "yyMMdd",
+    "issueTypes": {
+      "Bug": "bug",
+      "Feature": "feature",
+      "Task": "task",
+      "Theme": "theme"
+    },
+    "sharedType": "theme",
+    "defaultType": "feature",
+    "modeTemplates": {
+      "feature": "{type}/{date}-{slug}",
+      "fix": "{type}/{date}-{slug}",
+      "bug": "{type}/{date}-{slug}",
+      "task": "{type}/{date}-{slug}",
+      "experiment": "experiment/{slug}",
+      "release": "release/{slug}",
+      "hotfix": "hotfix/{slug}"
+    },
+    "issueBranchTemplate": "{type}/{id}-{slug}",
+    "dateBranchTemplate": "{type}/{date}-{slug}",
+    "folderTemplate": "{branch-dashed}",
+    "sharedFolderTemplate": "{type}-{id}-{slug}"
+  },
+  "safety": {
+    "requireOutsideRepo": true,
+    "primaryCheckoutReadOnly": true,
+    "verifyBasePublished": false,
+    "requireCleanBaselineWorktree": false,
+    "refuseAheadBaseline": false
+  },
+  "guards": {
+    "identityEnv": "EXPECTED_WORKTREE",
+    "identityBypassEnv": "ALLOW_UNVERIFIED_WORKTREE",
+    "identityBypassValue": "1",
+    "hooksPathWarning": false,
+    "hooksInstallHint": null,
+    "creationHint": "pwsh ~/.agents/skills/git-worktree/scripts/New-GitWorktreeSession.ps1 -IssueType <feature|bug|task> -Slug <slug>"
+  },
+  "integration": {
+    "mergeMode": "Merge",
+    "abortFailedMerge": true,
+    "requireClean": true,
+    "fetchBeforeMerge": true,
+    "fastForwardTarget": true,
+    "removeWorktree": true,
+    "deleteBranch": true,
+    "pruneAfterRemove": true
+  },
+  "cleanup": {
+    "protectedBranches": ["main", "release/*", "hotfix/*"],
+    "deletePatchEquivalent": true
+  },
+  "qa": {
+    "evidencePaths": ["qa/", "evidence/"],
+    "preservationHint": "Copy gitignored QA media out of the worktree and upload it to the linked issue before removal."
+  },
+  "bootstrap": {
+    "restoreCommand": null,
+    "buildCommand": null,
+    "commands": []
+  }
+}
