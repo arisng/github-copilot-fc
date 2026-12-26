@@ -3,8 +3,8 @@ name: copilot-byok
 description: Configure and switch between BYOK (Bring Your Own Key) LLM providers for GitHub Copilot Agents window and legacy Copilot CLI; own the machine-level LLM provider manifest. Use when setting up OpenAI, Azure OpenAI, Anthropic, Ollama, Moonshot, OpenCode Go, OpenRouter, or other OpenAI-compatible endpoints; maintaining or validating $COPILOT_HOME/llm-providers.json (provider entries, vendor taxonomy, active/inactive, model.default); creating or switching reusable provider profiles for CLI (including the account-first interactive -i wizard with scope filtering and enable/disable); switching between multiple accounts (API keys) for the same provider; calculating max prompt or output token overrides; configuring wire API and reasoning effort; or troubleshooting COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_TYPE, COPILOT_PROVIDER_API_KEY, COPILOT_MODEL, COPILOT_PROVIDER_WIRE_API, COPILOT_PROVIDER_MAX_PROMPT_TOKENS, COPILOT_PROVIDER_MAX_OUTPUT_TOKENS, COPILOT_OFFLINE.
 metadata:
   author: arisng
-  version: 0.23.3
-  lastVerified: 2026-12-25
+  version: 0.23.4
+  lastVerified: 2026-12-26
 ---
 
 # Copilot BYOK Provider Configuration
@@ -17,7 +17,7 @@ This skill is the owner and manager of the machine-level manifest at `$COPILOT_H
 
 - **Template**: [`assets/llm-providers.template.json`](assets/llm-providers.template.json) is the validated starting point. Copy it to `$COPILOT_HOME/llm-providers.json`, or let the guided setup below write it.
 - **Validator**: run `python3 scripts/validate-llm-providers.py` (optional `--path <file>`) to validate the machine manifest against `schemas/llm-providers.schema.json` plus the cross-field rules: `model.default` must name a model under an active provider, provider ids are unique, every model id is `<provider-id>/<model-id>`, and model ids are unique.
-- **Audit**: run `python3 scripts/audit-models.py` to empirically detect stale/withdrawn models with two live signals (catalog listing + inference probe) and remove confirmed-withdrawn ones; see **Empirical stale/withdrawn model audit** below.
+- **Audit**: run `python3 scripts/audit-models.py` (two live signals: catalog listing + inference probe) and `python3 scripts/audit-console.py` (console plan vs gateway vs manifest) to detect stale/withdrawn models empirically; see the audit sections below.
 - **Shape**: the envelope has `schemaVersion`, `model.default`, `model.rule`, and `model.providers[]`. Each provider has a manifest-only kebab-case `id`, native `name` and `vendor`, an `active` boolean, optional `apiType`/`url`, and `models[]` whose entries carry only `id`, `name`, optional `url`, `apiType`, and `note` (no `toolCalling`, `streaming`, `thinking`, `maxInputTokens`, `maxOutputTokens`, or `supportsReasoningEffort`).
 - **Baseline model list**: the models shipped in the template are the curated baseline. Treat the current machine manifest's models as the baseline and **do not add new models without explicit user confirmation**; add one only when the user names it.
 - **Vendor taxonomy**: `vendor` uses the VS Code vocabulary (`copilot`, `customendpoint`, `openai`, `azure`, `anthropic`); it is an open string so `openai` can be added later without a schema edit. `github-copilot` uses `copilot` and is inactive by default; the working BYOK providers use `customendpoint`.
@@ -54,6 +54,31 @@ python3 scripts/audit-models.py --all --key-env opencodego=OPENCODE_API_KEY_WORK
 ```
 
 Keys resolve from `--key-env NAME` (or `--key-env <provider-id>=NAME` so one `--all` run can use each provider's own key), falling back to `COPILOT_PROVIDER_API_KEY`; an explicitly named variable that is unset never falls back to another provider's key. Without a key the probe phase is skipped and nothing becomes removable. Exit codes: `0` clean/applied, `1` withdrawn found in report mode, `2` nothing verifiable or auth failed, `3` `model.default` would dangle.
+
+### Console plan audit (browser-free)
+
+`scripts/audit-console.py` cross-checks the subscription plan against the gateway and the manifest in one pass, using only public server-rendered HTML - no browser and no login, so re-checks are fully automated:
+
+1. **Plan**: `GET <console-url>` - model rows are server-rendered with a `data-model="<api-id>"` attribute (34 Go-plan rows as of 2026-12-26), so the API id joins directly without name heuristics.
+2. **Gateway**: `GET <url>/models` - ids the API actually serves, with display names.
+3. **Machine manifest**: which ids are offered.
+
+Verdicts: `ok` (served and in-plan); findings that exit 1 - `missing_from_gateway`, `missing_from_console`, `console_only` (plan promises an id the API rejects); info - `name_drift` (same id, different label - seen 2026-12-26 when the console said "Hy4.1 flash" for id `hy4-flash`), `not_in_plan` (free/payg gateway extras), `available_not_offered` (served and in-plan but absent from the manifest; add only with explicit user confirmation).
+
+```powershell
+python3 scripts/audit-console.py                                  # opencode-go; exit 0 clean / 1 findings / 2 operational
+python3 scripts/audit-console.py --provider opencode-go --json    # full lists
+```
+
+### Console auth state (one login per provider)
+
+Account-level console pages (usage, workspace settings) need a signed-in browser; the model audit above does not. The durable convention is keyed by the same `scope` strings as `byok-profiles.json`:
+
+- **Profile dir**: `$COPILOT_HOME/browser-profiles/<scope>/` - a persistent Chromium user-data-dir holding cookies and local storage. It lives outside the workspace and must never be committed.
+- **Session name**: `<scope>` (`opencode-go`, `commandcode`, ...).
+- **One-time login**: `python3 scripts/audit-console.py --login <scope>` launches `playwright-cli -s=<scope> open --headed --profile <profile-dir> <login-url>` and waits for the redirect off the login page; cookies then persist for every future run.
+
+playwright-cli's default profile is a `Temp\playwright_chromiumdev_profile-*` directory that does not survive - always pass `--profile <profile-dir>` for anything that must persist. Command Code extends the same convention by adding a `commandcode` entry to `CONSOLE_PROVIDERS` in `audit-console.py` once its Studio URL is known.
 
 ## Follow this workflow
 
