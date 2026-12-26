@@ -2,7 +2,7 @@
 name: join-copilot-fc
 description: "Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the join-copilot-fc flow: locate the repo skill, strip repo-specific references, add metadata.version, commit and push inside the factory, then remove the skill from the source repo and repoint its references. Use when the user asks to 'promote this repo skill', 'extract the repo-level skill', 'move a skill into github-copilot-fc', 'make this repo skill public/user-level', 'install this repo skill globally', or says 'join-copilot-fc'. Not for updating, version-bumping, or fixing an already-published skill (use refine-copilot-fc), authoring a brand-new skill, or publishing skills that did not originate in a repo."
 metadata:
-  version: 1.1.3
+  version: 1.1.4
   author: arisng
 ---
 
@@ -58,10 +58,8 @@ check disagrees — do not enumerate candidate folders first.
      author: arisng
    ```
 
-3. Lint what you changed: `npx --yes markdownlint-cli2 skills/<name>/**/*.md`.
-4. Commit with the factory's style — `agent(skill): add <name> skill`. The
-   pre-commit hook runs `workspace-check` in quick mode and prints the fix for
-   whatever failed.
+3. Lint what you changed from the factory root: `npx --yes markdownlint-cli2 "skills/<name>/**/*.md"`.
+4. Commit with the factory's style — `agent(skill): add <name> skill`. Approved factory types are `agent`, `build`, `chore`, `copilot`, `devtool`, `docs`, `feat`, `refactor`, `style`; there is no `fix`, and follow-up fixes use `agent(skill)`. The pre-commit hook runs `workspace-check` in quick mode and prints the fix for whatever failed.
 5. Push `origin main`. The pre-push hook runs `workspace-check` (the full suite:
    markdown lint, consistency, supply chain, pytest and Pester). Fix failures and
    re-push — the push landing is
@@ -86,8 +84,11 @@ check disagrees — do not enumerate candidate folders first.
 
 - `git diff --no-index <fc>/skills/<name> ~/.agents/skills/<name>` → empty (installed
   copy matches the pushed factory copy).
-- Validate frontmatter (skill-creator's `scripts/quick_validate.py`) and confirm
-  `npx skills list` shows the skill.
+- Validate frontmatter (skill-creator's `scripts/quick_validate.py`).
+- Confirm the installed copy exists with `Test-Path ~/.agents/skills/<name>` and the
+  lockfile records it — `Get-Content ~/.agents/.skill-lock.json -Raw | ConvertFrom-Json`
+  and inspect `.skills.<name>` — instead of dumping the full `npx skills list -g --json`
+  inventory.
 - Smoke-test bundled scripts: `--help`, then one real end-to-end run in a temp dir;
   delete temp files afterwards.
 
