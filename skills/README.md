@@ -100,6 +100,7 @@ skills/
 | `copilot-sdk-dotnet` | 1.2.0 | Build applications with GitHub Copilot CLI SDKs for .NET. Use for direct CopilotClient integration or Microsoft Agent Framework. Covers sessions, streaming,… |
 | `copilot-session-management` | 0.3.0 | Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete… |
 | `copilot-session-telemetry` | 0.4.0 | Audit the real-session efficiency of an agent skill's execution episode in a Copilot session against four goals - minimize LLM token usage, minimize execution… |
+| `copilot-to-agy` | 1.0.0 | Audit and port GitHub Copilot customizations (instructions, path rules, prompt files, custom agents, skills, hooks, MCP servers, plugins) to Google… |
 | `csharp-file-based-apps` | 0.2.0 | Write and run C# programs without a .csproj or solution file using .NET 10+ file-based apps, including multi-file apps with `#:include` (.NET 11+). Use when… |
 | `d2` | 1.1.0 | Author, verify, and export D2 (d2lang) diagram-as-code, and package the output as self-contained HTML for web apps. Covers declarative syntax for shapes,… |
 | `daily-report` | 2.2.0 | Generate a one-page daily report for one git user, grounded in a single calendar day: git proof plus repo-scoped Copilot session evidence, rendered as… |
