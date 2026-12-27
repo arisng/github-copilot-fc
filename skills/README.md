@@ -98,7 +98,7 @@ skills/
 | `copilot-extension-builder` | 0.2.1 | Build custom Copilot extensions — tools, slash commands, and canvas UI surfaces — as Node.js/JavaScript modules using @github/copilot-sdk/extension.… |
 | `copilot-plugin-builder` | 0.5.0 | Author, scaffold, test, and distribute GitHub Copilot plugins — portable Agent Plugins 1.0 packages (skills, MCP servers) plus Copilot agents, commands,… |
 | `copilot-sdk-dotnet` | 1.2.0 | Build applications with GitHub Copilot CLI SDKs for .NET. Use for direct CopilotClient integration or Microsoft Agent Framework. Covers sessions, streaming,… |
-| `copilot-session-management` | 0.3.0 | Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete… |
+| `copilot-session-management` | 0.3.1 | Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete… |
 | `copilot-session-telemetry` | 0.4.0 | Audit the real-session efficiency of an agent skill's execution episode in a Copilot session against four goals - minimize LLM token usage, minimize execution… |
 | `copilot-to-agy` | 1.0.0 | Audit and port GitHub Copilot customizations (instructions, path rules, prompt files, custom agents, skills, hooks, MCP servers, plugins) to Google… |
 | `csharp-file-based-apps` | 0.2.0 | Write and run C# programs without a .csproj or solution file using .NET 10+ file-based apps, including multi-file apps with `#:include` (.NET 11+). Use when… |
@@ -120,7 +120,7 @@ skills/
 | `issue-md-writer` | 2.2.0 | Create and draft markdown-based issue documents (bug reports, feature plans, RFCs, ADRs, tasks, retrospectives) in the top-level `.issues/` folder. Use this… |
 | `issue-relevance-check` | 0.1.0 | Slash command to evaluate whether an issue or pull request is still relevant, actionable, and worth keeping open |
 | `issue-tracking` | 3.4.0 | Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a workstream grouping native sub-issues that carries its own intent and discussion.… |
-| `join-copilot-fc` | 1.1.4 | Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the… |
+| `join-copilot-fc` | 1.1.5 | Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the… |
 | `machina-authoring` | 0.4.0 | Author valid, high-scoring state machines in Machina machine JSON format (spec v3.0.0 / v2.0.0 / v1.0.0). USE WHEN: writing or generating a machine definition… |
 | `machina-driving` | 0.5.2 | Drive a Machina state machine to a deterministic outcome on behalf of an AI agent. USE WHEN: a task is governed by a state machine (a machine definition JSON… |
 | `mermaid-creator` | 1.0.0 | Create Mermaid diagrams (activity, deployment, sequence, architecture) from text descriptions or source code. Use when asked to "create a diagram", "generate… |
@@ -129,7 +129,7 @@ skills/
 | `postrboard-design` | 1.0.0 | Apply the Postrboard design language — a refined, airy, code-native aesthetic used across postrboard.com and burkeholland.github.io — when designing or… |
 | `prototype-user-flow` | 2.0.0 | Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with… |
 | `refine-copilot-fc` | 1.0.1 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
-| `repair-agent-host-session` | 1.1.1 | Repair VS Code Agents window sessions that fail to restore with 'session construction failed: Previously registered provider model ... is no longer… |
+| `repair-agent-host-session` | 1.1.2 | Repair VS Code Agents window sessions that fail to restore with the exact error 'session construction failed: Previously registered provider model ... is no… |
 | `skill-eval` | 0.3.0 | Optimize existing AI agent skills with a dual-loop workflow for activation tuning and execution quality. Use when improving a skill after initial creation,… |
 | `skill-lint-setup` | 0.5.4 | Skill-frontmatter validation as local CI in any repo with Copilot skills: install a JSON Schema (description 10-1024 chars, kebab name, metadata.version… |
 | `speckit-task-grounding` | 1.0.0 | Task grounding validation framework for ensuring development tasks are properly specified in planning artifacts before implementation. Use when validating… |

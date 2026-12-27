@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.3.0
+  version: 0.3.1
   status: candidate
 ---
 
@@ -180,6 +180,17 @@ Activation is not visible in a transcript, so confirm it in the target chat's UI
 - `list_sessions` on a session also returns its `chats`, each with `title`, `openLink`, and status (`idle`, `idle,archived`, `inProgress`).
 - `readSessionsList` reads the Sessions list presentation (grouping, sorting, filters, sections such as `pinned`, `inbox:working`, `archived`, with capping and `omittedSessions`).
 - `organizeSessionsList` changes that presentation (group, pin, filter, collapse) without touching sessions.
+
+### Resolving a copied chat link
+
+A user-supplied `vscode-insiders://agents/agent-host-session/ahp-session/<session-id>/chat/<chat-id>` link is a VS Code deep link, not an accepted tool URI. Both `list_sessions(session=...)` (empty list) and `get_session_context(session=...)` (`session must match the URI of a known session`) reject it.
+
+1. Strip `/chat/<chat-id>` and rewrite the prefix to `agent-host-session://ahp-session/<session-id>` — that parent session link works with both tools.
+2. Call `get_current_session` first when the link may be the current session or one of its nested chats: it returns the parent `openLink` plus every `chats[].openLink` in one small payload, avoiding an unfiltered `list_sessions` dump (hundreds of KB when many sessions exist).
+3. Only call unfiltered `list_sessions` when the target is not the current session; prefer `status`, `workspace`, or `createdAfter` filters to bound the response.
+4. From the parent session's `chats` array, match `?chat=<chat-id>` to the requested chat and use that exact `openLink` for `get_session_context`, `send_message`, `rename_chat`, or `archive_chat`.
+
+Large tool outputs saved to a temp file: project the JSON with Python (`json.load` + the fields you need) rather than `Get-Content -Raw` or repeated `view` calls, and prefer `detail='summary'` with a bounded `transcriptLimit` on `get_session_context`.
 
 ## Lifecycle and guards
 
