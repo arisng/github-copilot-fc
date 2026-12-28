@@ -35,6 +35,13 @@
         out-of-tree-commands: true (FAIL - retro 2026-11-21: a "Completed"
         issue doc sent an agent to run the never-existent
         scripts/workspace/run-command.ps1)
+      - the copilot-byok skill bundles llm-providers.schema.json under
+        skills/copilot-byok/assets/ because a deployed copy has no factory
+        checkout beside it and resolves its schema from there; the bundle must
+        exist and match schemas/llm-providers.schema.json byte for byte
+        (FAIL - retro 2026-12-28: without the bundle the installed validator
+        fell back to structural checks only, so a schema-shaped manifest
+        defect passed as green)
 
     Severity policy (plan Sequencing "day-one red guard"): structural rules
     FAIL and are green on today's tree; content budgets WARN-first until the
@@ -490,6 +497,27 @@ else {
     else {
         Add-Finding -Level 'PASS' -Area 'marketplace' -Detail 'verify-version-sync: marketplace <-> manifest parity clean'
     }
+}
+
+# --- Bundled llm-providers schema parity (retro 2026-12-28) -----------------
+# The deployed copilot-byok skill resolves its schema from <skill>/assets/ when
+# no factory checkout is beside it, so the bundle must ship with the skill and
+# track the canonical schema. A missing or stale bundle is silent: the validator
+# prints a WARN and runs structural checks only, letting a schema-shaped defect
+# through as green.
+$byokSchemaSource = Join-Path $repoRoot 'schemas' 'llm-providers.schema.json'
+$byokSchemaBundled = Join-Path $repoRoot 'skills' 'copilot-byok' 'assets' 'llm-providers.schema.json'
+if (-not (Test-Path -LiteralPath $byokSchemaSource)) {
+    Add-Finding -Level 'FAIL' -Area 'schema' -Detail 'canonical schema missing: schemas/llm-providers.schema.json'
+}
+elseif (-not (Test-Path -LiteralPath $byokSchemaBundled)) {
+    Add-Finding -Level 'FAIL' -Area 'schema' -Detail 'bundled schema missing: skills/copilot-byok/assets/llm-providers.schema.json (a deployed validator resolves its schema from there)'
+}
+elseif ((Get-FileHash -LiteralPath $byokSchemaSource).Hash -ne (Get-FileHash -LiteralPath $byokSchemaBundled).Hash) {
+    Add-Finding -Level 'FAIL' -Area 'schema' -Detail 'llm-providers schema drift: skills/copilot-byok/assets/llm-providers.schema.json differs from schemas/llm-providers.schema.json (re-copy the canonical file)'
+}
+else {
+    Add-Finding -Level 'PASS' -Area 'schema' -Detail 'llm-providers schema parity clean (schemas/ <-> skills/copilot-byok/assets/)'
 }
 
 # --- Documented manifest keys vs the writer's emitted keys (retro 2026-11-30) --
