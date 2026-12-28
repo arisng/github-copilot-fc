@@ -549,11 +549,44 @@ def test_template_self_validation(
     assert needle in out.stdout, out.stdout
 
 
-def test_template_cli_refuses_non_local_trackers(env: SimpleNamespace) -> None:
-    env.manifest(tracker="github", repo="owner/name")
-    out = env.run("issue-template.ps1", "-List")
-    assert out.returncode == 1, out.stdout + out.stderr
-    assert "tracker 'github' is not local-markdown" in out.stdout
+def test_template_cli_resolves_github_issue_forms(env: SimpleNamespace) -> None:
+    env.manifest(tracker="github", treeSource="github", repo="owner/name")
+    env.write_template(
+        "task.yml",
+        'name: Task\ntitle: "[Task] plain English description"\nbody:\n'
+        '  - type: dropdown\n    id: subtype\n    attributes:\n      label: Task subtype\n'
+        '      options: [refactor, follow-up]\n    validations:\n      required: true\n'
+        '  - type: textarea\n    id: ac\n    attributes:\n      label: Acceptance criteria\n'
+        '    validations:\n      required: true\n',
+    )
+    listed = env.run("issue-template.ps1", "-List")
+    assert listed.returncode == 0, listed.stdout + listed.stderr
+    assert "FORM|task|[Task]|Task subtype; Acceptance criteria" in listed.stdout
+    validated = env.run("issue-template.ps1", "-Validate")
+    assert validated.returncode == 0, validated.stdout + validated.stderr
+    shown = env.run("issue-template.ps1", "-Show", "task")
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+    assert "## Task subtype" in shown.stdout and "## Acceptance criteria" in shown.stdout
+
+    good = env.run(
+        "issue-template.ps1", "-Check", "-Title", "[Task] do the thing",
+        "-Body", "## Task subtype\n\nfollow-up\n\n## Acceptance criteria\n\n- [ ] thing holds\n",
+    )
+    assert good.returncode == 0, good.stdout + good.stderr
+    bad = env.run(
+        "issue-template.ps1", "-Check", "-Title", "[Task] do the thing",
+        "-Body", "## Acceptance criteria\n\n- [ ] TBD\n",
+    )
+    assert bad.returncode == 1
+    assert "title must start with" in bad.stdout or "missing required section '## Task subtype'" in bad.stdout
+    assert "missing required section '## Task subtype'" in bad.stdout
+    assert "needs at least one written checklist item" in bad.stdout
+    no_prefix = env.run(
+        "issue-template.ps1", "-Check", "-Title", "no prefix",
+        "-Body", "## Task subtype\n\nfollow-up\n\n## Acceptance criteria\n\n- [ ] holds\n",
+    )
+    assert no_prefix.returncode == 1
+    assert "title must start with" in no_prefix.stdout
 
 
 def test_comments_quotes_and_fences_do_not_break_parsing(env: SimpleNamespace) -> None:

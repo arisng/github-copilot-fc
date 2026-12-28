@@ -210,17 +210,18 @@ def test_github_check_is_structural_and_render_works(
     assert probe(pwsh_exe, skill, repo, "render-issue-tree.ps1", "-Check")[0] == 0
 
 
-def test_github_refuses_local_store_scripts(
+def test_github_refuses_local_id_allocator_and_accepts_issue_forms(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
     repo = make_repo(tmp_path, "github")
-    for script, args in (
-        ("issue-new-id.ps1", ()),
-        ("issue-template.ps1", ("-Validate",)),
-    ):
-        code, first = probe(pwsh_exe, skill, repo, script, *args)
-        assert code == 1, f"{script} should refuse github: {first}"
-        assert "is not local-markdown" in first, first
+    code, first = probe(pwsh_exe, skill, repo, "issue-new-id.ps1")
+    assert code == 1, first
+    assert "is not local-markdown" in first, first
+    # Github has no local store files, but its templates are the repo's Issue
+    # Forms: with none shipped, -Validate reports OK rather than refusing.
+    code, first = probe(pwsh_exe, skill, repo, "issue-template.ps1", "-Validate")
+    assert code == 0, first
+    assert "no GitHub Issue Forms" in first, first
 
 
 def test_azure_devops_is_bootstrap_and_route_only(
@@ -402,14 +403,17 @@ def test_tree_min_priority_is_validated_only_at_sync(
     assert written["treeMinPriority"] == "P9"
 
 
-def test_template_show_is_refused_for_non_local_trackers(
+def test_template_show_refuses_azure_devops_and_reports_missing_forms_for_github(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
-    for tracker in ("github", "azure-devops"):
-        repo = make_repo(tmp_path, tracker)
-        code, first = probe(pwsh_exe, skill, repo, "issue-template.ps1", "-Show", "task")
-        assert code == 1, f"{tracker}: {first}"
-        assert "is not local-markdown" in first, first
+    repo = make_repo(tmp_path, "azure-devops")
+    code, first = probe(pwsh_exe, skill, repo, "issue-template.ps1", "-Show", "task")
+    assert code == 1, first
+    assert "is not supported" in first, first
+    repo = make_repo(tmp_path, "github")
+    code, first = probe(pwsh_exe, skill, repo, "issue-template.ps1", "-Show", "task")
+    assert code == 1, first
+    assert "no GitHub Issue Forms" in first, first
 
 
 def test_github_plain_tree_run_never_writes_the_tree(

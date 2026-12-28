@@ -995,4 +995,15 @@ if (Test-Path -LiteralPath $filingWireScript) {
         exit 1
     }
 }
+
+# First-use contract (github tracker): the PR-body acceptance-criteria guard
+# keeps the issue body's checklist as the single record of criterion status.
+$prBodyWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-pr-body-guard.ps1'
+if (Test-Path -LiteralPath $prBodyWireScript) {
+    & pwsh -NoProfile -File $prBodyWireScript -Apply
+    if ($LASTEXITCODE -ne 0) {
+        "issue-tracker-init: PR-body guard wiring failed (exit $LASTEXITCODE) - fix the hook before publishing pull requests"
+        exit 1
+    }
+}
 exit 0

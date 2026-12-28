@@ -4,19 +4,19 @@ description: >
   Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a
   workstream grouping native sub-issues that carries its own intent and
   discussion. Bootstraps .issues/issue-tracker.json (this skill owns its schema),
-  triages with evidence checks, links issues into themes, refreshes
-  .issues/tree.md and its HTML view, and allocates ids collision-free. Themes use
+  triages with evidence checks, links issues into themes, refreshes the tree
+  view, and allocates ids collision-free. Themes use
   the `theme` issue type (provisioned by -Apply), never a label; membership is
   the native sub-issue relation, and a nested theme, a childless theme, an
   orphan, or a parent outside the fetch window each fail the run instead of
   emitting a plausible-looking tree. Gates every issue against a per-type
   template and closes themes whose children are done. Use when asked to triage,
-  groom, prioritize, or audit issues, pick next work by theme, file or link an
-  issue, refresh or render the tree, verify claims against git history, enforce
-  templates, or set up a tracker manifest. Routes GitHub issues to
-  triage-backlog; Azure DevOps via az boards.
+  groom, prioritize, or audit issues, file or link an issue, refresh or render
+  the tree, verify claims against git history, enforce templates (markdown
+  store files or GitHub Issue Forms), or set up a tracker manifest. Routes
+  GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.4.0
+  version: 3.5.0
   author: arisng
 ---
 
@@ -70,15 +70,22 @@ record why a theme is an issue, why a section id is an issue number, why the
 tree refuses to guess at hierarchy, why acceptance criteria follow status
 rather than history, and why GitHub's native issue model is the shared contract.
 
-The three trackers are **not** symmetric: only `local-markdown` has templates,
-ids, and the theme-closure gate; only `github` has a tree pipeline (derived
-theme status); `azure-devops` is bootstrap-and-route only. The per-rule
+The three trackers are **not** symmetric: both `local-markdown` and `github`
+have templates (markdown store templates vs GitHub Issue Forms), but only
+`local-markdown` has local ids and the theme-closure gate; only `github` has a
+tree pipeline (derived theme status); `azure-devops` is bootstrap-and-route only. The per-rule
 availability table is [references/tracker-matrix.md](references/tracker-matrix.md)
 — read it before assuming a script works for the tracker in front of you, and
 [references/pipeline.md](references/pipeline.md) for which script owns each stage.
 
-**Filing guard (github tracker, every run):** [references/filing-contract.md](references/filing-contract.md) requires a native parent and the active milestone (`activeMilestone` in the manifest) on every new issue; prove the wiring with
-`pwsh <skill-folder>/scripts/wire-filing-guard.ps1 -Check` — `MISSING`/`STALE` (e.g. after `npx skills update issue-tracking`) → `-Apply`. `issue-tracker-init.ps1 -Apply` wires it at bootstrap.
+**Filing guards (github tracker, every run):**
+[filing-contract.md](references/filing-contract.md) requires a native parent and
+the active milestone; [issue-templates.md](references/issue-templates.md)
+requires `gh issue create` to mirror a shipped Issue Form and keeps the issue
+body's checklist as the single status surface (no PR-body criteria restatement).
+Prove the wiring with `wire-filing-guard.ps1 -Check` and
+`wire-pr-body-guard.ps1 -Check` — `MISSING`/`STALE` (e.g. after `npx skills
+update issue-tracking`) → `-Apply`. `issue-tracker-init.ps1 -Apply` wires both.
 
 **Manifest missing** → bootstrap it now (first use in any repo):
 
@@ -119,8 +126,10 @@ adapted — route per the table.
 
 ## 0.5 Templates — the file shape is gated, not advisory
 
-Every issue file conforms to an **issue template** for its `type`
-([references/issue-templates.md](references/issue-templates.md)). Skill
+Local files conform to an **issue template** for their `type`; github issues
+conform to the repo's **GitHub Issue Forms** (`.github/ISSUE_TEMPLATE/*.yml`).
+Full format and enforcement rules: [references/issue-templates.md](references/issue-templates.md).
+Skill
 defaults ship in `assets/issue-templates/<type>.md` — GitHub-conventional
 markdown templates (`name`/`about`/`title`/`labels`/`assignees` frontmatter +
 body) extended with the `type`/`status`/`priority` stamps, the field lists, and
@@ -140,15 +149,13 @@ registering its own template in the manifest:
 `checklistSections: Acceptance Criteria`, so an issue filed from it must carry
 `## Acceptance Criteria` **with at least one written checklist item** — the
 heading alone, an empty box, a fenced example, or a bare placeholder
-(`<outcome>`, `TBD`) fails the gate. The rule is scoped by the issue's own
-status: every **live** status (draft through blocked, legacy `open` included)
-is held to it, while settled records (`done`, `not-planned`, `duplicate`,
-`dropped`) are exempt (a settled outcome is not re-stated after the fact), and
-a missing status fails closed. Replace the scope with the
-manifest key `checklistStatuses` when a repo wants stricter or looser
-enforcement. `theme` is exempt: it groups work and states intent, it is not
-work to be accepted. A consumer override opts its own section in with
-`checklistSections: <Section>`, or omits the key for heading-only behaviour.
+(`<outcome>`, `TBD`) fails the gate. The rule is scoped by status: every **live**
+status (draft through blocked, legacy `open` included) is held to it; settled
+records (`done`, `not-planned`, `duplicate`, `dropped`) are exempt, and a missing
+status fails closed. Change the scope with `checklistStatuses` in the manifest.
+`theme` is exempt: it groups work rather than accepting it. A consumer override
+opts its own section in with `checklistSections`, or omits the key for
+heading-only behaviour.
 > Decision: [ADR 0004](references/ADR-0004-acceptance-criteria-are-gated-by-status.md)
 > — why the requirement is scoped to live statuses and what it costs.
 
@@ -168,9 +175,8 @@ wholesale and must include `theme`.
 Membership is the **native sub-issue relation**: a child issue is a sub-issue of
 its theme, or of an issue whose chain reaches one. A `theme` or `theme:<slug>`
 label is a **hard error** in `github` mode — the sync refuses it and names the
-fix (set the `theme` issue type, link native sub-issues, drop the label) rather
-than silently ignoring it; `theme:`/`parent:` frontmatter links are the
-local-markdown equivalent, since a file cannot express a sub-issue.
+fix (set the `theme` issue type, link native sub-issues, drop the label);
+`theme:`/`parent:` frontmatter links are the local-markdown equivalent.
 
 Four situations fail the run rather than producing a plausible-looking tree
 (ADR 0003): a nested theme, a theme with no children, an issue whose chain never
@@ -193,19 +199,22 @@ owner-scoped in GitHub, so one call serves every repo that owner holds; the
 mutation needs a token with the `admin:org` or `user` scope. Pass `-DryRun` to
 report what it would do without touching the account.
 
-| Need | Command |
-|---|---|
-| see the effective registry | `pwsh <skill-folder>/scripts/issue-template.ps1 -List` |
-| validate the set + registration | `pwsh <skill-folder>/scripts/issue-template.ps1 -Validate` |
-| print a filing skeleton to copy into a new issue file | `pwsh <skill-folder>/scripts/issue-template.ps1 -Show <type>` |
+| Need | local-markdown | github (Issue Forms) |
+|---|---|---|
+| see the effective registry | `issue-template.ps1 -List` | `issue-template.ps1 -List` |
+| validate the set + registration | `issue-template.ps1 -Validate` | `issue-template.ps1 -Validate` |
+| print a filing skeleton | `issue-template.ps1 -Show <type>` | `issue-template.ps1 -Show <form\|prefix>` |
+| check a draft title/body | `issue-tree.ps1 -Check` | `issue-template.ps1 -Check -Title "..." -BodyFile <path>` |
 
-Unregistered files in `issueTemplatesDir` are ignored — they may be native
-GitHub.com templates. Templates describe the local store, so the registry is
-`tracker: local-markdown` only; `issueTypes` describes the issue model, so it
-applies to `local-markdown` and `github` (Azure Boards has no such field).
+Unregistered files in `issueTemplatesDir` are ignored by the local gate. Under
+`tracker: github` the CLI reads `.github/ISSUE_TEMPLATE/*.yml` and derives each
+form's required `## <label>` sections from its `validations.required: true`
+fields (GitHub validates forms in the web UI only). `issueTypes` applies to
+`local-markdown` and `github`; Azure Boards has no such field.
 
 **Done:** every configured type resolves to a valid template (the gate in step 1
-proves it; `-Validate` reports it standalone).
+proves it; `-Validate` reports it standalone); in github mode, every shipped
+Issue Form parses and has unique title prefixes.
 
 ## 1. Inventory — run the script, read its rows
 
@@ -274,20 +283,13 @@ is the source of truth; there is no local store to validate:
   cited paths; behavior claims → grep/read the code. An unfixed claim filed as done is
   the failure mode to catch.
 - Filing a new issue or theme? **Allocate the id first** —
-  `pwsh <skill-folder>/scripts/issue-new-id.ps1` prints `ID|NNNN`. The reservation is
-  an atomic lease in a machine-shared store keyed by the repo's normalized remote
-  URL, so parallel sessions in the same worktree, in sibling worktrees, *or in a
-  different clone of this repo on this machine* can never be handed the same id
-  (24 h TTL reclaims crashed sessions; `-List` shows leases, `-Release NNNN` drops
-  one). The allocator also **counts ids filed** in every worktree checkout of
-  the clone (`git worktree list`), so an id committed on an unmerged branch is
-  never re-handed, and one id filed under two different filenames across
-  worktrees prints a WARNING — renumber the later file; first-filed keeps the
-  id. Write `NNNN-slug.md` immediately after allocating. Never hand-pick an id —
-  `NEXT_ID` from `-Inventory` is the advisory view of the same rule. Isolated
-  machines cannot see each other's uncommitted issues; there the always-on
-  duplicate-id gate (the repo's issue lint, pre-commit) refuses to let a collision
-  land — resolution protocol in step 5.
+  `pwsh <skill-folder>/scripts/issue-new-id.ps1` prints `ID|NNNN` from an atomic
+  machine-shared lease keyed by the remote URL (24 h TTL; `-List`/`-Release` manage
+  leases). It also counts ids across every worktree checkout (`git worktree list`),
+  so an id on an unmerged branch is never re-handed; a duplicate across worktrees
+  warns and first-filed keeps the id. Write `NNNN-slug.md` immediately; never
+  hand-pick an id (`NEXT_ID` from `-Inventory` is advisory). Isolated machines
+  rely on the duplicate-id gate (resolution protocol in step 5).
 - Adjust `status`/`priority` in place and append findings to `## Notes`; flag any
   third-party package claim that lacks the repo's cited-probe rule (`.issues/README.md`,
   when present) instead of repeating it.
@@ -393,8 +395,7 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
   picks which to sync, `-Preset all` syncs every preset, and a plain run syncs
   only the default preset. One run shares one `asOf` anchor; after a partial
   re-sync each preset's banner shows its own as-of date. A snapshot whose
-  preset left the manifest is an **orphan**: the renderer fails and names it
-  rather than ignoring it.
+  preset left the manifest is an **orphan**: the renderer fails and names it.
 - `lint:issues` in github mode = `issue-tree.ps1 -Check` + `render-issue-tree.ps1
   -Check` — **never a plain `issue-tree.ps1` run**: it no-ops by design (pointer
   exit 0) and would gate nothing. `-Repo owner/name` overrides the manifest's

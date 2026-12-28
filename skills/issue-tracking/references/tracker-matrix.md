@@ -41,10 +41,11 @@ five of the seven scripts run without one at all (see
 | Native issue-type enforcement against `issueTypes` | **n/a** — no remote field | yes — sync warns on an out-of-vocabulary `issueType` | **n/a** |
 | Theme root = an issue with the `theme` issue type | yes | yes — native `issueType`; labels carry no grouping meaning | **n/a** |
 | Triage / evidence checks (step 2) | yes | **route** — `triage-backlog` | **route** — `az boards` |
-| Issue templates (`-Validate`) + consumer override registry | yes | **refused** — describes local files | **refused** |
-| Template resolution for filing (`issue-template.ps1 -Show`) | yes | **refused** | **refused** |
-| Template conformance gate (`TEMPLATE` errors) | yes | **n/a** — no local store is parsed | **n/a** |
-| Acceptance-criteria gate (`checklistSections` items) | yes — non-theme types need a written item while the status is live (every non-settled value) | **n/a** | **n/a** |
+| Issue templates (`-Validate`) + consumer override registry | yes — markdown store templates + `issueTemplatesDir`/`issueTemplateOverrides` | yes — GitHub Issue Forms under `.github/ISSUE_TEMPLATE/*.yml` (`FORM` errors) | **refused** |
+| Template resolution for filing (`issue-template.ps1 -Show`) | yes — `<type>` | yes — `<form\|prefix>` skeleton | **refused** |
+| Template conformance gate (`issue-template.ps1 -Check`, `issue-filing-guard.ps1`) | yes — `TEMPLATE` errors via `issue-tree.ps1` | yes — title prefix + required `## <label>` sections on `gh issue create` when the body is knowable | **n/a** |
+| Acceptance-criteria gate (written checklist item) | yes — `checklistSections` items while the status is live (every non-settled value) | yes — every `## Acceptance criteria` heading in a draft issue body needs a written item | **n/a** |
+| PR-body acceptance-criteria guard (`pr-body-acceptance-criteria-guard.ps1`) | **n/a** — no PR workflow | yes — preToolUse hook wired by `wire-pr-body-guard.ps1` | **n/a** |
 | Shared-contract field gate (`milestone`/`development`/`relationships` shapes, relationship targets) | yes | **n/a** | **n/a** |
 | Frontmatter contract (required core fields, `id` = filename, enums) | yes | **n/a** | **n/a** |
 | `created` must be `YYYY-MM-DD` | yes | **n/a** | **n/a** |
@@ -64,7 +65,7 @@ five of the seven scripts run without one at all (see
 | html view render (`render-issue-tree.ps1`) | yes | **yes** — full feature parity, rendered from `treeFile` | **refused** |
 | html freshness + template-drift gate (`render -Check`) | yes | **yes** — the only gate that catches a hand-edited snapshot | **refused** |
 | Remote sync (`sync-github-tree.ps1`) | **refused** | yes (network; `-FromJson` offline) | **refused** |
-| Filing contract guard (`issue-filing-guard.ps1`: native parent + active milestone on `gh issue create`) | **n/a** — no `gh issue create` workflow | yes — preToolUse hook wired by `wire-filing-guard.ps1` | **n/a** |
+| Filing contract guard (`issue-filing-guard.ps1`: native parent, active milestone, Issue Forms on `gh issue create`) | **n/a** — no `gh issue create` workflow | yes — preToolUse hook wired by `wire-filing-guard.ps1` | **n/a** |
 | Pre-commit auto-refresh wiring | regenerate → stage → both `-Check`s | both `-Check`s only (offline) | **n/a** |
 
 ### Gate-wiring caveats the table cannot show

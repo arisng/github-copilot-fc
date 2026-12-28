@@ -1,12 +1,15 @@
 # Issue templates — enforced file shapes (issue-tracking skill)
 
-Every issue file in the local store must conform to an **issue template**:
-the frontmatter it may and must carry, and the body sections it must keep.
-Templates follow the **industry convention for GitHub issue templates** — a
-markdown file with YAML frontmatter (`name`, `about`, `title`, `labels`,
-`assignees`) plus a markdown body — extended with the keys this skill needs
-to stamp and enforce issue files. The gate (`issue-tree.ps1`, any mode)
-validates every file against its template and fails closed.
+Both stores have enforced templates: `local-markdown` files conform to a
+**markdown issue template** (the frontmatter it may and must carry, and the
+body sections it must keep), and `github` issues conform to the repo's
+**GitHub Issue Forms** (`.github/ISSUE_TEMPLATE/*.yml`). Templates follow the
+**industry convention for GitHub issue templates** — a markdown file with YAML
+frontmatter (`name`, `about`, `title`, `labels`, `assignees`) plus a markdown
+body — extended with the keys this skill needs to stamp and enforce issue
+files. The gate (`issue-tree.ps1`, local mode) validates every file against its
+template and fails closed; `issue-template.ps1` and `issue-filing-guard.ps1`
+enforce the GitHub Issue Forms side.
 
 ## Issue types and containment (theme vs epic)
 
@@ -116,8 +119,48 @@ Resolution per configured issue type: a template registered in the manifest's
 `issueTemplateOverrides` wins; otherwise the shipped default for that type is
 used (from `assets/issue-templates/`, or `extensions/` for an extension type);
 otherwise the gate fails and asks for a registration. Files in
-`issueTemplatesDir` that are not registered are ignored (they may be
-GitHub-native templates for github.com's own issue UI).
+`issueTemplatesDir` that are not registered are ignored by the local store gate
+(they may be GitHub-native templates for github.com's own issue UI).
+
+## GitHub Issue Forms (`tracker: github`)
+
+GitHub Issue Forms are validated by the github.com web UI only; `gh issue create`
+and the API bypass every `validations.required` rule. Under `tracker: github` the
+skill reads `.github/ISSUE_TEMPLATE/*.yml` (`config.yml` excluded) and derives
+from each form:
+
+- **`TitlePrefix`** — the bracketed prefix of the form's `title:` (for example
+  `[Task]`); every form's prefix must be unique.
+- **`RequiredSections`** — the `attributes.label` of each field with
+  `validations.required: true`, in form order, checked as `## <label>` headings
+  (case-insensitive, ignoring fenced code blocks).
+
+`issue-template.ps1` supports `-List`, `-Validate`, `-Show <form|prefix>` and
+`-Check -Title <draft> [-Body <text> | -BodyFile <path>] [-Form <stem>]` for
+this mode. `issue-filing-guard.ps1` enforces the same shape at the tool edge on
+`gh issue create`: the `--title` must start with one of the form prefixes, and
+when the body is knowable (a literal `--body` or a readable `--body-file`; a
+here-string or variable body is skipped deliberately), it must carry every
+required section. `-List` and `-Validate` report `FORM` errors instead of
+`TEMPLATE` errors; a repo with no Issue Forms imposes no title/body constraint.
+
+### The Acceptance Criteria Status Surface
+
+`## Acceptance criteria` checkboxes in the **issue body** are the single record
+of criterion status. Tick what is satisfied by editing the body
+(`gh issue edit <n> --body-file`), never by a comment asserting it; ticking and
+closing are separate decisions. Every acceptance-criteria heading in a draft
+issue body must carry at least one written checklist item (`- [ ] ...` with real
+content, not a placeholder such as `TBD` or `<outcome>`) — the same rule as the
+local store's `checklistSections` gate.
+
+A pull request body must **not** restate the acceptance criteria: a copied
+checklist becomes a second record that drifts the moment either is edited. A
+pull request body references the issue and states that the criteria are
+recorded and ticked there. `pr-body-acceptance-criteria-guard.ps1`, installed by
+`wire-pr-body-guard.ps1` (and by `issue-tracker-init.ps1 -Apply`), denies
+`gh pr create` / `gh pr edit` whose body carries an acceptance-criteria
+heading.
 
 ## Template format
 

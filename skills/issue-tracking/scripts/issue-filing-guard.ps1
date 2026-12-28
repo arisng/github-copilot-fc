@@ -15,9 +15,16 @@
     missing or empty, and - when the manifest declares activeMilestone - when the
     milestone does not equal the active milestone after date-token expansion
     ({yyyy}, {yyMM}, {yy}, {MM}, {M} resolved against today, or against
-    -AsOf yyyy-MM-dd / ISSUE_TRACKING_ASOF for a fixed date). Everything else
-    passes: gh issue edit backfills, read-only calls, comments, here-string
-    bodies, and quoted prose.
+    -AsOf yyyy-MM-dd / ISSUE_TRACKING_ASOF for a fixed date).
+
+    When the repo ships GitHub Issue Forms (.github/ISSUE_TEMPLATE/*.yml), the
+    same statement must also mirror a form: the --title starts with one form's
+    title prefix, and - when the body is knowable (a literal --body or a
+    readable --body-file; a here-string or variable body is skipped) - carries
+    every required `## <label>` section of the matched form and at least one
+    written acceptance-criteria checklist item. Everything else passes: gh
+    issue edit backfills, read-only calls, comments, here-string bodies, and
+    quoted prose.
 
     Contract: payload JSON on stdin (a single call with toolName/toolArgs, or a
     toolCalls[] envelope), verdict on stdout as
@@ -189,28 +196,192 @@ function Split-CommandSegments {
     if ($tokens.Count -gt 0) { $Segments.Add($tokens.ToArray()) }
 }
 
+# --- GitHub Issue Forms guidance (references/issue-templates.md) -------------
+# Self-contained minimal Issue Forms reader: the guard is copied byte-for-byte
+# into the consumer repo, so it reads .github/ISSUE_TEMPLATE/*.yml itself. Only
+# the title prefix and each required field label matter here; any failure
+# returns an empty list so the guard fails open.
+function ConvertFrom-GuardScalar {
+    param([string]$Raw)
+    if ($null -eq $Raw) { return '' }
+    $value = $Raw.Trim()
+    if ($value.Length -ge 2 -and $value.StartsWith('"') -and $value.EndsWith('"')) {
+        return ($value.Substring(1, $value.Length - 2) -replace '\\"', '"')
+    }
+    if ($value.Length -ge 2 -and $value.StartsWith("'") -and $value.EndsWith("'")) {
+        return ($value.Substring(1, $value.Length - 2) -replace "''", "'")
+    }
+    return $value
+}
+
+function Add-GuardIssueFormField {
+    param([string]$Type, [string]$Label, [bool]$Required, $Sections, $Seen)
+    if ([string]::IsNullOrWhiteSpace($Type) -or $Type -eq 'markdown' -or -not $Required) { return }
+    if ([string]::IsNullOrWhiteSpace($Label)) { return }
+    $trimmed = $Label.Trim()
+    $key = $trimmed.ToLowerInvariant()
+    if ($Seen.ContainsKey($key)) { return }
+    $Seen[$key] = $true
+    $Sections.Add($trimmed)
+}
+
+function Read-GuardIssueForm {
+    param([string]$Path, [string]$Stem)
+    $title = ''
+    $sections = [System.Collections.Generic.List[string]]::new()
+    $seen = @{}
+    try { $lines = [System.IO.File]::ReadAllLines($Path) } catch { return $null }
+    $inBody = $false
+    $itemIndent = -1
+    $skipIndent = -1
+    $currentType = ''
+    $currentLabel = ''
+    $currentRequired = $false
+
+    foreach ($line in $lines) {
+        $trim = $line.Trim()
+        if ($skipIndent -ge 0) {
+            if ($trim.Length -eq 0) { continue }
+            if (($line.Length - $line.TrimStart().Length) -gt $skipIndent) { continue }
+            $skipIndent = -1
+        }
+        if ($trim.Length -eq 0 -or $trim.StartsWith('#')) { continue }
+        $indent = $line.Length - $line.TrimStart().Length
+        if ($trim -match '^[A-Za-z0-9_-]+:\s*[|>][-+]?\s*$') {
+            $skipIndent = $indent
+            continue
+        }
+        if ($indent -eq 0 -and $trim -notmatch '^-\s') {
+            $m = [regex]::Match($trim, '^(?<key>[A-Za-z0-9_-]+):(?<value>.*)$')
+            if ($m.Success) {
+                $key = $m.Groups['key'].Value
+                if ($key -eq 'title') { $title = ConvertFrom-GuardScalar -Raw $m.Groups['value'].Value }
+                $inBody = ($key -eq 'body')
+                continue
+            }
+        }
+        if (-not $inBody) { continue }
+        if ($trim -match '^-\s+(?<rest>.*)$') {
+            if ($itemIndent -lt 0) { $itemIndent = $indent }
+            if ($indent -eq $itemIndent) {
+                Add-GuardIssueFormField -Type $currentType -Label $currentLabel -Required $currentRequired -Sections $sections -Seen $seen
+                $currentType = ''
+                $currentLabel = ''
+                $currentRequired = $false
+                $tm = [regex]::Match($Matches['rest'].Trim(), '^type:\s*(?<v>.*)$')
+                if ($tm.Success) { $currentType = (ConvertFrom-GuardScalar -Raw $tm.Groups['v'].Value).ToLowerInvariant() }
+            }
+            continue
+        }
+        if ($indent -le $itemIndent) { continue }
+        $km = [regex]::Match($trim, '^(?<key>[A-Za-z0-9_-]+):(?<value>.*)$')
+        if (-not $km.Success) { continue }
+        $key = $km.Groups['key'].Value.ToLowerInvariant()
+        $value = ConvertFrom-GuardScalar -Raw $km.Groups['value'].Value
+        if ($key -eq 'type' -and [string]::IsNullOrWhiteSpace($currentType)) { $currentType = $value.ToLowerInvariant() }
+        elseif ($key -eq 'label') { $currentLabel = $value }
+        elseif ($key -eq 'required') { $currentRequired = ($value.Trim() -match '^(?i)true$') }
+    }
+    Add-GuardIssueFormField -Type $currentType -Label $currentLabel -Required $currentRequired -Sections $sections -Seen $seen
+
+    $prefix = ''
+    $pm = [regex]::Match($title, '^\s*(\[[^\]]+\])')
+    if ($pm.Success) { $prefix = $pm.Groups[1].Value }
+    return [pscustomobject]@{ Stem = $Stem; TitlePrefix = $prefix; RequiredSections = @($sections.ToArray()) }
+}
+
+function Get-IssueFormGuidance {
+    $forms = [System.Collections.Generic.List[object]]::new()
+    $dir = Join-Path -Path (Get-Location).Path -ChildPath '.github/ISSUE_TEMPLATE'
+    if (-not (Test-Path -LiteralPath $dir)) { return @() }
+    try {
+        $files = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object {
+                $_.Name -match '\.(yml|yaml)$' -and $_.Name -notmatch '^config\.(yml|yaml)$'
+            } | Sort-Object Name)
+        foreach ($file in $files) {
+            $form = Read-GuardIssueForm -Path $file.FullName -Stem ([System.IO.Path]::GetFileNameWithoutExtension($file.Name))
+            if ($null -ne $form) { $forms.Add($form) }
+        }
+    }
+    catch { return @() }
+    return @($forms.ToArray())
+}
+
+function Get-GuardBodyViolations {
+    # Checks a knowable draft body against the matched form: required sections
+    # and the written acceptance-criteria checklist item. Returns phrases.
+    param([string]$Body, $Form)
+    $violations = [System.Collections.Generic.List[string]]::new()
+    $lines = @()
+    if ($null -ne $Body) { $lines = $Body -split "`r?`n" }
+    $headings = [System.Collections.Generic.List[object]]::new()
+    $inFence = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^\s{0,3}(```|~~~)') { $inFence = -not $inFence; continue }
+        if ($inFence) { continue }
+        $m = [regex]::Match($line, '^\s{0,3}##\s+(?<label>.+?)\s*#*\s*$')
+        if ($m.Success) {
+            if ($headings.Count -gt 0) { $headings[$headings.Count - 1].EndLine = $i }
+            $headings.Add([pscustomobject]@{ Label = $m.Groups['label'].Value.Trim(); StartLine = $i; EndLine = $lines.Count })
+        }
+    }
+    $labels = @($headings | ForEach-Object { $_.Label.ToLowerInvariant() })
+    $missing = @()
+    foreach ($section in @($Form.RequiredSections)) {
+        if ($labels -notcontains $section.Trim().ToLowerInvariant()) { $missing += "'## $section'" }
+    }
+    if ($missing.Count -gt 0) {
+        $violations.Add("the required section(s) $($missing -join ', ') of the '$($Form.Stem)' issue form")
+    }
+    foreach ($heading in $headings) {
+        if ($heading.Label -notmatch '(?i)acceptance\s+criteri') { continue }
+        $written = $false
+        if ($heading.EndLine -gt ($heading.StartLine + 1)) {
+            foreach ($line in @($lines[($heading.StartLine + 1)..($heading.EndLine - 1)])) {
+                $im = [regex]::Match($line, '^\s*[-*+][ \t]+\[[ xX]\][ \t]+(.+)$')
+                if (-not $im.Success) { continue }
+                $rest = $im.Groups[1].Value
+                $rest = $rest -replace '<[^>]*>', ' '
+                $rest = $rest -replace '(?i)\b(TBD|TODO|FIXME)\b', ' '
+                $rest = $rest -replace '\.\.\.|…', ' '
+                $rest = $rest -replace '[^0-9A-Za-z\u00C0-\uFFFF]', ''
+                if ($rest.Length -gt 0) { $written = $true; break }
+            }
+        }
+        if (-not $written) {
+            $violations.Add("at least one written acceptance-criteria checklist item ('- [ ] ...') under '## $($heading.Label)' of the '$($Form.Stem)' issue form")
+        }
+    }
+    return @($violations.ToArray())
+}
+
 # Returns the filing-contract requirement(s) a `gh issue create` statement breaks,
 # as a readable phrase, or $null when the statement satisfies the contract.
 function Get-IssueFilingViolation {
-    param([string[]]$Tokens, [string]$ExpectedMilestone)
+    param([string[]]$Tokens, [string]$ExpectedMilestone, [object[]]$Forms)
 
-    # `#` at a token boundary starts a comment: the rest of the statement is prose.
-    $effective = [System.Collections.Generic.List[string]]::new()
-    foreach ($token in $Tokens) {
-        if ($token -match '^#') { break }
-        $effective.Add($token)
-    }
+    # `#` at a token boundary starts a comment: the rest of the statement is
+    # prose. This is applied while consuming options (below), so a `--body`
+    # value such as "## Goal" is never mistaken for a comment.
+    $effective = $Tokens
 
     for ($i = 0; $i + 2 -lt $effective.Count; $i++) {
+        if ($effective[$i] -match '^#') { break }
         if ($effective[$i] -notmatch '^(?i)gh(\.exe)?$') { continue }
         if ($effective[$i + 1] -notmatch '^(?i)issue$') { continue }
         if ($effective[$i + 2] -notmatch '^(?i)create$') { continue }
 
         $hasParent = $false
         $milestoneValues = [System.Collections.Generic.List[string]]::new()
+        $titleValue = $null
+        $bodyValue = $null
+        $bodyKnown = $false
+        $bodyFilePath = $null
 
         for ($j = $i + 3; $j -lt $effective.Count; $j++) {
             $token = $effective[$j]
+            if ($token -match '^#') { break }
             $nextIsValue = $j + 1 -lt $effective.Count -and $effective[$j + 1] -notmatch '^-'
 
             if ($token -match '^(?i)--parent=(?<v>.*)$') {
@@ -233,6 +404,25 @@ function Get-IssueFilingViolation {
             }
             elseif ($token -match '^(?i)-m(?<v>[^-=].*)$') {
                 if ($Matches['v'].Trim().Length -gt 0) { $milestoneValues.Add($Matches['v']) }
+            }
+            elseif ($token -match '^(?i)--title=(?<v>.*)$') {
+                $titleValue = $Matches['v']
+            }
+            elseif ($token -ieq '--title' -or $token -ieq '-t') {
+                if ($nextIsValue) { $titleValue = $effective[$j + 1]; $j++ }
+            }
+            elseif ($token -match '^(?i)--body=(?<v>.*)$') {
+                $bodyValue = $Matches['v']
+                $bodyKnown = $true
+            }
+            elseif ($token -ieq '--body' -or $token -ieq '-b') {
+                if ($nextIsValue) { $bodyValue = $effective[$j + 1]; $bodyKnown = $true; $j++ }
+            }
+            elseif ($token -match '^(?i)--body-file=(?<v>.*)$') {
+                $bodyFilePath = $Matches['v']
+            }
+            elseif ($token -ieq '--body-file' -or $token -ieq '-F') {
+                if ($nextIsValue) { $bodyFilePath = $effective[$j + 1]; $j++ }
             }
         }
 
@@ -258,6 +448,36 @@ function Get-IssueFilingViolation {
             }
         }
 
+        if ($null -ne $Forms -and @($Forms).Count -gt 0) {
+            $prefixed = @($Forms | Where-Object { -not [string]::IsNullOrWhiteSpace($_.TitlePrefix) })
+            $matched = $null
+            if ($prefixed.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($titleValue)) {
+                foreach ($candidate in $prefixed) {
+                    if ($titleValue.Trim().StartsWith($candidate.TitlePrefix, [System.StringComparison]::OrdinalIgnoreCase)) { $matched = $candidate; break }
+                }
+                if ($null -eq $matched) {
+                    $prefixes = (@($prefixed) | ForEach-Object { $_.TitlePrefix }) -join ', '
+                    $problems.Add("a title starting with one of the GitHub Issue Form prefixes ($prefixes) - got '$($titleValue.Trim())'")
+                }
+            }
+            if ($null -ne $matched) {
+                $bodyText = $null
+                if ($bodyKnown) { $bodyText = $bodyValue }
+                elseif (-not [string]::IsNullOrWhiteSpace($bodyFilePath) -and $bodyFilePath -ne '-') {
+                    $candidatePath = $bodyFilePath
+                    if (-not [System.IO.Path]::IsPathRooted($candidatePath)) {
+                        $candidatePath = Join-Path -Path (Get-Location).Path -ChildPath $candidatePath
+                    }
+                    if (Test-Path -LiteralPath $candidatePath) {
+                        try { $bodyText = [System.IO.File]::ReadAllText($candidatePath) } catch { $bodyText = $null }
+                    }
+                }
+                if ($null -ne $bodyText) {
+                    foreach ($phrase in @(Get-GuardBodyViolations -Body $bodyText -Form $matched)) { $problems.Add($phrase) }
+                }
+            }
+        }
+
         if ($problems.Count -gt 0) { return ($problems -join '; ') }
     }
     return $null
@@ -277,6 +497,7 @@ try {
         }
 
         $payload = $raw | ConvertFrom-Json
+        $forms = @(Get-IssueFormGuidance)
 
         # A single call carries toolName/toolArgs; the envelope carries toolCalls[].
         $calls = [System.Collections.Generic.List[object]]::new()
@@ -300,7 +521,7 @@ try {
             $segments = [System.Collections.Generic.List[object]]::new()
             Split-CommandSegments -Command (Remove-HereStringBodies -Command $command) -Segments $segments
             foreach ($segment in $segments) {
-                $found = Get-IssueFilingViolation -Tokens $segment -ExpectedMilestone $expectedMilestone
+                $found = Get-IssueFilingViolation -Tokens $segment -ExpectedMilestone $expectedMilestone -Forms $forms
                 if ($found) { $violation = $found; break }
             }
             if ($violation) { break }
@@ -317,7 +538,10 @@ if ($violation) {
         "Pass --parent <owning theme or epic issue> (a native sub-issue link, not a body reference) and " +
         "--milestone `"<active milestone>`" (the repo's single active milestone, declared by activeMilestone " +
         "in .issues/issue-tracker.json; see the issue-tracking skill references/filing-contract.md). " +
-        "If the parent or active milestone is unclear, ask the user instead of filing without one. " +
+        "When the repo ships GitHub Issue Forms (.github/ISSUE_TEMPLATE/*.yml), mirror one form: use its " +
+        "title prefix and its required `## <label>` sections, with at least one written acceptance-criteria " +
+        "checklist item (references/issue-templates.md). " +
+        "If the parent, active milestone or form is unclear, ask the user instead of filing without one. " +
         "Backfill an already-filed issue with: gh issue edit <n> --parent <n> --milestone `"<name>`"."
     @{ permissionDecision = 'deny'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress
 }
