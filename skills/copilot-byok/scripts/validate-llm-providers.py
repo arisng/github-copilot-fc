@@ -26,6 +26,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -113,6 +114,29 @@ def cross_field_errors(data: dict) -> list[str]:
     return errors
 
 
+def resolve_provider_id(selected: str, display_name: str | None, providers: list[dict]) -> str:
+    """Map a harness-reported model id onto a declared active provider id.
+
+    The harness emits `<provider>/<model>` for single-segment providers but
+    `<vendor>/<provider display name>/<model>` for customendpoint providers
+    (for example `customendpoint/Xiaomi MiMo Token Plan/mimo-v2.6-flash`), so
+    the first segment is not always the manifest provider id. Resolution order:
+    a declared active id that prefixes the model id, the slug the harness
+    appends in parentheses to the display name, then the first segment.
+    """
+    active_ids = [
+        p.get("id") for p in providers if p.get("active") is True and isinstance(p.get("id"), str)
+    ]
+    for pid in sorted(active_ids, key=len, reverse=True):
+        if selected.startswith(f"{pid}/"):
+            return pid
+    if isinstance(display_name, str):
+        match = re.search(r"\(([a-z0-9]+(?:-[a-z0-9]+)*)\)", display_name)
+        if match is not None and match.group(1) in active_ids:
+            return match.group(1)
+    return selected.partition("/")[0]
+
+
 def current_model_errors(data: dict, state_dir: Path) -> list[str]:
     """Warn when the current session's model is absent from an active provider."""
     errors: list[str] = []
@@ -139,15 +163,20 @@ def current_model_errors(data: dict, state_dir: Path) -> list[str]:
     selected = info.get("selectedModel")
     if not isinstance(selected, str) or "/" not in selected:
         return errors
-    provider_id, _, _ = selected.partition("/")
     providers = (data.get("model") or {}).get("providers") or []
+    provider_id = resolve_provider_id(selected, info.get("modelDisplayName"), providers)
     models = {
         entry.get("id")
         for provider in providers
         if provider.get("id") == provider_id and provider.get("active") is True
         for entry in (provider.get("models") or [])
     }
-    if selected not in models:
+    tail = (
+        selected[len(provider_id) + 1 :]
+        if selected.startswith(f"{provider_id}/")
+        else selected.rsplit("/", 1)[-1]
+    )
+    if f"{provider_id}/{tail}" not in models:
         errors.append(
             f"current session model '{selected}' is not listed under active provider '{provider_id}'"
         )

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/arisng/github-copilot-fc/schemas/llm-providers.schema.json",
+  "title": "Copilot FC llm-providers.json",
+  "description": "Schema for the machine-level LLM provider and model manifest at $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json). The manifest is owned and managed by the copilot-byok skill. Provider objects use the VS Code chatLanguageModels.json vocabulary (name, vendor, apiType, url, models[]) with manifest-only additions: a kebab-case provider id addressed by model.default and a provider-level active flag. Model entries carry only id, name, optional url, apiType, and note - capability and token fields (toolCalling, streaming, thinking, maxInputTokens, maxOutputTokens, supportsReasoningEffort) are intentionally omitted. Credentials, request headers, and VS Code per-model settings are never stored here. The model list is a curated baseline: do not add models without explicit user confirmation.",
+  "type": "object",
+  "required": ["schemaVersion", "model"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": {
+      "type": "string",
+      "description": "Free-form header carrying the ownership and location decision."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Manifest format version; bump when the shape changes incompatibly."
+    },
+    "model": { "$ref": "#/$defs/model" }
+  },
+  "$defs": {
+    "model": {
+      "type": "object",
+      "required": ["default", "rule", "providers"],
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The default model id, written <provider-id>/<model-id>. Must equal one id listed under an active provider's models[] (checked by validate-llm-providers.py and validate-manifests.py)."
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How to read the manifest: id form, what default means, active/inactive semantics, and how to add a provider without storing credentials."
+        },
+        "providers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/provider" }
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "required": ["id", "name", "vendor", "active", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Kebab-case manifest provider id; the prefix of every model id it lists. Not part of the VS Code chatLanguageModels.json shape."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable provider (group) name shown in the UI."
+        },
+        "vendor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provider vendor using the VS Code chatLanguageModels.json vocabulary. Known seeds: copilot, customendpoint, openai, azure, anthropic. The value is open so a new vendor (for example openai) needs no schema edit."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this provider is active on this machine. Inactive providers keep their models as reference but are not offered for selection. Copilot is inactive by default."
+        },
+        "apiType": {
+          "type": "string",
+          "enum": ["chat-completions", "responses", "messages"],
+          "description": "Default API type for this provider (VS Code custom endpoint vocabulary)."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Base endpoint URL for the provider; credentials never live here."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the provider is and what it does not carry (credentials, base URL, account id)."
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/providerModel" }
+        }
+      }
+    },
+    "providerModel": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[A-Za-z0-9._:/-]+$",
+          "description": "Fully-qualified <provider-id>/<provider-native-model-id>. The model segment is kept exactly as the provider emits it, so '/' and ':' are allowed (for example opencode-go/deepseek-v4-flash or commandcode/deepseek/deepseek-v4.1-flash)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Display name shown in the model picker."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Full endpoint URL for this model when it differs from the provider-level url."
+        },
+        "apiType": {
+          "type": "string",
+          "enum": ["chat-completions", "responses", "messages"],
+          "description": "Per-model API type override."
+        },
+        "vision": {
+          "type": "boolean",
+          "description": "Whether the model supports image inputs."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the model is for, or why it is a placeholder."
+        }
+      }
+    }
+  }
+}

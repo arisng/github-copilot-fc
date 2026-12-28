@@ -24,7 +24,7 @@ SCHEMA = REPO / "schemas" / "llm-providers.schema.json"
 TEMPLATE = SKILL / "assets" / "llm-providers.template.json"
 
 
-def run_validator(path: Path) -> subprocess.CompletedProcess[str]:
+def run_validator(path: Path, state_dir: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             sys.executable,
@@ -34,12 +34,30 @@ def run_validator(path: Path) -> subprocess.CompletedProcess[str]:
             "--schema",
             str(SCHEMA),
             "--state-dir",
-            str(path.parent / "empty-session-state"),
+            str(state_dir or (path.parent / "empty-session-state")),
         ],
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+def write_session_state(tmp_path: Path, selected: str, display_name: str | None = None) -> Path:
+    """Write a one-session state dir so the validator's current-model check runs."""
+    session_dir = tmp_path / "session-state" / "session-a"
+    session_dir.mkdir(parents=True)
+    events = [{"type": "session.start", "data": {"selectedModel": selected}}]
+    if display_name is not None:
+        events.append(
+            {
+                "type": "session.usage_record",
+                "data": {"usage": {"model": selected, "modelDisplayName": display_name}},
+            }
+        )
+    (session_dir / "events.jsonl").write_text(
+        "\n".join(json.dumps(event) for event in events) + "\n", encoding="utf-8"
+    )
+    return tmp_path / "session-state"
 
 
 def write_manifest(tmp_path: Path, data: dict) -> Path:
@@ -147,3 +165,77 @@ def test_schema_rejects_dropped_capability_field(tmp_path: Path) -> None:
     result = run_validator(path)
     assert result.returncode == 1
     assert "toolCalling" in result.stdout
+
+
+def test_customendpoint_session_model_resolves_via_display_name_slug(tmp_path: Path) -> None:
+    path = write_manifest(
+        tmp_path,
+        manifest(
+            "xiaomi-token-plan/mimo-v2.6-flash",
+            [
+                provider(
+                    "xiaomi-token-plan",
+                    models=[
+                        "xiaomi-token-plan/mimo-v2.6-flash",
+                        "xiaomi-token-plan/mimo-v2.6-pro",
+                    ],
+                )
+            ],
+        ),
+    )
+    state = write_session_state(
+        tmp_path,
+        "customendpoint/Xiaomi MiMo Token Plan/mimo-v2.6-flash",
+        "MiMo V2.6 Flash (xiaomi-token-plan)",
+    )
+    result = run_validator(path, state)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_session_model_absent_from_resolved_provider_is_rejected(tmp_path: Path) -> None:
+    path = write_manifest(
+        tmp_path,
+        manifest(
+            "xiaomi-token-plan/mimo-v2.6-pro",
+            [provider("xiaomi-token-plan", models=["xiaomi-token-plan/mimo-v2.6-pro"])],
+        ),
+    )
+    state = write_session_state(
+        tmp_path,
+        "customendpoint/Xiaomi MiMo Token Plan/mimo-v2.6-flash",
+        "MiMo V2.6 Flash (xiaomi-token-plan)",
+    )
+    result = run_validator(path, state)
+    assert result.returncode == 1
+    assert "not listed under active provider 'xiaomi-token-plan'" in result.stdout
+
+
+def test_single_segment_session_model_resolves_by_provider_prefix(tmp_path: Path) -> None:
+    path = write_manifest(
+        tmp_path,
+        manifest(
+            "opencodego/deepseek-v4.1-flash",
+            [provider("opencodego", models=["opencodego/deepseek-v4.1-flash"])],
+        ),
+    )
+    state = write_session_state(tmp_path, "opencodego/deepseek-v4.1-flash")
+    result = run_validator(path, state)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_unmatched_session_provider_still_fails(tmp_path: Path) -> None:
+    path = write_manifest(
+        tmp_path,
+        manifest(
+            "opencodego/deepseek-v4.1-flash",
+            [provider("opencodego", models=["opencodego/deepseek-v4.1-flash"])],
+        ),
+    )
+    state = write_session_state(
+        tmp_path,
+        "customendpoint/Some Other Provider/mimo-v2.6-flash",
+        "MiMo V2.6 Flash (some-other-provider)",
+    )
+    result = run_validator(path, state)
+    assert result.returncode == 1
+    assert "not listed under active provider 'customendpoint'" in result.stdout
