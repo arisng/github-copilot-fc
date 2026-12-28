@@ -16,33 +16,42 @@ Checks:
      - model ids are unique across the manifest
 
 Usage:
-  python3 validate-llm-providers.py [--path <file>] [--schema <file>]
+  python3 validate-llm-providers.py [--path <file>] [--schema <file>] [--state-dir <dir>]
 
 Exit 0 when valid, 1 on any validation failure, 2 when the file is missing.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
+SKILL = Path(__file__).resolve().parents[1]
+REPO = SKILL.parents[2]
+
+
+def copilot_home() -> Path:
+    return Path(os.environ.get("COPILOT_HOME") or (Path.home() / ".copilot"))
 
 
 def default_manifest() -> Path:
-    home = os.environ.get("COPILOT_HOME") or str(Path.home() / ".copilot")
-    return Path(home) / "llm-providers.json"
+    return copilot_home() / "llm-providers.json"
 
 
 def schema_candidates(explicit: str | None) -> list[Path]:
     if explicit:
         return [Path(explicit)]
-    return [
+    candidates = [
         REPO / "schemas" / "llm-providers.schema.json",
-        Path(__file__).resolve().parents[1] / "assets" / "llm-providers.schema.json",
+        SKILL / "assets" / "llm-providers.schema.json",
     ]
+    env_repo = os.environ.get("COPILOT_FC_REPO")
+    if env_repo:
+        candidates.insert(0, Path(env_repo) / "schemas" / "llm-providers.schema.json")
+    return candidates
 
 
 def load_schema(path: Path):
@@ -85,6 +94,12 @@ def cross_field_errors(data: dict) -> list[str]:
                 seen_models[mid] = str(pid)
             if active:
                 active_models.add(mid)
+            provider_api_type = provider.get("apiType")
+            if provider_api_type is not None and entry.get("apiType") == provider_api_type:
+                errors.append(
+                    f"model '{mid}' repeats provider apiType '{provider_api_type}'; "
+                    "omit the per-model override"
+                )
 
     default = model.get("default")
     if default not in seen_models:
@@ -98,10 +113,52 @@ def cross_field_errors(data: dict) -> list[str]:
     return errors
 
 
+def current_model_errors(data: dict, state_dir: Path) -> list[str]:
+    """Warn when the current session's model is absent from an active provider."""
+    errors: list[str] = []
+    if not state_dir.is_dir():
+        return errors
+    helper = Path(__file__).resolve().parent / "current-session-model.py"
+    if not helper.exists():
+        return errors
+    spec = importlib.util.spec_from_file_location("current_session_model", helper)
+    if spec is None or spec.loader is None:
+        return errors
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        latest_events_file = module.latest_events_file
+        read_events = module.read_events
+        session_model = module.session_model
+    except AttributeError:
+        return errors
+    try:
+        info = session_model(read_events(latest_events_file(state_dir)))
+    except (FileNotFoundError, OSError):
+        return errors
+    selected = info.get("selectedModel")
+    if not isinstance(selected, str) or "/" not in selected:
+        return errors
+    provider_id, _, _ = selected.partition("/")
+    providers = (data.get("model") or {}).get("providers") or []
+    models = {
+        entry.get("id")
+        for provider in providers
+        if provider.get("id") == provider_id and provider.get("active") is True
+        for entry in (provider.get("models") or [])
+    }
+    if selected not in models:
+        errors.append(
+            f"current session model '{selected}' is not listed under active provider '{provider_id}'"
+        )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--path", default=None, help="manifest path (default $COPILOT_HOME/llm-providers.json)")
     parser.add_argument("--schema", default=None, help="schema path (default repo schema when available)")
+    parser.add_argument("--state-dir", default=None, help="session-state directory for current-model drift checks")
     args = parser.parse_args()
 
     manifest = Path(args.path) if args.path else default_manifest()
@@ -132,6 +189,8 @@ def main() -> int:
         print("[WARN] schema not found; running structural checks only")
 
     failures.extend(cross_field_errors(data))
+    state_dir = Path(args.state_dir) if args.state_dir else copilot_home() / "session-state"
+    failures.extend(current_model_errors(data, state_dir))
 
     if failures:
         for msg in failures:

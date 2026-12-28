@@ -26,7 +26,16 @@ TEMPLATE = SKILL / "assets" / "llm-providers.template.json"
 
 def run_validator(path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--path", str(path), "--schema", str(SCHEMA)],
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--path",
+            str(path),
+            "--schema",
+            str(SCHEMA),
+            "--state-dir",
+            str(path.parent / "empty-session-state"),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -118,6 +127,17 @@ def test_unprefixed_model_id_is_rejected(tmp_path: Path) -> None:
     result = run_validator(path)
     assert result.returncode == 1
     assert "does not start with provider id" in result.stdout
+
+
+def test_model_repeating_provider_api_type_is_rejected(tmp_path: Path) -> None:
+    data = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    for provider in data["model"]["providers"]:
+        if provider.get("apiType"):
+            provider["models"][0]["apiType"] = provider["apiType"]
+            break
+    result = run_validator(write_manifest(tmp_path, data))
+    assert result.returncode == 1
+    assert "repeats provider apiType" in result.stdout
 
 
 def test_schema_rejects_dropped_capability_field(tmp_path: Path) -> None:

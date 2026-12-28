@@ -237,6 +237,12 @@ def main() -> int:
                             seen[mid] = str(pid)
                         if is_active:
                             active.add(mid)
+                        provider_api_type = provider.get("apiType")
+                        if provider_api_type is not None and entry.get("apiType") == provider_api_type:
+                            fail(
+                                f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                                f"model '{mid}' repeats provider apiType '{provider_api_type}'"
+                            )
                 default = model.get("default")
                 if default not in seen:
                     fail(
