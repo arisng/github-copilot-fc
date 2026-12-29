@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/arisng/github-copilot-fc/schemas/llm-providers.schema.json",
-  "title": "Copilot FC llm-providers.json",
-  "description": "Schema for the machine-level LLM provider and model manifest at $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json). The manifest is owned and managed by the copilot-byok skill. Provider objects use the VS Code chatLanguageModels.json vocabulary (name, vendor, apiType, url, models[]) with manifest-only additions: a kebab-case provider id addressed by model.default and a provider-level active flag. Model entries carry only id, name, optional url, apiType, and note - capability and token fields (toolCalling, streaming, thinking, maxInputTokens, maxOutputTokens, supportsReasoningEffort) are intentionally omitted. Credentials, request headers, and VS Code per-model settings are never stored here. The model list is a curated baseline: do not add models without explicit user confirmation.",
+  "$id": "https://github.com/arisng/github-copilot-fc/schemas/model-allowlist.schema.json",
+  "title": "Copilot FC model-allowlist.json",
+  "description": "Schema for the machine-level model allowlist manifest at $COPILOT_HOME/model-allowlist.json (default ~/.copilot/model-allowlist.json). The manifest is owned and managed by the copilot-byok skill. Provider objects use the VS Code chatLanguageModels.json vocabulary (name, vendor, url, models[]) with manifest-only additions: a kebab-case provider id addressed by model.default and a provider-level active flag. Model entries carry only id, name, optional url, and note - capability, token, and wiring fields (apiType, toolCalling, streaming, thinking, maxInputTokens, maxOutputTokens, supportsReasoningEffort) are intentionally omitted; concrete per-provider/per-model wiring lives in VS Code's own chatLanguageModels.json, never here. Credentials, request headers, and VS Code per-model settings are never stored here. The model list is a curated baseline: do not add models without explicit user confirmation.",
   "type": "object",
   "required": ["schemaVersion", "model"],
   "additionalProperties": false,
@@ -27,7 +27,7 @@
         "default": {
           "type": "string",
           "minLength": 1,
-          "description": "The default model id, written <provider-id>/<model-id>. Must equal one id listed under an active provider's models[] (checked by validate-llm-providers.py and validate-manifests.py)."
+          "description": "The default model id, written <provider-id>/<model-id>. Must equal one id listed under an active provider's models[] (checked by validate-model-allowlist.py and validate-manifests.py)."
         },
         "rule": {
           "type": "string",
@@ -65,11 +65,6 @@
           "type": "boolean",
           "description": "Whether this provider is active on this machine. Inactive providers keep their models as reference but are not offered for selection. Copilot is inactive by default."
         },
-        "apiType": {
-          "type": "string",
-          "enum": ["chat-completions", "responses", "messages"],
-          "description": "Default API type for this provider (VS Code custom endpoint vocabulary)."
-        },
         "url": {
           "type": "string",
           "minLength": 1,
@@ -105,11 +100,6 @@
           "type": "string",
           "minLength": 1,
           "description": "Full endpoint URL for this model when it differs from the provider-level url."
-        },
-        "apiType": {
-          "type": "string",
-          "enum": ["chat-completions", "responses", "messages"],
-          "description": "Per-model API type override."
         },
         "vision": {
           "type": "boolean",

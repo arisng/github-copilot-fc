@@ -2,7 +2,7 @@
 name: repair-agent-host-session
 description: "Repair VS Code Agents window sessions that fail to restore with the exact error 'session construction failed: Previously registered provider model ... is no longer registered' (GenericFailure) after a BYOK provider retires a model. Rewrites the withdrawn model id to a currently registered replacement across Agent Host SQLite state, Copilot CLI session events, and VS Code chat state, with timestamped backups and integrity checks; requires the withdrawn and replacement model ids as arguments. DO NOT USE FOR: ordinary errored chats, abandoned WIP follow-ups, missing session links, or other 'broken session' reports without that exact model-retirement error."
 metadata:
-  version: 1.1.2
+  version: 1.1.3
   author: arisng
 ---
 
@@ -73,6 +73,6 @@ Historical `assistant.message`, `tool.execution_*`, `session.usage_record`, and 
 
 ## Guardrails
 
-- Never edit `$COPILOT_HOME/llm-providers.json` or `chatLanguageModels.json` model catalogs to re-add a withdrawn model; the endpoint no longer serves it.
+- Never edit `$COPILOT_HOME/model-allowlist.json` or `chatLanguageModels.json` model catalogs to re-add a withdrawn model; the endpoint no longer serves it.
 - Back up the full `agent-host.db` WAL family before writing; the DB is WAL-mode and live VS Code holds it open.
 - Keep `old-model` and `new-model` explicit arguments — never hard-code model ids in the skill or script.

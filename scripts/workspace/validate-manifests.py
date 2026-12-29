@@ -6,8 +6,8 @@ Checks (each printed as PASS/FAIL with file:line detail):
   2. plugins/<runtime>/<name>/plugin.json  -> schemas/plugin.schema.json
   3. skills/<name>/SKILL.md YAML frontmatter -> schemas/skill.schema.json
   4. .github/plugin/marketplace.json (when present) -> schemas/marketplace.schema.json
-  4b. skills/copilot-byok/assets/llm-providers.template.json ->
-     schemas/llm-providers.schema.json, plus the cross-field rules the schema
+  4b. skills/copilot-byok/assets/model-allowlist.template.json ->
+     schemas/model-allowlist.schema.json, plus the cross-field rules the schema
      cannot express: model.default must equal one id listed under an active
      provider, provider ids must be unique, and model ids are
      <provider-id>/<model-id> with unique ids.
@@ -38,10 +38,10 @@ SCHEMAS = {
     "plugin": REPO / "schemas" / "plugin.schema.json",
     "marketplace": REPO / "schemas" / "marketplace.schema.json",
     "skill": REPO / "schemas" / "skill.schema.json",
-    "llm-providers": REPO / "schemas" / "llm-providers.schema.json",
+    "model-allowlist": REPO / "schemas" / "model-allowlist.schema.json",
 }
 
-LLM_PROVIDERS = REPO / "skills" / "copilot-byok" / "assets" / "llm-providers.template.json"
+MODEL_ALLOWLIST = REPO / "skills" / "copilot-byok" / "assets" / "model-allowlist.template.json"
 
 failures: list[str] = []
 
@@ -201,16 +201,16 @@ def main() -> int:
     #     cross-field rules JSON Schema cannot express - model.default must name
     #     a listed model under an active provider, provider ids are unique, and
     #     model ids carry their provider prefix and are unique.
-    if not LLM_PROVIDERS.exists():
-        fail(f"llm-providers {rel(LLM_PROVIDERS)}: missing (the copilot-byok manifest template)")
+    if not MODEL_ALLOWLIST.exists():
+        fail(f"model-allowlist {rel(MODEL_ALLOWLIST)}: missing (the copilot-byok manifest template)")
     else:
         try:
-            data = json.loads(LLM_PROVIDERS.read_text(encoding="utf-8-sig"))
+            data = json.loads(MODEL_ALLOWLIST.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as exc:
-            fail(f"llm-providers {rel(LLM_PROVIDERS)}: unreadable JSON: {exc}")
+            fail(f"model-allowlist {rel(MODEL_ALLOWLIST)}: unreadable JSON: {exc}")
         else:
-            errors = list(validators["llm-providers"].iter_errors(data))
-            report("llm-providers", LLM_PROVIDERS, errors)
+            errors = list(validators["model-allowlist"].iter_errors(data))
+            report("model-allowlist", MODEL_ALLOWLIST, errors)
             if not errors:
                 model = data.get("model", {})
                 providers = model.get("providers", [])
@@ -225,45 +225,39 @@ def main() -> int:
                             continue
                         if not isinstance(pid, str) or not mid.startswith(f"{pid}/"):
                             fail(
-                                f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                                f"model-allowlist {rel(MODEL_ALLOWLIST)} [model/providers]: "
                                 f"model '{mid}' does not start with provider id '{pid}/'"
                             )
                         if mid in seen:
                             fail(
-                                f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                                f"model-allowlist {rel(MODEL_ALLOWLIST)} [model/providers]: "
                                 f"duplicate model id '{mid}' in '{seen[mid]}' and '{pid}'"
                             )
                         else:
                             seen[mid] = str(pid)
                         if is_active:
                             active.add(mid)
-                        provider_api_type = provider.get("apiType")
-                        if provider_api_type is not None and entry.get("apiType") == provider_api_type:
-                            fail(
-                                f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
-                                f"model '{mid}' repeats provider apiType '{provider_api_type}'"
-                            )
                 default = model.get("default")
                 if default not in seen:
                     fail(
-                        f"llm-providers {rel(LLM_PROVIDERS)} [model/default]: "
+                        f"model-allowlist {rel(MODEL_ALLOWLIST)} [model/default]: "
                         f"'{default}' is not listed under model.providers[].models[]"
                     )
                 elif default not in active:
                     fail(
-                        f"llm-providers {rel(LLM_PROVIDERS)} [model/default]: "
+                        f"model-allowlist {rel(MODEL_ALLOWLIST)} [model/default]: "
                         f"'{default}' points at an inactive provider"
                     )
                 if not any(p.get("active") is True for p in providers):
                     fail(
-                        f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                        f"model-allowlist {rel(MODEL_ALLOWLIST)} [model/providers]: "
                         "no provider is active"
                     )
                 provider_ids = [p.get("id") for p in providers]
                 duplicates = sorted({pid for pid in provider_ids if provider_ids.count(pid) > 1})
                 if duplicates:
                     fail(
-                        f"llm-providers {rel(LLM_PROVIDERS)} [model/providers]: "
+                        f"model-allowlist {rel(MODEL_ALLOWLIST)} [model/providers]: "
                         f"duplicate provider id(s): {', '.join(duplicates)}"
                     )
 
@@ -366,7 +360,7 @@ def main() -> int:
     checked = (
         len(manifests) + len(skills) + len(instructions) + len(eval_files)
         + (1 if marketplace.exists() else 0)
-        + (1 if LLM_PROVIDERS.exists() else 0)
+        + (1 if MODEL_ALLOWLIST.exists() else 0)
     )
     if failures:
         print(f"validate-manifests: {len(failures)} failure(s) across {checked} artifact(s)")

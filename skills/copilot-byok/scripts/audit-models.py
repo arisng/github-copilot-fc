@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Empirical stale/withdrawn-model audit for the machine-level llm-providers.json.
+"""Empirical stale/withdrawn-model audit for the machine-level model-allowlist.json.
 
 Two independent live signals decide a model's fate - never the manifest's own
 notes and never the catalog alone:
@@ -35,7 +35,7 @@ Usage
   python3 audit-models.py --provider commandcode --key-env COMMANDCODE_API_KEY
   python3 audit-models.py --all --key-env opencodego=OPENCODE_API_KEY_WORK \
       --key-env commandcode=COMMANDCODE_API_KEY
-  python3 audit-models.py --manifest path/to/llm-providers.json --all --json
+  python3 audit-models.py --manifest path/to/model-allowlist.json --all --json
 """
 
 from __future__ import annotations
@@ -106,7 +106,12 @@ class ModelResult:
 
 def default_manifest_path() -> Path:
     home = os.environ.get("COPILOT_HOME") or os.path.join(os.path.expanduser("~"), ".copilot")
-    return Path(home) / "llm-providers.json"
+    base = Path(home)
+    candidate = base / "model-allowlist.json"
+    if candidate.exists():
+        return candidate
+    legacy = base / "llm-providers.json"  # pre-2026-12-29 name; read-only fallback
+    return legacy if legacy.exists() else candidate
 
 
 def resolve_key_env(
@@ -492,7 +497,7 @@ def build_json_report(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Empirically audit llm-providers.json for stale/withdrawn models.",
+        description="Empirically audit model-allowlist.json for stale/withdrawn models.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__.split("Usage", 1)[-1],
     )
@@ -500,7 +505,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--manifest",
         type=Path,
         default=None,
-        help="path to llm-providers.json (default: $COPILOT_HOME/llm-providers.json)",
+        help="path to model-allowlist.json (default: $COPILOT_HOME/model-allowlist.json)",
     )
     parser.add_argument(
         "--provider",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Empirical console-plan audit for llm-providers.json (browser-free, no login).
+"""Empirical console-plan audit for model-allowlist.json (browser-free, no login).
 
 Cross-checks three independent surfaces and reports only evidence:
 
@@ -7,7 +7,7 @@ Cross-checks three independent surfaces and reports only evidence:
      subscription page promise? (server-rendered rows carry data-model="<id>")
   2. Gateway catalog    GET <provider-url>/models  which ids does the API
      actually serve? (id -> display name)
-  3. Machine manifest   llm-providers.json  which ids do we offer?
+  3. Machine manifest   model-allowlist.json  which ids do we offer?
 
 Verdicts
   ok                  manifest id served by gateway AND listed in the plan
@@ -373,7 +373,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="console scope to audit (default: opencode-go)",
     )
     parser.add_argument(
-        "--manifest", type=Path, default=None, help="path to llm-providers.json"
+        "--manifest", type=Path, default=None, help="path to model-allowlist.json"
     )
     parser.add_argument("--json", action="store_true", help="machine-readable report")
     parser.add_argument(
@@ -388,15 +388,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _default_manifest_path() -> Path:
+    base = default_state_root()
+    candidate = base / "model-allowlist.json"
+    if candidate.exists():
+        return candidate
+    legacy = base / "llm-providers.json"  # pre-2026-12-29 name; read-only fallback
+    return legacy if legacy.exists() else candidate
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.login:
         return do_login(args.login, CONSOLE_PROVIDERS[args.login], args.login_wait)
 
     cfg = CONSOLE_PROVIDERS[args.provider]
-    manifest_path = args.manifest or (
-        default_state_root() / "llm-providers.json"
-    )
+    manifest_path = args.manifest or _default_manifest_path()
     if not manifest_path.is_file():
         print(f"error: manifest not found: {manifest_path}", file=sys.stderr)
         return 2

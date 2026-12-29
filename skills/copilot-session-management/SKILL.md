@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.3.1
+  version: 0.3.2
   status: candidate
 ---
 
@@ -24,11 +24,11 @@ Operate the session-management tool group the Agent Host provides in the Agents 
 2. Act on the exit code:
    - **0** — guard is installed, current, registered, and the machine manifest has an active provider. Continue.
    - **1** — the guard file or its registration is `MISSING` or `STALE`: run `pwsh -NoProfile -File scripts/ensure-session-model-guard.ps1 -Apply`, report what was installed or repaired, then re-run `-Check` and continue only after exit 0.
-   - **2** — input or dependency failure. If `$COPILOT_HOME/llm-providers.json` is missing/unreadable or has no active provider, run the `copilot-byok` skill's guided `ask_user` setup first (it writes the manifest), then re-run `-Apply` and `-Check`. Other exit-2 causes (invalid `hooks.json`, missing bundled asset, bad arguments) are real errors: fix them and report the failure; do not call `create_session`.
+   - **2** — input or dependency failure. If `$COPILOT_HOME/model-allowlist.json` is missing/unreadable or has no active provider, run the `copilot-byok` skill's guided `ask_user` setup first (it writes the manifest), then re-run `-Apply` and `-Check`. Other exit-2 causes (invalid `hooks.json`, missing bundled asset, bad arguments) are real errors: fix them and report the failure; do not call `create_session`.
 
    The preflight compares the installed guard file's content and its `hooks.json` registration every time, so no setup marker is needed: after `npx skills update`, an existing consumer repo with a missing or stale guard is detected and proactively repaired on its next skill invocation. Report what was installed or repaired, or that everything was already current.
 
-3. **Never call `create_session` without an explicit `model`** served by an active provider in `$COPILOT_HOME/llm-providers.json` (see [Create a session](#create-a-session)). The guard denies an omitted or unserved model before the request reaches the provider, and the deny reason names the manifest `model.default` to pass.
+3. **Never call `create_session` without an explicit `model`** served by an active provider in `$COPILOT_HOME/model-allowlist.json` (see [Create a session](#create-a-session)). The guard denies an omitted or unserved model before the request reaches the provider, and the deny reason names the manifest `model.default` to pass.
 
 ### Guard scopes and dependency
 
@@ -37,7 +37,9 @@ Operate the session-management tool group the Agent Host provides in the Agents 
 - **Machine (default)** — installs `$COPILOT_HOME/hooks/create-session-model-guard.ps1` and merges a canonical `preToolUse` entry into `$COPILOT_HOME/hooks/hooks.json` whose `powershell` command runs `pwsh -NoProfile -File <absolute forward-slash path to the installed guard>` with `matcher: ^create_session$` and `timeoutSec: 30`. Use this for every session in every workspace.
 - **Repo** — installs `<repo>/.github/hooks/create-session-model-guard.ps1` and merges the same canonical registration into `<repo>/.github/hooks/hooks.json` with repo-relative command `pwsh -NoProfile -File .github/hooks/create-session-model-guard.ps1`. Use `-RepoRoot <path>` when the current directory is not the repo root.
 
-Both scopes preserve unrelated hooks and registrations and re-run idempotently. **Dependency is one-way:** this skill's guard and installer read the machine manifest owned by `copilot-byok` (`$COPILOT_HOME/llm-providers.json`, default `~/.copilot/llm-providers.json`); `copilot-byok` never depends on this skill. A missing manifest, unreadable JSON, or no active provider is reported as a dependency failure (exit 2) pointing at `copilot-byok`'s guided setup; complete that setup first.
+Both scopes preserve unrelated hooks and registrations and re-run idempotently. **Dependency is one-way:** this skill's guard and installer read the machine manifest owned by `copilot-byok` (`$COPILOT_HOME/model-allowlist.json`, default `~/.copilot/model-allowlist.json`); `copilot-byok` never depends on this skill. A missing manifest, unreadable JSON, or no active provider is reported as a dependency failure (exit 2) pointing at `copilot-byok`'s guided setup; complete that setup first.
+
+**Self-migration from `llm-providers.json` (renamed 2026-12-29):** after `npx skills update`, a machine still holding only `$COPILOT_HOME/llm-providers.json` migrates automatically — this skill's installer (and the installed guard itself, on first `create_session`) renames it to `model-allowlist.json` when the new name is absent, never overwriting an existing file. No consumer-repo action is needed for the machine file. Sweep any repo-local references with `rg 'llm-providers'` and update survivors to `model-allowlist.json`; delete stale installed files under the old names (`assets/llm-providers.*`, `scripts/validate-llm-providers.py`) if an update left them behind.
 
 ## Runtime support
 
@@ -75,12 +77,12 @@ The id before `?chat=` is a session id; the id after it is a chat id from a diff
 | `prompt` | yes | The chat's first message |
 | `title` | no | Chat title, max 200 chars |
 | `relationship` | no | `currentSession` (peer chat in this session, default) or `independent` (new top-level session). Any other value (`sibling`, …) is rejected with `Invalid create_session input: relationship must be "currentSession" or "independent"` |
-| `model` | yes | Required by the installed guard (an omitted `model` is denied). Must be an available model id or name for the provider. The served set is owned by the `copilot-byok` skill's machine-level manifest at `$COPILOT_HOME/llm-providers.json` (default `~/.copilot/llm-providers.json`): `model.default` plus each active provider's `model.providers[].models[]` id. The harness-reported id wins when the two differ; the current template and machine use the provider slug `opencodego` (for example `opencodego/deepseek-v4.1-flash`) |
+| `model` | yes | Required by the installed guard (an omitted `model` is denied). Must be an available model id or name for the provider. The served set is owned by the `copilot-byok` skill's machine-level manifest at `$COPILOT_HOME/model-allowlist.json` (default `~/.copilot/model-allowlist.json`): `model.default` plus each active provider's `model.providers[].models[]` id. The harness-reported id wins when the two differ; the current template and machine use the provider slug `opencodego` (for example `opencodego/deepseek-v4.1-flash`) |
 | `workspace` | no | Folder path; must exist |
 | `worktree` | no | Boolean; requires `workspace`, and a Git folder with at least one commit |
 
 - The custom agent, reasoning effort, and skills are **not** creation parameters; set them in the chat UI afterwards, or steer the chat.
-- **Depend on `copilot-byok` for the model set.** Before passing `model`, read `$COPILOT_HOME/llm-providers.json` (owned by [`copilot-byok`](../copilot-byok/SKILL.md)); use `model.default` or an id from an **active** provider. If the manifest is missing, unreadable, or has no active provider, run `copilot-byok`'s guided `ask_user` setup procedure first, then re-run the preflight. If the user declines setup, do not call `create_session`: the guard denies it (preflight exit 2) until the manifest exists. The dependency is one-way — `copilot-byok` never depends on this skill.
+- **Depend on `copilot-byok` for the model set.** Before passing `model`, read `$COPILOT_HOME/model-allowlist.json` (owned by [`copilot-byok`](../copilot-byok/SKILL.md)); use `model.default` or an id from an **active** provider. If the manifest is missing, unreadable, or has no active provider, run `copilot-byok`'s guided `ask_user` setup procedure first, then re-run the preflight. If the user declines setup, do not call `create_session`: the guard denies it (preflight exit 2) until the manifest exists. The dependency is one-way — `copilot-byok` never depends on this skill.
 - **Always pass an explicit, served `model`.** Omitting `model` is denied by the installed guard before the request reaches the provider; a model id the target provider does not serve would fail the opening turn (`model_not_supported`, see [Pitfalls](#pitfalls)). The manifest above declares the served set: a model is accepted when its provider prefix matches an active provider id (for example `opencodego/...`) or its exact id is listed under an active provider. Use the harness-reported id (`opencodego/deepseek-v4.1-flash` is the current template/machine default); the CLI profile prefix `opencode-go-` is not a `create_session` model prefix.
 - **Agent mode is not a parameter either, but it is inherited:** a nested chat created from an Autopilot parent came up in Autopilot (observed in the Agents window UI). Mode is not exposed to any session tool, so it cannot be read or set from an agent; to run a nested chat unattended, put the parent in Autopilot first.
 - Unknown keys are **silently ignored** (no error), so a typo in an optional parameter fails quietly. Verify with `list_sessions` after creating.
@@ -126,7 +128,7 @@ A chat running on the Copilot harness can therefore show up as a native Copilot 
   "workspace": "c:/Workplace/CodeF/rea-web-api", "worktree": true }
 ```
 
-Every example carries an explicit `model`; substitute `model.default` or another id from an active provider in `$COPILOT_HOME/llm-providers.json` when it differs.
+Every example carries an explicit `model`; substitute `model.default` or another id from an active provider in `$COPILOT_HOME/model-allowlist.json` when it differs.
 
 Or state it in plain language: "Start a nested session under this one titled review-auth-flow, read-only, to review the auth flow and report findings."
 
@@ -213,8 +215,8 @@ Large tool outputs saved to a temp file: project the JSON with Python (`json.loa
 | Cannot replace or cancel | Message already running or done | Send a new steering message instead |
 | Skill did not activate | Slash command not first, or an invalid skill name | Put `/skill-name` first with the exact installed name |
 | Opening turn fails: `Execution failed: 400 The requested model is not supported.` (`errorCode: model_not_supported`) | The guard was bypassed or disabled (preflight skipped, hook removed, or guard failed open), so `create_session` ran with an omitted or unserved `model` and the first turn booted on the harness baseline model the provider rejects | This is now prevented by the installed guard, which denies the call before the request reaches the provider and names the manifest `model.default` to pass. Run the preflight and pass an explicit served model. If it still happens, "Continue WIP" (send the next prompt) is only a recovery safety net after a guard failure: the chat switches to its configured model and resumes normally |
-| Guard denies `create_session`: "has no model argument" or "not served by an active provider" | `model` was omitted, or came from an inactive/unlisted provider in `$COPILOT_HOME/llm-providers.json` | Pass the suggested `model.default` or another id from an active provider; re-run the preflight (`-Check`, then `-Apply` if needed) so the installed copy and registration are current |
-| No model manifest at `$COPILOT_HOME/llm-providers.json` | The `copilot-byok` machine manifest was never set up on this machine | Run `copilot-byok`'s guided `ask_user` setup first, then re-run `ensure-session-model-guard.ps1 -Apply` and `-Check`. Until it exists the guard denies `create_session` (preflight exit 2); do not proceed without the manifest |
+| Guard denies `create_session`: "has no model argument" or "not served by an active provider" | `model` was omitted, or came from an inactive/unlisted provider in `$COPILOT_HOME/model-allowlist.json` | Pass the suggested `model.default` or another id from an active provider; re-run the preflight (`-Check`, then `-Apply` if needed) so the installed copy and registration are current |
+| No model manifest at `$COPILOT_HOME/model-allowlist.json` | The `copilot-byok` machine manifest was never set up on this machine | Run `copilot-byok`'s guided `ask_user` setup first, then re-run `ensure-session-model-guard.ps1 -Apply` and `-Check`. Until it exists the guard denies `create_session` (preflight exit 2); do not proceed without the manifest |
 
 ## Verify
 

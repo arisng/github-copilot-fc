@@ -1,5 +1,5 @@
 {
-  "$comment": "Machine-level LLM provider and model manifest template, owned and managed by the copilot-byok skill. Copy to $COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json), or let the copilot-byok interactive setup write it. Shape mirrors the VS Code chatLanguageModels.json provider/model vocabulary with a manifest-only provider id and active flag. Credentials, request headers, and per-model settings never live here; Agent Host credentials stay in VS Code secret storage and legacy Copilot CLI profiles stay in byok-profiles.json. The model list is a curated baseline: do not add new models without explicit user confirmation.",
+  "$comment": "Machine-level model allowlist manifest template, owned and managed by the copilot-byok skill. Copy to $COPILOT_HOME/model-allowlist.json (default ~/.copilot/model-allowlist.json), or let the copilot-byok interactive setup write it. This file is the hand-picked allowlist of models a new Agent Host session may be wired to right now, defined on top of the BYOK wiring configured per harness (byok-profiles.json for Copilot CLI, chatLanguageModels.json for Agents window); it is not a catalog of every model a provider serves, and it is not 100% BYOK-scoped (hosted Copilot is a first-class entry). Shape mirrors the VS Code chatLanguageModels.json provider/model vocabulary with a manifest-only provider id and active flag. Credentials, request headers, and per-model settings never live here; Agent Host credentials stay in VS Code secret storage and legacy Copilot CLI profiles stay in byok-profiles.json. The model list is a curated baseline: do not add new models without explicit user confirmation.",
   "schemaVersion": 1,
   "model": {
     "default": "opencodego/deepseek-v4.1-flash",
@@ -29,7 +29,6 @@
         "name": "OpenCode Go",
         "vendor": "customendpoint",
         "active": true,
-        "apiType": "chat-completions",
         "url": "https://opencode.ai/zen/go/v1",
         "note": "OpenCode Go OpenAI-compatible and Anthropic-compatible gateway (VS Code provider extension slug opencodego). The key lives in the provider profile or VS Code secret storage, never here. Model ids are the bare ids the gateway serves; the manifest adds the opencodego/ prefix for addressing. Legacy Copilot CLI profile names/scopes keep the hyphenated opencode-go spelling and are a separate namespace.",
         "models": [
@@ -42,6 +41,11 @@
             "id": "opencodego/mimo-v2.6-flash",
             "name": "MiMo V2.6 Flash",
             "note": "Binary thinking toggle on by default; no configurable reasoning effort. Live audit 2026-12-26: listed and answering (healthy)."
+          },
+          {
+            "id": "opencodego/muse-ember-1.1",
+            "name": "Muse Ember 1.1",
+            "note": "Explicitly added by user request (2026-12-29); VS Code chatLanguageModels.json already configures this model (thinking level medium in Agent Host settings)."
           }
         ]
       },
@@ -50,7 +54,6 @@
         "name": "CommandCode GOAT",
         "vendor": "customendpoint",
         "active": false,
-        "apiType": "chat-completions",
         "url": "https://api.commandcode.ai/provider/v1",
         "note": "Command Code GOAT endpoint. Model ids keep their provider/model slug and :free suffixes. The key lives in the provider profile or VS Code secret storage, never here.",
         "models": [

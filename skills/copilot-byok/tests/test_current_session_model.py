@@ -14,8 +14,8 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parents[1]
 REPO = SKILL.parents[1]
 SCRIPT = SKILL / "scripts" / "current-session-model.py"
-VALIDATOR = SKILL / "scripts" / "validate-llm-providers.py"
-SCHEMA = REPO / "schemas" / "llm-providers.schema.json"
+VALIDATOR = SKILL / "scripts" / "validate-model-allowlist.py"
+SCHEMA = REPO / "schemas" / "model-allowlist.schema.json"
 
 
 def _load():
@@ -114,7 +114,7 @@ def test_validator_flags_current_session_model_missing_from_active_provider(tmp_
         "s1",
         [{"type": "session.start", "data": {"selectedModel": "commandcode-goat/tencent/hy4.1-flash"}}],
     )
-    manifest = tmp_path / "llm-providers.json"
+    manifest = tmp_path / "model-allowlist.json"
     manifest.write_text(
         json.dumps(
             {

@@ -521,7 +521,7 @@ def audit_global(home: Path) -> list[dict[str, Any]]:
                 "notes": "Copilot plugin bundle — inspect for portable skills/ before sharing",
             })
 
-    for fname in ("byok-profiles.json", "llm-providers.json"):
+    for fname in ("byok-profiles.json", "model-allowlist.json"):
         fp = copilot_dir / fname
         if safe_exists(fp):
             items.append({

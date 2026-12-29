@@ -9,7 +9,7 @@
     (errorCode: model_not_supported).
 
     This hook reads the machine manifest owned by copilot-byok
-    ($COPILOT_HOME/llm-providers.json, default ~/.copilot/llm-providers.json) and
+    ($COPILOT_HOME/model-allowlist.json, default ~/.copilot/model-allowlist.json) and
     denies create_session before the request reaches the provider when:
       - `model` is omitted,
       - the manifest is missing, unreadable, or has no active provider,
@@ -37,7 +37,7 @@ function Write-Verdict {
         } | ConvertTo-Json -Compress -Depth 3
     }
     catch {
-        $json = '{"permissionDecision":"deny","permissionDecisionReason":"create_session model guard failed while formatting its verdict. Pass an explicit model from the active provider in $COPILOT_HOME/llm-providers.json to avoid 400 model_not_supported."}'
+        $json = '{"permissionDecision":"deny","permissionDecisionReason":"create_session model guard failed while formatting its verdict. Pass an explicit model from the active provider in $COPILOT_HOME/model-allowlist.json to avoid 400 model_not_supported."}'
     }
     [Console]::Out.WriteLine($json)
     exit 0
@@ -107,9 +107,18 @@ try {
         }
     }
 
-    $manifestPath = Join-Path (Get-CopilotHome) 'llm-providers.json'
+    $manifestPath = Join-Path (Get-CopilotHome) 'model-allowlist.json'
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-        Write-Verdict 'deny' "create_session requires an explicit model, but the machine LLM provider manifest is missing at '$manifestPath'. Run copilot-byok's guided setup to write it, then pass model.default to create_session. An omitted model boots the new chat on the hosted baseline claude-sonnet-5.5 and fails with 400 model_not_supported."
+        # Self-migration: machines that only install the updated skill still
+        # hold the pre-2026-12-29 llm-providers.json. Rename it on first run.
+        $legacyPath = Join-Path (Get-CopilotHome) 'llm-providers.json'
+        if (Test-Path -LiteralPath $legacyPath -PathType Leaf) {
+            try { Move-Item -LiteralPath $legacyPath -Destination $manifestPath -ErrorAction Stop }
+            catch { }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        Write-Verdict 'deny' "create_session requires an explicit model, but the machine model allowlist manifest is missing at '$manifestPath'. Run copilot-byok's guided setup to write it, then pass model.default to create_session. An omitted model boots the new chat on the hosted baseline claude-sonnet-5.5 and fails with 400 model_not_supported."
     }
 
     $manifest = $null
@@ -198,5 +207,5 @@ try {
     Write-Verdict 'allow' "create_session model '$requested' is served by active provider '$servedBy' in $manifestPath."
 }
 catch {
-    Write-Verdict 'deny' "create_session model guard failed ($($_.Exception.Message)). Pass an explicit model from an active provider in `$COPILOT_HOME/llm-providers.json (default ~/.copilot/llm-providers.json) to avoid the 400 model_not_supported opening-turn failure."
+    Write-Verdict 'deny' "create_session model guard failed ($($_.Exception.Message)). Pass an explicit model from an active provider in `$COPILOT_HOME/model-allowlist.json (default ~/.copilot/model-allowlist.json) to avoid the 400 model_not_supported opening-turn failure."
 }

@@ -12,7 +12,7 @@ description: >-
   or Gemini CLI configs (use migrate-agent-settings), installing Marketplace
   plugins, or authoring standalone AGY skills or plugins from scratch.
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   author: arisng
 ---
 
@@ -33,7 +33,7 @@ schemas stay exact.
 | 1 | **Already shared** (no action) | Root `AGENTS.md`, skills already in `~/.agents/skills` when both tools read it |
 | 2 | **Share in place** (manifest or link) | `.agents/skills.json` → `.github/skills`; `~/.gemini/config/skills.json` → `~/.agents/skills`; `~/.copilot/skills` junction → `~/.agents/skills`; consolidating shared rules into `AGENTS.md` |
 | 3 | **Thin adapter** (single-source logic) | AGY `.agents/rules/*.md` using `@[label](path)` or concise translated frontmatter; AGY `hooks.json` wrapping the existing `.ps1`/`.sh` guard script via a stdin/stdout adapter; `.agents/agents/<name>.md`; `mcp_config.json`; `.prompt.md` → `SKILL.md` |
-| 4 | **Skip / manual review** | Copilot CLI extensions (`@github/copilot-sdk/extension`), `byok-profiles.json` / `llm-providers.json`, Canvas UI, VS Code chat settings, legacy SSE MCP servers without Streamable HTTP |
+| 4 | **Skip / manual review** | Copilot CLI extensions (`@github/copilot-sdk/extension`), `byok-profiles.json` / `model-allowlist.json`, Canvas UI, VS Code chat settings, legacy SSE MCP servers without Streamable HTTP |
 
 ## Workflow
 

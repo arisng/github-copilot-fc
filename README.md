@@ -41,8 +41,8 @@ This repository exists to:
 | `hooks/` | Agent hook configurations: one directory per hook with manifest and companion scripts. |
 | `instructions/` | Reusable instruction files (`*.instructions.md`). |
 | `plugins/` | Intentionally empty — reserved for the plugin rebuild (see below). |
-| `schemas/` | JSON Schemas for plugins (`plugin.schema.json`), marketplaces, skills, and the LLM provider manifest. |
-| `skills/copilot-byok/` | Owner of the machine-level LLM provider manifest (`$COPILOT_HOME/llm-providers.json`), its schema (`schemas/llm-providers.schema.json`), template (`assets/llm-providers.template.json`), and validator (`scripts/validate-llm-providers.py`). |
+| `schemas/` | JSON Schemas for plugins (`plugin.schema.json`), marketplaces, skills, and the model allowlist manifest. |
+| `skills/copilot-byok/` | Owner of the machine-level model allowlist manifest (`$COPILOT_HOME/model-allowlist.json`), its schema (`schemas/model-allowlist.schema.json`), template (`assets/model-allowlist.template.json`), and validator (`scripts/validate-model-allowlist.py`). |
 | `scripts/workspace/` | The lint suite: `workspace-check.ps1` plus consistency, manifest, supply-chain, and catalog checks. |
 | `skills/` | ~50 public skills — see [`skills/README.md`](skills/README.md) for authoring conventions. |
 | `tools/` | Cross-runtime tools inventory (`inventory.yaml`) with generated drift reports. |

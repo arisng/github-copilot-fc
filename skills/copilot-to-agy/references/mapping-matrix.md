@@ -284,7 +284,7 @@ Drop `type`, `timeout`, `trust`, `alwaysAllow`, `tools`.
 Do not attempt to auto-convert these — list them in Step 2 & Step 4 with a
 one-line note:
 
-- Copilot BYOK manifests (`~/.copilot/byok-profiles.json`, `llm-providers.json`)
+- Copilot BYOK manifests (`~/.copilot/byok-profiles.json`, `model-allowlist.json`)
 - Copilot CLI extensions (`@github/copilot-sdk/extension`, canvas UIs)
 - Copilot hooks targeting Copilot-only tools or event payloads (e.g.
   `create_session`)

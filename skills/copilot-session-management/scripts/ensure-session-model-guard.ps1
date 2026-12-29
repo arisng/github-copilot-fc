@@ -16,7 +16,7 @@
                           command pwsh -NoProfile -File .github/hooks/create-session-model-guard.ps1.
 
     The guard reads the machine manifest owned by copilot-byok at
-    $COPILOT_HOME/llm-providers.json. When that manifest is missing, unreadable,
+    $COPILOT_HOME/model-allowlist.json. When that manifest is missing, unreadable,
     or has no active provider this script reports the dependency and points at
     copilot-byok's guided setup, and exits 2 (an explicit dependency failure).
     -Apply still installs/refreshes the files before reporting that dependency.
@@ -100,7 +100,16 @@ else {
 }
 
 $copilotHome = Get-CopilotHome
-$manifestPath = Join-Path $copilotHome 'llm-providers.json'
+$manifestPath = Join-Path $copilotHome 'model-allowlist.json'
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    # Self-migration: rename the pre-2026-12-29 llm-providers.json on first run
+    # of the updated installer, so install-only upgrades keep working.
+    $legacyManifestPath = Join-Path $copilotHome 'llm-providers.json'
+    if (Test-Path -LiteralPath $legacyManifestPath -PathType Leaf) {
+        try { Move-Item -LiteralPath $legacyManifestPath -Destination $manifestPath -ErrorAction Stop }
+        catch { }
+    }
+}
 
 if ($scopeNorm -eq 'repo') {
     $targetDir = Join-Path (Join-Path $repoRootPath '.github') 'hooks'
@@ -186,7 +195,7 @@ function Get-ManifestDependency {
         return @{
             Ok      = $false
             Default = ''
-            Message = "$prefix ERROR machine LLM provider manifest missing at $Path - run copilot-byok's guided setup to create llm-providers.json, then re-run this script"
+            Message = "$prefix ERROR machine model allowlist manifest missing at $Path - run copilot-byok's guided setup to create model-allowlist.json, then re-run this script"
         }
     }
     $manifest = $null
@@ -197,14 +206,14 @@ function Get-ManifestDependency {
         return @{
             Ok      = $false
             Default = ''
-            Message = "$prefix ERROR machine LLM provider manifest at $Path is not valid JSON ($($_.Exception.Message)) - run copilot-byok's guided setup to repair llm-providers.json, then re-run this script"
+            Message = "$prefix ERROR machine model allowlist manifest at $Path is not valid JSON ($($_.Exception.Message)) - run copilot-byok's guided setup to repair model-allowlist.json, then re-run this script"
         }
     }
     if ($manifest -isnot [System.Collections.IDictionary]) {
         return @{
             Ok      = $false
             Default = ''
-            Message = "$prefix ERROR machine LLM provider manifest at $Path must contain a JSON object - run copilot-byok's guided setup to repair llm-providers.json, then re-run this script"
+            Message = "$prefix ERROR machine model allowlist manifest at $Path must contain a JSON object - run copilot-byok's guided setup to repair model-allowlist.json, then re-run this script"
         }
     }
     $modelSection = Get-Prop -Object $manifest -Names @('model')
@@ -226,7 +235,7 @@ function Get-ManifestDependency {
         return @{
             Ok      = $false
             Default = ''
-            Message = "$prefix ERROR machine LLM provider manifest at $Path declares no active provider - run copilot-byok's guided setup to activate one, then re-run this script"
+            Message = "$prefix ERROR machine model allowlist manifest at $Path declares no active provider - run copilot-byok's guided setup to activate one, then re-run this script"
         }
     }
     $default = "$(Get-Prop -Object $modelSection -Names @('default'))".Trim()

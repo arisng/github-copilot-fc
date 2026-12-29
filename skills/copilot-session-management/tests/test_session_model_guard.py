@@ -1,7 +1,7 @@
 """Tests for the create_session model guard and its installer.
 
 assets/create-session-model-guard.ps1 is the canonical preToolUse guard: it
-reads the machine manifest owned by copilot-byok ($COPILOT_HOME/llm-providers.json)
+reads the machine manifest owned by copilot-byok ($COPILOT_HOME/model-allowlist.json)
 and denies create_session when model is omitted or not served by an active
 provider. scripts/ensure-session-model-guard.ps1 installs/repairs the guard in
 Machine (default) or Repo scope.
@@ -70,7 +70,7 @@ def home(tmp_path: Path) -> Path:
 
 def write_manifest(copilot_home: Path, manifest: dict | None) -> None:
     copilot_home.mkdir(parents=True, exist_ok=True)
-    path = copilot_home / "llm-providers.json"
+    path = copilot_home / "model-allowlist.json"
     if manifest is None:
         if path.exists():
             path.unlink()
@@ -155,6 +155,31 @@ def our_entries(entries: list[dict]) -> list[dict]:
         if isinstance(entry, dict)
         and "create-session-model-guard.ps1" in str(entry.get("powershell", ""))
     ]
+
+
+def test_guard_migrates_legacy_llm_providers_json(pwsh_exe: str, tmp_path: Path) -> None:
+    """A machine that only installs the updated skill self-migrates on first
+    create_session: the guard renames llm-providers.json -> model-allowlist.json."""
+    copilot_home = tmp_path / "legacy-home"
+    copilot_home.mkdir()
+    (copilot_home / "llm-providers.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    _, verdict = run_guard(
+        pwsh_exe, copilot_home, create_payload("opencodego/deepseek-v4.1-flash")
+    )
+    assert verdict is not None
+    assert verdict["permissionDecision"] == "allow"
+    assert (copilot_home / "model-allowlist.json").is_file()
+    assert not (copilot_home / "llm-providers.json").exists()
+
+
+def test_installer_migrates_legacy_llm_providers_json(pwsh_exe: str, tmp_path: Path) -> None:
+    copilot_home = tmp_path / "legacy-installer-home"
+    copilot_home.mkdir()
+    (copilot_home / "llm-providers.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    proc = run_installer(pwsh_exe, copilot_home, tmp_path, "-Apply")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert (copilot_home / "model-allowlist.json").is_file()
+    assert not (copilot_home / "llm-providers.json").exists()
 
 
 # --- the guard -----------------------------------------------------------------
@@ -287,7 +312,7 @@ def test_guard_denies_when_manifest_has_no_active_provider(
 def test_guard_denies_unreadable_manifest_json(pwsh_exe: str, tmp_path: Path) -> None:
     bad_home = tmp_path / "bad-home"
     bad_home.mkdir()
-    (bad_home / "llm-providers.json").write_text("{not json", encoding="utf-8")
+    (bad_home / "model-allowlist.json").write_text("{not json", encoding="utf-8")
     _, verdict = run_guard(pwsh_exe, bad_home, create_payload("opencodego/deepseek-v4.1-flash"))
     assert verdict is not None
     assert verdict["permissionDecision"] == "deny"
@@ -561,7 +586,7 @@ def test_manifest_without_active_provider_exits_2(pwsh_exe: str, home: Path, tmp
 def test_unreadable_manifest_exits_2(pwsh_exe: str, tmp_path: Path) -> None:
     bad_home = tmp_path / "bad-home"
     bad_home.mkdir()
-    (bad_home / "llm-providers.json").write_text("{not json", encoding="utf-8")
+    (bad_home / "model-allowlist.json").write_text("{not json", encoding="utf-8")
     check = run_installer(pwsh_exe, bad_home, tmp_path, "-Check")
     assert check.returncode == 2, check.stdout + check.stderr
     assert "not valid JSON" in check.stdout
