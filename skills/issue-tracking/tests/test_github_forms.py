@@ -220,8 +220,8 @@ def test_wire_pr_body_guard_and_ac_enforcement(pwsh_exe: str, repo: Path) -> Non
     assert allow is None
 
 
-def test_init_apply_wires_both_github_guards(pwsh_exe: str, repo: Path) -> None:
-    # Bootstrap writes a fresh manifest and installs filing + PR-body guards.
+def test_init_apply_wires_all_github_guards(pwsh_exe: str, repo: Path) -> None:
+    # Bootstrap writes a fresh manifest and installs all three github guards.
     fresh = repo.parent / "fresh"
     fresh.mkdir()
     out = run_script(
@@ -232,3 +232,4 @@ def test_init_apply_wires_both_github_guards(pwsh_exe: str, repo: Path) -> None:
     assert out.returncode == 0, out.stdout + out.stderr
     assert "wire-filing-guard: INSTALLED" in out.stdout
     assert "wire-pr-body-guard: INSTALLED" in out.stdout
+    assert "wire-body-format-guard: INSTALLED" in out.stdout

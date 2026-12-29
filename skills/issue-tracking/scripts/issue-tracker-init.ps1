@@ -61,8 +61,9 @@
                name or a date-token template ({yyyy}, {yyMM}, {yy}, {MM}, {M}) such
                as 'Milestone {yyMM}'. github only; a -Force rewrite carries the
                persisted value over. For tracker github, -Apply also wires the
-               filing guard (wire-filing-guard.ps1 -Apply) into the repo's
-               .github/hooks/.
+               filing, PR-body and body-format guards (wire-filing-guard.ps1,
+               wire-pr-body-guard.ps1, wire-body-format-guard.ps1 -Apply) into
+               the repo's .github/hooks/.
 
     Schema ownership and the bootstrap flow (interactive vs autopilot inference)
     live in this skill's SKILL.md step 0 and references/manifest-schema.md.
@@ -1003,6 +1004,18 @@ if (Test-Path -LiteralPath $prBodyWireScript) {
     & pwsh -NoProfile -File $prBodyWireScript -Apply
     if ($LASTEXITCODE -ne 0) {
         "issue-tracker-init: PR-body guard wiring failed (exit $LASTEXITCODE) - fix the hook before publishing pull requests"
+        exit 1
+    }
+}
+
+# First-use contract (github tracker): the body-format guard keeps an issue
+# body's markdown line structure (refuses a PowerShell line-array round-trip
+# that would join every line with $OFS).
+$bodyFormatWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-body-format-guard.ps1'
+if (Test-Path -LiteralPath $bodyFormatWireScript) {
+    & pwsh -NoProfile -File $bodyFormatWireScript -Apply
+    if ($LASTEXITCODE -ne 0) {
+        "issue-tracker-init: body-format guard wiring failed (exit $LASTEXITCODE) - fix the hook before editing issues"
         exit 1
     }
 }

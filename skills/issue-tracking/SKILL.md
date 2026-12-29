@@ -16,7 +16,7 @@ description: >
   store files or GitHub Issue Forms), or set up a tracker manifest. Routes
   GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.5.0
+  version: 3.6.0
   author: arisng
 ---
 
@@ -79,13 +79,13 @@ availability table is [references/tracker-matrix.md](references/tracker-matrix.m
 [references/pipeline.md](references/pipeline.md) for which script owns each stage.
 
 **Filing guards (github tracker, every run):**
-[filing-contract.md](references/filing-contract.md) requires a native parent and
-the active milestone; [issue-templates.md](references/issue-templates.md)
-requires `gh issue create` to mirror a shipped Issue Form and keeps the issue
-body's checklist as the single status surface (no PR-body criteria restatement).
-Prove the wiring with `wire-filing-guard.ps1 -Check` and
-`wire-pr-body-guard.ps1 -Check` — `MISSING`/`STALE` (e.g. after `npx skills
-update issue-tracking`) → `-Apply`. `issue-tracker-init.ps1 -Apply` wires both.
+[filing-contract.md](references/filing-contract.md) requires a native parent and the active milestone;
+[issue-templates.md](references/issue-templates.md) requires `gh issue create` to mirror a shipped
+Issue Form, keeps the issue body's checklist the single status surface (no PR-body criteria), and
+keeps the body's markdown line structure (a PowerShell line-array round-trip collapses it via `$OFS`).
+Prove the wiring with `wire-filing-guard.ps1 -Check`, `wire-pr-body-guard.ps1 -Check` and
+`wire-body-format-guard.ps1 -Check` — `MISSING`/`STALE` (e.g. after `npx skills update issue-tracking`)
+→ `-Apply`; `issue-tracker-init.ps1 -Apply` wires all three.
 
 **Manifest missing** → bootstrap it now (first use in any repo):
 
@@ -118,7 +118,7 @@ update issue-tracking`) → `-Apply`. `issue-tracker-init.ps1 -Apply` wires both
    drift check); `-Check` verifies the wiring offline. A repo that uses this
    skill for the first time is not bootstrapped until that wiring is in place.
 
-**Done:** manifest present, tracker route chosen, the filing guard wired and verified (`wire-filing-guard.ps1 -Check`, `github`), and (for `github` with
+**Done:** manifest present, tracker route chosen, the github guards wired and verified (`wire-filing-guard.ps1 -Check`, `wire-pr-body-guard.ps1 -Check`, `wire-body-format-guard.ps1 -Check`), and (for `github` with
 `treeSource: github`) the drift-prevention pre-push guard wired and verified.
 For `azure-devops` (and any tracker other than `local-markdown` /
 `github`-with-`treeSource: github`), the workflow below does not apply until

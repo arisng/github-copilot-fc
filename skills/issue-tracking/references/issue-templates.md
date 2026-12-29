@@ -162,6 +162,13 @@ recorded and ticked there. `pr-body-acceptance-criteria-guard.ps1`, installed by
 `gh pr create` / `gh pr edit` whose body carries an acceptance-criteria
 heading.
 
+An issue body edit must also keep its line structure.
+`issue-body-format-guard.ps1`, installed by `wire-body-format-guard.ps1` (and by
+`issue-tracker-init.ps1 -Apply`), denies `gh issue create` / `gh issue edit`
+whose body arrives collapsed onto one line — for example a PowerShell line array
+passed bare to `[IO.File]::WriteAllText` or interpolated into `--body`, which
+joins the lines with `$OFS` — and names the explicit `-join` fix.
+
 ## Template format
 
 ```markdown

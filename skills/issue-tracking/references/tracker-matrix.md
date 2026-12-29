@@ -46,6 +46,7 @@ five of the seven scripts run without one at all (see
 | Template conformance gate (`issue-template.ps1 -Check`, `issue-filing-guard.ps1`) | yes — `TEMPLATE` errors via `issue-tree.ps1` | yes — title prefix + required `## <label>` sections on `gh issue create` when the body is knowable | **n/a** |
 | Acceptance-criteria gate (written checklist item) | yes — `checklistSections` items while the status is live (every non-settled value) | yes — every `## Acceptance criteria` heading in a draft issue body needs a written item | **n/a** |
 | PR-body acceptance-criteria guard (`pr-body-acceptance-criteria-guard.ps1`) | **n/a** — no PR workflow | yes — preToolUse hook wired by `wire-pr-body-guard.ps1` | **n/a** |
+| Issue-body format guard (`issue-body-format-guard.ps1`: line-structured markdown on `gh issue create` / `gh issue edit`) | **n/a** — no `gh issue` workflow | yes — preToolUse hook wired by `wire-body-format-guard.ps1` | **n/a** |
 | Shared-contract field gate (`milestone`/`development`/`relationships` shapes, relationship targets) | yes | **n/a** | **n/a** |
 | Frontmatter contract (required core fields, `id` = filename, enums) | yes | **n/a** | **n/a** |
 | `created` must be `YYYY-MM-DD` | yes | **n/a** | **n/a** |
