@@ -16,7 +16,7 @@ description: >
   store files or GitHub Issue Forms), or set up a tracker manifest. Routes
   GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.7.0
+  version: 3.7.1
   author: arisng
 ---
 

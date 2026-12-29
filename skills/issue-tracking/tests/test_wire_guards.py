@@ -10,6 +10,7 @@ detected (MISSING or STALE) and applied without naming each guard.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -205,3 +206,17 @@ def test_missing_manifest_and_mode_validation(pwsh_exe: str, tmp_path: Path) -> 
     assert both.returncode == 2
     neither = run_script(pwsh_exe, "wire-guards.ps1", [], empty)
     assert neither.returncode == 2
+
+
+def test_aggregator_lists_every_github_guard_wire_script() -> None:
+    source = (SCRIPTS / "wire-guards.ps1").read_text(encoding="utf-8")
+    match = re.search(r"\$guards\s*=\s*@\((?P<body>.*?)\)", source, re.S)
+    assert match is not None
+    listed = set(re.findall(r"'([^']+\.ps1)'", match.group("body")))
+    # wire-drift-guard.ps1 owns the pre-push block (different contract: no -RepoRoot).
+    guard_wires = {
+        path.name
+        for path in SCRIPTS.glob("wire-*-guard.ps1")
+        if path.name != "wire-drift-guard.ps1"
+    }
+    assert listed == guard_wires
