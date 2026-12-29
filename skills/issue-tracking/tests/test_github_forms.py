@@ -233,3 +233,4 @@ def test_init_apply_wires_all_github_guards(pwsh_exe: str, repo: Path) -> None:
     assert "wire-filing-guard: INSTALLED" in out.stdout
     assert "wire-pr-body-guard: INSTALLED" in out.stdout
     assert "wire-body-format-guard: INSTALLED" in out.stdout
+    assert "wire-guards: OK all 3 github guard(s)" in out.stdout

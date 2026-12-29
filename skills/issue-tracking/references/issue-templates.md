@@ -169,6 +169,10 @@ whose body arrives collapsed onto one line — for example a PowerShell line arr
 passed bare to `[IO.File]::WriteAllText` or interpolated into `--body`, which
 joins the lines with `$OFS` — and names the explicit `-join` fix.
 
+All three github guards share one upgrade check: `wire-guards.ps1 -Check`
+reports `MISSING`/`STALE` across them and `wire-guards.ps1 -Apply` refreshes
+every wired copy and registration.
+
 ## Template format
 
 ```markdown

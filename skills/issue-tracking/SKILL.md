@@ -16,7 +16,7 @@ description: >
   store files or GitHub Issue Forms), or set up a tracker manifest. Routes
   GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.6.0
+  version: 3.7.0
   author: arisng
 ---
 
@@ -83,9 +83,9 @@ availability table is [references/tracker-matrix.md](references/tracker-matrix.m
 [issue-templates.md](references/issue-templates.md) requires `gh issue create` to mirror a shipped
 Issue Form, keeps the issue body's checklist the single status surface (no PR-body criteria), and
 keeps the body's markdown line structure (a PowerShell line-array round-trip collapses it via `$OFS`).
-Prove the wiring with `wire-filing-guard.ps1 -Check`, `wire-pr-body-guard.ps1 -Check` and
-`wire-body-format-guard.ps1 -Check` — `MISSING`/`STALE` (e.g. after `npx skills update issue-tracking`)
-→ `-Apply`; `issue-tracker-init.ps1 -Apply` wires all three.
+Prove every github guard is wired with `wire-guards.ps1 -Check` (it runs each guard's `wire-*.ps1 -Check`);
+`MISSING`/`STALE` (e.g. after `npx skills update issue-tracking`) → `wire-guards.ps1 -Apply`.
+`issue-tracker-init.ps1 -Apply` wires all three on first setup.
 
 **Manifest missing** → bootstrap it now (first use in any repo):
 
@@ -118,7 +118,7 @@ Prove the wiring with `wire-filing-guard.ps1 -Check`, `wire-pr-body-guard.ps1 -C
    drift check); `-Check` verifies the wiring offline. A repo that uses this
    skill for the first time is not bootstrapped until that wiring is in place.
 
-**Done:** manifest present, tracker route chosen, the github guards wired and verified (`wire-filing-guard.ps1 -Check`, `wire-pr-body-guard.ps1 -Check`, `wire-body-format-guard.ps1 -Check`), and (for `github` with
+**Done:** manifest present, tracker route chosen, the github guards wired and verified (`wire-guards.ps1 -Check`), and (for `github` with
 `treeSource: github`) the drift-prevention pre-push guard wired and verified.
 For `azure-devops` (and any tracker other than `local-markdown` /
 `github`-with-`treeSource: github`), the workflow below does not apply until

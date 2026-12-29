@@ -61,9 +61,8 @@
                name or a date-token template ({yyyy}, {yyMM}, {yy}, {MM}, {M}) such
                as 'Milestone {yyMM}'. github only; a -Force rewrite carries the
                persisted value over. For tracker github, -Apply also wires the
-               filing, PR-body and body-format guards (wire-filing-guard.ps1,
-               wire-pr-body-guard.ps1, wire-body-format-guard.ps1 -Apply) into
-               the repo's .github/hooks/.
+               github guards via wire-guards.ps1 -Apply (filing, PR-body and
+               body-format) into the repo's .github/hooks/.
 
     Schema ownership and the bootstrap flow (interactive vs autopilot inference)
     live in this skill's SKILL.md step 0 and references/manifest-schema.md.
@@ -985,37 +984,15 @@ if (Test-Path -LiteralPath $wireScript) {
     }
 }
 
-# First-use contract (github tracker): the filing guard (references/filing-contract.md)
-# is wired with the manifest so a newly bootstrapped repo is enforced from its
-# first issue. The guard SKIPs cleanly for other trackers.
-$filingWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-filing-guard.ps1'
-if (Test-Path -LiteralPath $filingWireScript) {
-    & pwsh -NoProfile -File $filingWireScript -Apply
+# First-use contract (github tracker): every github preToolUse guard (filing
+# contract, PR-body acceptance criteria, issue-body format) is wired with the
+# manifest so a newly bootstrapped repo is enforced from its first issue. The
+# guards SKIP cleanly for other trackers.
+$guardsWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-guards.ps1'
+if (Test-Path -LiteralPath $guardsWireScript) {
+    & pwsh -NoProfile -File $guardsWireScript -Apply
     if ($LASTEXITCODE -ne 0) {
-        "issue-tracker-init: filing-guard wiring failed (exit $LASTEXITCODE) - fix the hook before filing issues"
-        exit 1
-    }
-}
-
-# First-use contract (github tracker): the PR-body acceptance-criteria guard
-# keeps the issue body's checklist as the single record of criterion status.
-$prBodyWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-pr-body-guard.ps1'
-if (Test-Path -LiteralPath $prBodyWireScript) {
-    & pwsh -NoProfile -File $prBodyWireScript -Apply
-    if ($LASTEXITCODE -ne 0) {
-        "issue-tracker-init: PR-body guard wiring failed (exit $LASTEXITCODE) - fix the hook before publishing pull requests"
-        exit 1
-    }
-}
-
-# First-use contract (github tracker): the body-format guard keeps an issue
-# body's markdown line structure (refuses a PowerShell line-array round-trip
-# that would join every line with $OFS).
-$bodyFormatWireScript = Join-Path -Path $PSScriptRoot -ChildPath 'wire-body-format-guard.ps1'
-if (Test-Path -LiteralPath $bodyFormatWireScript) {
-    & pwsh -NoProfile -File $bodyFormatWireScript -Apply
-    if ($LASTEXITCODE -ne 0) {
-        "issue-tracker-init: body-format guard wiring failed (exit $LASTEXITCODE) - fix the hook before editing issues"
+        "issue-tracker-init: guard wiring failed (exit $LASTEXITCODE) - fix the hook before editing issues"
         exit 1
     }
 }

@@ -68,13 +68,15 @@ registration. `-Check` is the offline proof:
 ## Lifecycle — first setup and upgrades
 
 - **First setup:** `issue-tracker-init.ps1 -Apply` writes the manifest and calls
-  `wire-filing-guard.ps1 -Apply` for tracker `github`; declare the milestone with
+  `wire-guards.ps1 -Apply` for tracker `github` (every github preToolUse guard:
+  filing, PR-body, body-format); declare the milestone with
   `-ActiveMilestone '<name or template>'`. The bootstrap is not done until
-  `wire-filing-guard.ps1 -Check` reports `OK`.
+  `wire-guards.ps1 -Check` reports `OK`.
 - **Existing repo after a skill upgrade:** the installed skill copy refreshed by
-  `npx skills update issue-tracking` is what `-Check` compares against, so the
-  next skill run reports `STALE` until `wire-filing-guard.ps1 -Apply` refreshes
-  the repo copy. Run `-Check` on every run.
+  `npx skills update issue-tracking` is what `-Check` compares against, so a new
+  guard reports `MISSING` and a changed guard reports `STALE` until
+  `wire-guards.ps1 -Apply` refreshes the repo copies. Run
+  `wire-guards.ps1 -Check` on every run.
 - **Non-github trackers:** `wire-filing-guard.ps1` SKIPs cleanly and the guard
   allows every call; the contract is a GitHub filing rule.
 
