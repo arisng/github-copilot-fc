@@ -5,9 +5,9 @@ if ! command -v pwsh >/dev/null 2>&1; then
   echo "pre-push: pwsh not found on PATH - skipping checks" >&2
   exit 0
 fi
-# Banner first: the gate takes 3-6 minutes (pytest ~255 s + Pester ~60 s
-# dominate, measured 2026-12-06), and a silent wait reads as a failed/hung push.
-echo "pre-push: running workspace check (3-6 min expected; slow is normal, [FAIL] below is the real error)" >&2
+# Banner first: the gate takes about 2-3 minutes (pytest and Pester each ~1 min
+# dominate, measured 2026-12-29), and a silent wait reads as a failed/hung push.
+echo "pre-push: running workspace check (~2-3 min expected; slow is normal, [FAIL] below is the real error)" >&2
 # Git exports GIT_DIR for hooks in linked worktrees. Drop repo-locator vars so
 # nested git fixtures in pytest/Pester discover their own temporary repos
 # instead of committing/checking out against the outer repository.

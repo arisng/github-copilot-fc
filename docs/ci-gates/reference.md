@@ -30,7 +30,7 @@ the push deliberately skips.
 | Mode | Switch | Invoked by | Checks run |
 |---|---|---|---|
 | Quick | `-Quick` | `task lint`, `.githooks/pre-commit` | Markdown lint, Consistency, PowerShell lint, Issue tree, Skill version bump |
-| Push | `-SkipAdvisoryWaza` | `.githooks/pre-push` (prints a banner first, then runs) | full suite minus advisory `waza check`; **3–6 min**, pytest and Pester dominate |
+| Push | `-SkipAdvisoryWaza` | `.githooks/pre-push` (prints a banner first, then runs) | full suite minus advisory `waza check`; **~2–3 min** with pytest `-n auto` and Pester dominating |
 | Full | (none) | `task check` (and `task` with no args), CI | full suite |
 
 ## Boundary matrix
@@ -174,14 +174,14 @@ Deliberately unwired, by standing policy:
 ## Observed durations
 
 One Windows development machine, warm caches. Informational only — not a
-contract. The second row is the current measurement (2026-12-06) and supersedes
-the first (2026-11-21); the growth is the skill test suites, which dominate.
+contract. Pytest runs `-n auto` (pytest-xdist), so the skill test suites no
+longer dominate the push gate; Pester is the remaining floor.
 
 | Mode | Wall clock |
 |---|---|
 | Quick | ~11 s |
-| Push | **3–6 min** before 2026-12-23 (measured 278 s and 329 s on 2026-12-06; pytest ~255 s + Pester ~60 s dominated). Pytest now runs `-n auto` (pytest-xdist; trial-verified, 634 passed in 47 s), so the pytest share drops to well under a minute and Pester is the remaining floor |
-| Full | ~103 s (2026-11-21 baseline; superseded by the Push row above — the same test suites run in both) |
+| Push | **~2–3 min** (measured 123 s and 140 s on 2026-12-29; pytest ~50 s + Pester ~55–65 s dominated). Serial pytest before 2026-12-23 pushed this to 3–6 min (measured 278 s and 329 s on 2026-12-06; pytest ~255 s + Pester ~60 s) |
+| Full | same as Push plus the advisory `waza check` |
 
 ## Related references
 

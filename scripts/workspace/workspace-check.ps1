@@ -105,7 +105,7 @@
        A missing fixture is what preflight WARNs about; drift is invisible to
        preflight, so a changed source silently left the eval testing stale
        copies (retro 2026-12-23). Refresh a fixture by copying the source.
-    14. Skill tests - `python3 -m pytest skills -q`: the pytest suites under
+    14. Skill tests - `python3 -m pytest skills -q -n auto`: the pytest suites under
        skills/*/tests (regression tests for skill scripts). Wired here so a red
        suite blocks the push instead of sitting unwired behind `task test`.
     15. Skill tests (Pester) - Invoke-Pester over skills/ and scripts/
@@ -752,7 +752,7 @@ function Invoke-SkillTests {
         $traceLines = @($lines | Where-Object { $_ -match '^[A-Za-z]:[\\/].*:\d+:' } | Select-Object -First 3)
         $detail = (@($failedNames) + @($traceLines) | Where-Object { $_ }) -join ' | '
         if (-not $detail) { $detail = $summary }
-        return @{ Status = 'FAIL'; Detail = "skill tests failed - run: python3 -m pytest skills -q ($detail); install with python3 -m pip install pytest if the module is missing" }
+        return @{ Status = 'FAIL'; Detail = "skill tests failed - run: python3 -m pytest skills -q --tb=line -n auto ($detail); install with python3 -m pip install pytest pytest-xdist if the module is missing" }
     }
     return @{ Status = 'PASS'; Detail = "skill tests pass - $summary" }
 }

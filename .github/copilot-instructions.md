@@ -6,7 +6,7 @@ This repository (`arisng/github-copilot-fc`, origin of this clone) is a **GitHub
 
 Key facts:
 
-- The gate is the lint suite in `scripts/workspace/`, run through `task check`, the git hooks, and the `ci` GitHub Actions workflow (`.github/workflows/ci.yml` — the backstop for clones that never ran `task hooks:install`). **`git push` runs that suite via `.githooks/pre-push` — expect 3–6 min of quiet before output appears (pytest ~255 s and Pester ~60 s dominate); slow is the gate working, not a hang or failure.**
+- The gate is the lint suite in `scripts/workspace/`, run through `task check`, the git hooks, and the `ci` GitHub Actions workflow (`.github/workflows/ci.yml` — the backstop for clones that never ran `task hooks:install`). **`git push` runs that suite via `.githooks/pre-push` — expect ~2–3 min of quiet before output appears (pytest and Pester each ~1 min dominate); slow is the gate working, not a hang or failure.**
 - Severity policy everywhere: **WARN = ratchet-pending** (legacy backlog, does not block) and **FAIL = structural rule that is green today**. Never introduce a new FAIL, and do not add new WARNs either — the ratchet is shrink-only.
 - Skills are distributed with the Skills CLI: `npx skills add arisng/github-copilot-fc`.
 - Artifacts are authored in their source folders (`agents/`, `instructions/`, `hooks/`, `skills/`, `canvas/`) and discovered from `.github/` or copied deliberately.
@@ -47,7 +47,7 @@ Key facts:
 
 - The `description` is a **router**: partition on the real discriminator with explicit `USE FOR:` and `DO NOT USE FOR:` clauses. Sibling skills must claim each other's exclusions (for example `diataxis` vs `diataxis-categorizer`).
 - `metadata.version` (semver) is **required for user-level skills** and optional for repo-level skills in `schemas/skill.schema.json`; every skill published from this workspace still declares it (the catalog and `npx skills update` compare it). Descriptions are 10–1024 chars and the frontmatter rejects unknown top-level keys.
-- Keep the SKILL.md body at **500 lines or fewer**; push rare detail into `references/` and point to it with an explicit relative path — never say "search the skill directory".
+- Keep the SKILL.md body at **500 lines or fewer**; push rare detail into `references/` and point to it with an explicit relative path — never say "search the skill directory". The consistency engine counts the final split element too (a trailing newline counts as a line) and only WARNs over 500, which `-Quick` still passes: a skill at the ceiling (for example `issue-tracking`, exactly 500) must keep edits line-neutral or move detail to `references/`, and you must read the consistency WARN list.
 - Declare `metadata.status` as `candidate` or `stable` (`stable` is assumed when omitted).
 - The catalog table between `<!-- SKILLS-CATALOG:BEGIN -->` and `<!-- SKILLS-CATALOG:END -->` markers in `skills/README.md` is generated; regenerate with `task skills:catalog` after any skill add or frontmatter change.
 - Distribution: `npx skills add arisng/github-copilot-fc` (all), `-s <skill>` (one), `-l` (list), and `npx skills update` to refresh installed copies.
@@ -137,7 +137,7 @@ matrix in [docs/ci-gates/reference.md](../docs/ci-gates/reference.md):
 6. **Pin parity** — installed `waza` and `d2` vs the version the docs claim and CI pins.
 7. **waza check** — advisory skill-quality report; never blocking.
 8. **Eval preflight** — `waza preflight` over every `evals/*/eval.yaml` (offline only).
-9. **Skill tests** — `python3 -m pytest skills -q`, in the hermetic environment `skills/conftest.py` installs.
+9. **Skill tests** — `python3 -m pytest skills -q -n auto`, in the hermetic environment `skills/conftest.py` installs.
 10. **Skill tests (Pester)** — `Invoke-Pester` over `skills/` and `scripts/`.
 
 `-Quick` runs checks 1–5 (markdown, consistency, PowerShell lint, version bump, supply chain). Exit is
@@ -165,7 +165,7 @@ Add `--schema schemas/skill.schema.json` when running from outside the repo root
 ```text
 task lint            # quick lint (pre-commit gate)
 task check           # full suite (the CI gate); `task` with no args = check
-task test            # python3 -m pytest skills -q
+task test            # python3 -m pytest skills -q -n auto
 task issues:index    # regenerate .issues/index.md
 task skills:catalog  # regenerate the skills catalog in skills/README.md
 ```
@@ -186,11 +186,11 @@ approved types are `agent`, `build`, `chore`, `copilot`, `devtool`, `docs`,
 |---|---|---|
 | `pre-commit` | `workspace-check.ps1 -Quick` | ~8 s |
 | `commit-msg` | `scripts/workspace/check-commit-message.ps1` — validates `type(scope)` against the constitution | <1 s |
-| `pre-push` | `workspace-check.ps1 -SkipAdvisoryWaza` | 3–6 min (~255 s pytest + ~60 s Pester dominate) |
+| `pre-push` | `workspace-check.ps1 -SkipAdvisoryWaza` | ~2–3 min (~1 min pytest with `-n auto` + ~1 min Pester dominate) |
 
 `.github/workflows/ci.yml` runs the complete `task check` on every push/PR. All three hooks skip cleanly when `pwsh` is missing so a clone without PowerShell is never bricked.
 
-**Checking before you commit:** run `task lint` (the pre-commit subset, ~8 s). Never pre-run the test suites — the pre-push hook runs `pytest` and `Pester` on the tree you are pushing, so a manual `pytest skills` or `task check` duplicates the most expensive part of the gate (measured 429 s across one push, 2026-12-07). Run a single skill's suite while iterating on that skill (`python3 -m pytest skills/<name>/tests -q`); run the full suite by hand only to debug a pre-push failure, or when you want the advisory waza check the push deliberately skips.
+**Checking before you commit:** run `task lint` (the pre-commit subset, ~8 s). Never pre-run the test suites — the pre-push hook runs `pytest` and `Pester` on the tree you are pushing, so a manual `pytest skills` or `task check` duplicates the most expensive part of the gate. Run a single skill's suite while iterating on that skill (`python3 -m pytest skills/<name>/tests -q -n auto` — `-n auto` matches the gate's pytest-xdist run and avoids a several-minute serial wait on PowerShell subprocess spawns); run the full suite by hand only to debug a pre-push failure, or when you want the advisory waza check the push deliberately skips.
 
 **Cross-platform test changes:** fixtures that read differently on Linux (paths, sqlite, git identity) get one more local lane — `task check:linux` runs the Pester suites in a Docker ubuntu container, the ubuntu-latest parity the Windows gate cannot give (needs Docker; the first run pulls the image).
 

@@ -37,9 +37,9 @@ tasks:
       - pwsh -NoProfile -File scripts/workspace/linux-pester.ps1
 
   test:
-    desc: Run skill test suites (pytest over skills/)
+    desc: Run skill test suites (pytest over skills/, parallel with xdist)
     cmds:
-      - python3 -m pytest skills -q
+      - python3 -m pytest skills -q -n auto
 
   issues:index:
     desc: Regenerate .issues/index.md from issue frontmatter
