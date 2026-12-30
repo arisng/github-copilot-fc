@@ -5,8 +5,9 @@
 .DESCRIPTION
     Step 1 of the refine-copilot-fc skill. A stale install is not a factory
     defect, so drift must be measured before either patching or filing. The
-    comparison is byte-level over every file in both folders (hashes, not dates -
-    a checkout resets mtimes and would otherwise report false drift).
+    comparison hashes every file in both folders after folding CRLF to LF, so
+    a line-ending-only difference (a Windows install's CRLF against the clone's
+    LF) is not drift, and mtimes are ignored (a checkout resets them).
 
     Output rows on stdout:
         SKILL|<name>|installed=<version>|factory=<version>
@@ -59,10 +60,37 @@ function Get-MetadataVersion {
     return '<unversioned>'
 }
 
+function Get-NormalizedHash {
+    # SHA256 of the file bytes with CR LF pairs folded to LF, so an installed
+    # copy written with CRLF line endings matches the clone's LF blob.
+    param([string]$Path)
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $stream = [System.IO.MemoryStream]::new($bytes.Length)
+    try {
+        for ($i = 0; $i -lt $bytes.Length; $i++) {
+            if ($bytes[$i] -eq 13 -and ($i + 1) -lt $bytes.Length -and $bytes[$i + 1] -eq 10) {
+                continue
+            }
+            $stream.WriteByte($bytes[$i])
+        }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            return [System.Convert]::ToHexString($sha.ComputeHash($stream.ToArray()))
+        }
+        finally {
+            $sha.Dispose()
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
 function Get-FileHashMap {
-    # Relative path -> SHA256, recursively. Hidden files are included: a skill
-    # folder ships no .git of its own, but .DS_Store/Thumbs.db must not count as
-    # a difference, so OS cruft is filtered by name rather than by dot-prefix.
+    # Relative path -> normalized SHA256, recursively. Hidden files are included:
+    # a skill folder ships no .git of its own, but .DS_Store/Thumbs.db must not
+    # count as a difference, so OS cruft is filtered by name rather than by
+    # dot-prefix.
     param([string]$Root)
     $map = @{}
     if (-not (Test-Path -LiteralPath $Root)) { return $map }
@@ -81,7 +109,7 @@ function Get-FileHashMap {
         if ($file.Name -like '*.pyc') { continue }
         $rel = $file.FullName.Substring($rootLength).TrimStart('\', '/') -replace '\\', '/'
         if ([string]::IsNullOrEmpty($rel)) { continue }
-        $map[$rel] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        $map[$rel] = Get-NormalizedHash -Path $file.FullName
     }
     return $map
 }
