@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flows.json mutations via script, and lock the mifi design system with ui-ux-pro-max. Use when creating, updating, or mutating flows.json, declaring a single-app or multi-app prototypes/manifest.json workspace, initializing a repo's workflow.json (openpencil and taskfile opt-ins), exploring a design system with ui-ux-pro-max during lofi/mifi, promoting it into design-system/ and binding it in flows.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or (only when the workflow enables it) bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 2.0.0
+  version: 2.1.0
   author: arisng
 ---
 
@@ -10,7 +10,7 @@ metadata:
 
 Map `User Role -> User Flow -> Page -> Screen -> Screen Variant -> Component -> Component Variant` into a validated `flows.json`, then build self-contained HTML prototypes through `lofi`, `mifi`, and `hifi` fidelity stages. Never hand-edit structural manifest fields; use the bundled CLI so ids, parent links, variants, and transitions stay consistent.
 
-Use `references/manifest-schema.md` for the full data model, validation rules, folder convention, and fixture convention, `references/workflow-manifest.md` for the app-level workflow settings (`workflow.json`), `references/workspace-manifest.md` for the single-app/multi-app layout (`prototypes/manifest.json`), and `references/design-system.md` for the `ui-ux-pro-max` design-system lifecycle.
+Use `references/manifest-schema.md` for the full data model, validation rules, folder convention, and fixture convention, `references/workflow-manifest.md` for the app-level workflow settings (`workflow.json`), `references/workspace-manifest.md` for the single-app/multi-app layout (`prototypes/manifest.json`), `references/design-system.md` for the `ui-ux-pro-max` design-system lifecycle, and `references/verification.md` for the cross-cutting prototype conventions (preference axes, scope switches, mobile emulation, the variant HUD and annotations) and the variant-sweep contract.
 
 > **v2.0.0 — clean break.** The skill files were renamed to single-word names: `flows.json` (was `flow-manifest.json`), `workflow.json` (was `prototype-workflow.json`), and `map.json` (was `flow-map.json`). The `flows/` folder keeps its name beside `flows.json`. There is no dual-read fallback; a v1 repo renames the three files before using this version.
 
@@ -115,10 +115,14 @@ the higher-stage work was built on the old structure:
    stage's quality, not at `lofi`.
 4. Update the fixtures keyed by the new variant name, and add the transitions
    that reach it.
-5. Re-run the stage gates that apply: the variant sweep, the artifact drift
-   check, and the OpenPencil checkpoint when the workflow enables it.
+5. Re-run the stage gates that apply: the variant sweep (including the
+   mobile-UA and preference-axis passes in `references/verification.md`), the
+   artifact drift check, and the OpenPencil checkpoint when the workflow
+   enables it.
 6. Treat every derived artifact - rendered snapshots, OpenPencil imports and
-   exports, the flow map - as stale until it is regenerated.
+   exports, the flow map and its hub - as stale until it is regenerated. The
+   HUD reads `map.json`, so a manifest edit without regeneration leaves the
+   variant list visibly stale.
 
 `set-fidelity --force` backward moves are for re-opening a stage for a whole-stage
 re-review; they are not the mechanism for patching one revision. When you do go
@@ -173,6 +177,8 @@ Detect drift instead of remembering it: stamp the source hashes at capture time 
 ## 5. Generate Self-Contained HTML with Variant Switcher
 
 Produce a self-contained HTML file that reads or embeds the validated `flows.json` and includes a compact switcher HUD to jump across `role`, `flow`, `screen`, `screen_variant`, and `fidelity` views during review. Drive screen variants from fixture data keyed by `screen_variant` name rather than hardcoding variant text in every DOM block.
+
+On every page the switcher HUD is a floating, edge-snapped, draggable button opening a scrollable bottom sheet whose variant list comes from the generated `map.json` (never a hand-maintained duplicate), and prototype annotations (`.anno`) are moved into that sheet so none sit in page flow. Preference axes (density, text size, contrast, theme) are variants on every affected screen and resolve in one order: URL/variant override -> saved preference -> default. See `references/verification.md` for these conventions and the full variant-sweep contract the repo's `tools/sweep-variants.mjs` must satisfy (including the mobile-UA pass).
 
 ### Wire the task surface, then verify it
 
@@ -280,3 +286,5 @@ Rule of thumb: while a screen is still changing shape, keep it standalone. Promo
 - **Rewriting CSS during `hifi`**: adding interactive JavaScript tempts CSS refactoring. Keep `mifi` styling intact unless a specific interaction demands a new visual state.
 - **`init --force` destroys content**: it replaces the whole manifest, including all entities and transitions.
 - **No remove command**: the CLI can add but not delete entries. To retire one (a promoted screen's standalone file, a test variant), edit the JSON and run `validate` - it is the only way back, and it must still be atomic (write a temp file, then replace).
+- **Shared fixture objects across variants**: deriving one variant from another without cloning its mutable arrays/objects lets one variant's action mutate another; clone on derive. A global scope switch (lifeline, workspace, tenant, role) must swap fixtures on detail pages too, not only lists.
+- **Mobile emulation hides behind `(pointer: fine)`**: gate the phone shell on a user-agent class, not `(pointer: coarse)`; see `references/verification.md`.

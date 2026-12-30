@@ -90,3 +90,9 @@ writes the result to an ignored `build/` folder - the authored page is never ove
 ## HTML Fixture Convention
 
 In `mifi` and `hifi` HTML prototypes, expose a single `window.__PROTO_FIXTURES__` object keyed by `screen_variant` name (for example `populated`, `empty`, `error`) so the same DOM structure renders fixture data in `mifi` and responds to stateful transitions in `hifi`.
+
+Clone a fixture when deriving another variant from it; shared mutable arrays or
+objects let one variant's interaction change another's data. A preference axis
+(row density, text size, contrast) is a set of screen variants too - see
+`references/verification.md` for the `density-*` naming, resolution order,
+scope-switch rule, and sweep checks.

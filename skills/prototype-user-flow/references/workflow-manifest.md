@@ -53,9 +53,9 @@ preserve today's behaviour, so an existing repo never changes by upgrading.
 
 With `taskfile.enabled`, the root `Taskfile.yml` includes the configured file,
 which defines the prototype tasks (`serve`, `sweep`, `map:check`,
-`artifacts:check`, `capture`, and `openpencil:lint` when OpenPencil is on). The
-starter lives in the skill's `assets/taskfile-proto.yml`. Verify the wiring, do
-not assume it:
+`artifacts:check`, `capture`, `check` as the combined map + artifacts gate, and
+`openpencil:lint` when OpenPencil is on). The starter lives in the skill's
+`assets/taskfile-proto.yml`. Verify the wiring, do not assume it:
 
 ```bash
 python3 scripts/verify_taskfile.py --root .

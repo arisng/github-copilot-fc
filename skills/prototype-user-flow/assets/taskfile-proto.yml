@@ -26,11 +26,12 @@ tasks:
       - python -m http.server {{.PORT | default "8765"}} --bind 127.0.0.1
 
   sweep:
-    desc: Check every manifest variant at 375 and 1440 px (needs serve running)
+    desc: Check every manifest variant at 375 and 1440 px plus the mobile-UA pass (needs serve running)
     dir: '{{.PROTO_DIR}}'
     env:
       NODE_PATH: '{{.NPM_GLOBAL}}'
     cmds:
+      # Pass --mobile-width 0 to skip the mobile-UA pass; see references/verification.md
       - node tools/sweep-variants.mjs --base {{.PROTO_BASE}} --widths 375,1440
 
   map:check:
@@ -52,6 +53,12 @@ tasks:
       NODE_PATH: '{{.NPM_GLOBAL}}'
     cmds:
       - node tools/capture-rendered.mjs --base {{.PROTO_BASE}}
+
+  check:
+    desc: Run every prototype check that needs no browser (flow map, artifacts)
+    cmds:
+      - task: map:check
+      - task: artifacts:check
 
   # Only when workflow.json sets openpencil=true.
   openpencil:lint:
