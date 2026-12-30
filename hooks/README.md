@@ -69,6 +69,7 @@ hooks/
 | `powershell` | string | PowerShell command                    |
 | `cwd`     | string | Working directory (relative to repo root) |
 | `env`     | object | Additional environment variables          |
+| `matcher` | string | Regex filter on the tool name for tool hooks (`preToolUse`/`postToolUse`); the hook is skipped when the name does not match |
 | `timeoutSec` | number | Timeout in seconds                    |
 
 ## Hook I/O
