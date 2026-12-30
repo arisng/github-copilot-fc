@@ -2,7 +2,7 @@
 name: local-port-claim
 description: "Claim a new pinned local host port without colliding with other repos or Windows ephemeral allocation. USE FOR: adding a fixed Docker host port or shared service port on Windows, preventing another app from taking a pinned port, diagnosing 'Only one usage of each socket address' or 'access permissions' bind failures on a pinned port, syncing pinned ports across devices. DO NOT USE FOR: dynamic proxy or ephemeral client ports, changing an existing repo-pinned port convention, Linux/macOS port reservations, or firewall rules."
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   author: arisng
 ---
 
@@ -39,9 +39,14 @@ Then check the candidate port across all four surfaces:
 ```powershell
 netsh interface ipv4 show excludedportrange protocol=tcp
 Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq <port>
-docker ps -a --format '{{.Names}} | {{.Ports}}'
+docker ps -a --filter publish=<port> --format '{{.Names}} | {{.Ports}}'
 rg '(localhost|127\.0\.0\.1)[:,]<port>\b' <repo-root-1> <repo-root-2>
 ```
+
+Use `docker ps --filter publish=<port>` rather than string-matching `:port` in formatted
+`{{.Ports}}` output: Docker renders contiguous host bindings as ranges (for example
+`0.0.0.0:9000-9001->9000-9001/tcp`), which contains no `:9001` literal and silently looks
+unclaimed under a naive text search.
 
 A number mentioned in docs or examples is not automatically a conflict; an active listener,
 an exclusion range, or another repo's pinned host binding is. If the port falls inside a
