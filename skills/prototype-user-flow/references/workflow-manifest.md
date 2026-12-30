@@ -52,10 +52,12 @@ preserve today's behaviour, so an existing repo never changes by upgrading.
 ## Taskfile wiring
 
 With `taskfile.enabled`, the root `Taskfile.yml` includes the configured file,
-which defines the prototype tasks (`serve`, `sweep`, `map:check`,
+which defines the prototype tasks (`serve`, `stop`, `sweep`, `map:check`,
 `artifacts:check`, `capture`, `check` as the combined map + artifacts gate, and
-`openpencil:lint` when OpenPencil is on). The starter lives in the skill's
-`assets/taskfile-proto.yml`. Verify the wiring, do not assume it:
+`openpencil:lint` when OpenPencil is on). `serve` and `stop` run
+`tools/serve.mjs`, copied from the skill's `assets/serve.mjs` into the
+prototype folder's `tools/` next to `sweep-variants.mjs`. The starter lives in
+the skill's `assets/taskfile-proto.yml`. Verify the wiring, do not assume it:
 
 ```bash
 python3 scripts/verify_taskfile.py --root .

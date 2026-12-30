@@ -11,7 +11,8 @@ checks the wiring instead of trusting it:
   2. When taskfile.enabled is true, the root Taskfile.yml includes the configured
      file, and that file exists and defines the required tasks.
   3. The binaries those tasks need are on PATH (task itself always, python for
-     the static server; openpencil only when it is enabled).
+     the static server, node for the sweep and the serve/stop helper; openpencil
+     only when it is enabled).
 
 Usage (from the repo root, or anywhere with --root):
     python3 scripts/verify-taskfile.py [--root .] [--json]
@@ -37,6 +38,7 @@ DEFAULTS: dict[str, Any] = {"openpencil": False, "taskfile": {"enabled": True, "
 # The tasks the prototype workflow relies on, and the binary each one needs.
 REQUIRED_TASKS = {
     "serve": "python",
+    "stop": "node",
     "sweep": "node",
 }
 OPTIONAL_TASKS = {

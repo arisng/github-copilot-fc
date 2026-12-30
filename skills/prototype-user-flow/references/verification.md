@@ -84,6 +84,35 @@ semantics and keyboard support), with a custom switch or radio dot, a selected
 border/tint, and a `:focus-visible` ring. A forced or locked state disables the
 input and says why in the label.
 
+## Serving: one listener, printed urls, stop task
+
+`serve` and `stop` run `tools/serve.mjs` (copy the skill's `assets/serve.mjs`;
+the repo owns that file and the tasks in `assets/taskfile-proto.yml`). The
+helper is the contract, not a convenience:
+
+- **One listener per port.** Before serving, stop every `python -m http.server`
+  already listening on the port and wait for the port to free. Windows binds
+  `http.server` with `SO_REUSEADDR`, so a stale server from an earlier session
+  (another checkout, an evidence folder, a dead terminal) keeps its bind and
+  joins the new server; requests then reach whichever socket wins, surfacing as
+  `Empty reply from server` or, worse, a green run against another checkout's
+  pages. A listener that is not a python http.server is reported and left
+  running, and the task exits 1.
+- **Copy-paste urls, loopback by default.** The default bind is `127.0.0.1`.
+  `BIND=0.0.0.0` opts into LAN access and prints one `Phone/tablet` url per
+  physical adapter (virtual adapters such as Hyper-V, WSL, VPN and Tailscale are
+  skipped); a loopback-only run prints the local url and names the
+  `BIND=0.0.0.0` opt-in instead of pretending a phone can reach it. Exposing the
+  server serves an unauthenticated prototype to the whole network, so keep the
+  loopback default and expose only while testing from a device.
+- **Windows-only toast.** On Windows the helper raises a best-effort Windows
+  toast carrying the url; a notification bridge such as KDE Connect can forward
+  it to a phone. Toast failure is reported and never blocks serving. On macOS
+  and Linux no toast code runs.
+- **`stop` is required.** `stop` stops the same listener set from any terminal,
+  is idempotent (`Port N is free.` or `No http.server is listening on port N.`,
+  exit 0), and applies the same non-`http.server` guard.
+
 ## Variant sweep contract
 
 The repository supplies the sweep runner (`tools/sweep-variants.mjs`); it is

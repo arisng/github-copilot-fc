@@ -32,7 +32,11 @@ tasks:
 
   serve:
     cmds:
-      - python -m http.server
+      - node tools/serve.mjs --port 8765
+
+  stop:
+    cmds:
+      - node tools/serve.mjs --stop
 
   sweep:
     cmds:
@@ -58,10 +62,22 @@ def test_included_files_reads_only_the_includes_block():
 
 def test_defined_tasks_lists_two_space_indented_task_names():
     tasks = vt.defined_tasks(PROTO)
-    assert {"serve", "sweep", "map:check", "artifacts:check", "capture"} <= tasks
+    assert {"serve", "stop", "sweep", "map:check", "artifacts:check", "capture"} <= tasks
     # A command line is not a task.
-    assert "- python -m http.server" in PROTO
-    assert "python" not in tasks
+    assert "- node tools/serve.mjs" in PROTO
+    assert "node" not in tasks
+
+
+def test_missing_stop_task_fails(tmp_path):
+    (tmp_path / "Taskfile.yml").write_text("includes:\n  proto: ./taskfiles/proto.yml\n", encoding="utf-8")
+    (tmp_path / "taskfiles").mkdir()
+    (tmp_path / "taskfiles" / "proto.yml").write_text(
+        "version: '3'\n\ntasks:\n\n  serve:\n    cmds:\n      - node tools/serve.mjs\n\n"
+        "  sweep:\n    cmds:\n      - node tools/sweep-variants.mjs\n",
+        encoding="utf-8",
+    )
+    passes, failures = vt.verify(tmp_path)
+    assert any("required task 'stop'" in f for f in failures)
 
 
 def test_load_workflow_defaults_when_absent(tmp_path):

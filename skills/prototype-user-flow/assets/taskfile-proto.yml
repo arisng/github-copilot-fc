@@ -20,10 +20,17 @@ vars:
 tasks:
 
   serve:
-    desc: Serve the prototypes on http://127.0.0.1:8765
+    desc: Serve the prototypes on http://127.0.0.1:8765 (PORT=8765, BIND=127.0.0.1; BIND=0.0.0.0 exposes the LAN), stopping stale http.server listeners on the port first
     dir: '{{.PROTO_DIR}}'
     cmds:
-      - python -m http.server {{.PORT | default "8765"}} --bind 127.0.0.1
+      # Copy the skill's assets/serve.mjs to tools/serve.mjs when scaffolding the prototype folder.
+      - node tools/serve.mjs --port {{.PORT | default "8765"}} --bind {{.BIND | default "127.0.0.1"}}
+
+  stop:
+    desc: Stop the live prototype http.server listening on PORT (default 8765)
+    dir: '{{.PROTO_DIR}}'
+    cmds:
+      - node tools/serve.mjs --port {{.PORT | default "8765"}} --stop
 
   sweep:
     desc: Check every manifest variant at 375 and 1440 px plus the mobile-UA pass (needs serve running)
