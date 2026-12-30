@@ -3,7 +3,7 @@ name: windows-toast-notify
 description: "Send a Windows toast notification that KDE Connect forwards to a paired Android phone, and diagnose forwarding when it stops. USE FOR: raising a desktop toast from a script, pushing a PC alert to a Pixel/Android through KDE Connect, verifying KDE Connect notification forwarding, diagnosing why a Windows toast never reaches the phone. DO NOT USE FOR: ntfy/Pushover/webhook push services, Phone Link (Link to Windows), notifications without a phone target, or mobile push notification apps."
 argument-hint: "Title and optional message"
 metadata:
-  version: 1.2.0
+  version: 1.2.1
   author: arisng
 ---
 
@@ -19,7 +19,9 @@ Connect forward it to the paired phone automatically.
 - The alert is best-effort and must not block a long-running operation.
 
 Do not use for push services (ntfy, Pushover, Telegram) — those have their own
-transport. Phone Link / Link to Windows is phone-to-PC only and cannot be used here.
+transport. Phone Link / Link to Windows is phone-to-PC only and cannot be used here;
+this skill never depends on it, and the PC should not have the Phone Link app
+(`Microsoft.YourPhone`) installed or configured for notification forwarding.
 
 ## Procedure
 
@@ -117,7 +119,9 @@ any filter change — the plugin reads the list at startup.
 
 ## Anti-patterns
 
-- Do not use Phone Link / Link to Windows for PC-to-phone; it only mirrors phone → PC.
+- Do not use Phone Link / Link to Windows (or the Phone Link app, `Microsoft.YourPhone`)
+  at all: it only mirrors phone → PC and is not part of this setup. Remove the app if
+  present; KDE Connect is the only transport this skill relies on.
 - Do not use `msg.exe` or balloon-tip APIs — neither reaches the modern toast listener.
 - Do not treat `kdeconnect-cli --ping-msg` as proof of notification forwarding: ping is
   a direct KDE Connect packet, not a Windows toast.

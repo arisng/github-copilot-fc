@@ -5,6 +5,17 @@
 The Phone Link notification bridge is one-directional: phone → PC only. A Windows toast
 raised on the PC stays on the PC. There is no supported PC → phone path in the app.
 
+This setup does not use Phone Link / Link to Windows at all. The Phone Link app is
+`Microsoft.YourPhone`; remove it on the PC if present (per-user, no elevation required):
+
+```powershell
+Get-AppxPackage -Name 'Microsoft.YourPhone' | Remove-AppxPackage
+```
+
+Note: `MicrosoftWindows.CrossDevice` (the OS Cross Device Experience host) is a Windows
+system component and is not the Phone Link app — leave it alone. KDE Connect is the
+only PC → phone notification transport.
+
 ## How KDE Connect forwards PC notifications
 
 1. On Windows, the `Send notifications` plugin subscribes to the WinRT
