@@ -103,6 +103,34 @@ Requirements and caveats:
   Private, so inbound is allowed.
 - Tailscale IPs are stable per device; MagicDNS names are friendlier in config.
 
+## Duplicate notifications: the per-app filter file
+
+The plugin keeps a per-application list in
+`%LOCALAPPDATA%\kdeconnect\<device-id>\kdeconnect_sendnotifications\config`:
+
+- Plain-text KConfig, `[applications]` section, keys `N\value=@Variant(...)`, plus
+  `size=N`.
+- Each value is a `NotifyingApplication` variant: Qt-serialized
+  `name` (UTF-16BE QString), null `icon`, one-byte `active` bool, null
+  `blacklistExpression`.
+- The Windows KDE Connect app UI does not expose this list (its plugin QML shows only
+  the general options), so the bundled `Set-SendNotificationFilter.ps1` edits it and
+  `-List` prints it.
+
+Two failure modes produce duplicates on the phone:
+
+1. **App on both devices.** Its Android push and its forwarded Windows toast both
+   arrive. Fix: disable that app name in the filter; PC toasts keep working.
+2. **Echo loop through KDE Connect itself.** On Windows, KDE Connect mirrors *phone*
+   notifications to the desktop as toasts attributed to the **KDE Connect** app (the
+   toast text is the phone app's title + body). The send-notifications listener sees
+   that toast and, because the `KDE Connect` entry is active, forwards it back to the
+   phone — the phone shows the original plus a copy. Confirmed on a live setup: the
+   "KDE Connect" toast carried the phone app's title and body (`Zalo | …`). Fix:
+   disable the `KDE Connect` entry.
+
+Restart KDE Connect after editing — the plugin loads the list at startup.
+
 ## Notes
 
 - PowerShell 7 cannot project WinRT types; the bundled script runs the toast call in

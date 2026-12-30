@@ -3,7 +3,7 @@ name: windows-toast-notify
 description: "Send a Windows toast notification that KDE Connect forwards to a paired Android phone, and diagnose forwarding when it stops. USE FOR: raising a desktop toast from a script, pushing a PC alert to a Pixel/Android through KDE Connect, verifying KDE Connect notification forwarding, diagnosing why a Windows toast never reaches the phone. DO NOT USE FOR: ntfy/Pushover/webhook push services, Phone Link (Link to Windows), notifications without a phone target, or mobile push notification apps."
 argument-hint: "Title and optional message"
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   author: arisng
 ---
 
@@ -80,6 +80,28 @@ The existing trusted pair keeps working from the new addresses — no re-pairing
 must be awake and the phone's Tailscale VPN on; Tailscale does not wake a sleeping PC.
 Step-by-step detail and caveats: [references/kde-connect-phone-forwarding.md](references/kde-connect-phone-forwarding.md).
 
+## Avoiding duplicate notifications
+
+Two different mechanisms cause the phone to show the same notification twice. Both are
+fixed through KDE Connect's per-application send filter — a `NotifyingApplication`
+list in `%LOCALAPPDATA%\kdeconnect\<device-id>\kdeconnect_sendnotifications\config`
+that the Windows app UI does not expose. Use the bundled `Set-SendNotificationFilter.ps1`:
+
+```powershell
+$skill = Join-Path $env:USERPROFILE '.agents\skills\windows-toast-notify'
+pwsh -NoProfile -File (Join-Path $skill 'scripts' 'Set-SendNotificationFilter.ps1') -List
+pwsh -NoProfile -File (Join-Path $skill 'scripts' 'Set-SendNotificationFilter.ps1') -App 'Outlook','Zalo','Microsoft Teams' -Disable
+# restart KDE Connect afterwards
+```
+
+| Cause | What the phone shows | Fix |
+|-------|----------------------|-----|
+| App runs on both devices and notifies on both | Native phone notification + forwarded PC toast | `-Disable` that app in the filter. The PC toast still appears on the PC. |
+| Echo loop: KDE Connect mirrors a phone notification to Windows as a toast attributed to the **KDE Connect** app, and the listener forwards it back to the phone | Original phone notification + a copy titled "KDE Connect" (or the mirrored app name) with the same body | `-Disable 'KDE Connect'` — always. This stops phone-originated notifications from bouncing back while PC-originated forwarding keeps working. |
+
+Restart KDE Connect (stop `kdeconnect-app.exe`, relaunch) or reload the daemon after
+any filter change — the plugin reads the list at startup.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
@@ -91,6 +113,7 @@ Step-by-step detail and caveats: [references/kde-connect-phone-forwarding.md](re
 | Toast not in Windows Notification Center | Toast was transient / AUMID not registered | Use a registered AUMID (the default is) |
 | `0x80070490 Element not found` on NotificationChanged | Unpackaged process cannot subscribe | Use the packaged build |
 | Away from home, toast stays on PC | Phone Tailscale VPN off, or `customDevices` / phone "Add devices by IP" not set | Turn Tailscale on on both ends and follow "Away from home (Tailscale)" |
+| Duplicate notification on the phone | App notifies on both devices, or the "KDE Connect" echo loop | See "Avoiding duplicate notifications" and `Set-SendNotificationFilter.ps1` |
 
 ## Anti-patterns
 
