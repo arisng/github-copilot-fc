@@ -1,7 +1,8 @@
 """Tests for verify_taskfile.py (the Taskfile wiring check of the prototype workflow).
 
-Only the pure parts run here (include and task extraction, workflow defaults,
-and the missing-Taskfile failure); the PATH checks depend on the machine.
+The pure parts run here (include and task extraction, workflow defaults, and the
+missing-Taskfile failure); PATH checks are exercised by monkeypatching
+shutil.which so they do not depend on the machine.
 """
 
 import json
@@ -78,6 +79,50 @@ def test_missing_stop_task_fails(tmp_path):
     )
     passes, failures = vt.verify(tmp_path)
     assert any("required task 'stop'" in f for f in failures)
+
+
+def test_serve_stop_sweep_need_node_not_python(tmp_path, monkeypatch):
+    (tmp_path / "Taskfile.yml").write_text("includes:\n  proto: ./taskfiles/proto.yml\n", encoding="utf-8")
+    (tmp_path / "taskfiles").mkdir()
+    (tmp_path / "taskfiles" / "proto.yml").write_text(
+        "version: '3'\n\ntasks:\n\n  serve:\n    cmds:\n      - node tools/serve.mjs\n\n"
+        "  stop:\n    cmds:\n      - node tools/serve.mjs --stop\n\n"
+        "  sweep:\n    cmds:\n      - node tools/sweep-variants.mjs\n",
+        encoding="utf-8",
+    )
+    requested = []
+
+    def fake_which(binary):
+        requested.append(binary)
+        return f"/fake/{binary}"
+
+    monkeypatch.setattr(vt.shutil, "which", fake_which)
+    passes, failures = vt.verify(tmp_path)
+    assert set(requested) == {"node", "task"}
+    assert "python" not in requested
+    assert not [f for f in failures if f.startswith("binary:")]
+
+
+def test_map_check_keeps_python_on_path(tmp_path, monkeypatch):
+    (tmp_path / "Taskfile.yml").write_text("includes:\n  proto: ./taskfiles/proto.yml\n", encoding="utf-8")
+    (tmp_path / "taskfiles").mkdir()
+    (tmp_path / "taskfiles" / "proto.yml").write_text(
+        "version: '3'\n\ntasks:\n\n  serve:\n    cmds:\n      - node tools/serve.mjs\n\n"
+        "  stop:\n    cmds:\n      - node tools/serve.mjs --stop\n\n"
+        "  sweep:\n    cmds:\n      - node tools/sweep-variants.mjs\n\n"
+        "  map:check:\n    cmds:\n      - python tools/generate_flow_map.py --check\n",
+        encoding="utf-8",
+    )
+    requested = []
+
+    def fake_which(binary):
+        requested.append(binary)
+        return f"/fake/{binary}"
+
+    monkeypatch.setattr(vt.shutil, "which", fake_which)
+    _, failures = vt.verify(tmp_path)
+    assert {"node", "python", "task"} <= set(requested)
+    assert not [f for f in failures if f.startswith("binary:")]
 
 
 def test_load_workflow_defaults_when_absent(tmp_path):

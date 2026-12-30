@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flows.json mutations via script, and lock the mifi design system with ui-ux-pro-max. Use when creating, updating, or mutating flows.json, declaring a single-app or multi-app prototypes/manifest.json workspace, initializing a repo's workflow.json (openpencil and taskfile opt-ins), exploring a design system with ui-ux-pro-max during lofi/mifi, promoting it into design-system/ and binding it in flows.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or (only when the workflow enables it) bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 2.2.0
+  version: 2.2.1
   author: arisng
 ---
 

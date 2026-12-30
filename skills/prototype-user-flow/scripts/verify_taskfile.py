@@ -10,9 +10,10 @@ checks the wiring instead of trusting it:
      layout is multi-app.
   2. When taskfile.enabled is true, the root Taskfile.yml includes the configured
      file, and that file exists and defines the required tasks.
-  3. The binaries those tasks need are on PATH (task itself always, python for
-     the static server, node for the sweep and the serve/stop helper; openpencil
-     only when it is enabled).
+  3. The binaries those tasks need are on PATH (task itself always, node for
+     serve/stop via the serve.mjs helper, the sweep and the other node tasks,
+     python for map:check's flow-map generator; openpencil only when it is
+     enabled).
 
 Usage (from the repo root, or anywhere with --root):
     python3 scripts/verify-taskfile.py [--root .] [--json]
@@ -37,7 +38,7 @@ TASKFILE = "Taskfile.yml"
 DEFAULTS: dict[str, Any] = {"openpencil": False, "taskfile": {"enabled": True, "include": "./taskfiles/proto.yml"}}
 # The tasks the prototype workflow relies on, and the binary each one needs.
 REQUIRED_TASKS = {
-    "serve": "python",
+    "serve": "node",
     "stop": "node",
     "sweep": "node",
 }
