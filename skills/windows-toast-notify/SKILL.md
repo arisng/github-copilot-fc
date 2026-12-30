@@ -3,7 +3,7 @@ name: windows-toast-notify
 description: "Send a Windows toast notification that KDE Connect forwards to a paired Android phone, and diagnose forwarding when it stops. USE FOR: raising a desktop toast from a script, pushing a PC alert to a Pixel/Android through KDE Connect, verifying KDE Connect notification forwarding, diagnosing why a Windows toast never reaches the phone. DO NOT USE FOR: ntfy/Pushover/webhook push services, Phone Link (Link to Windows), notifications without a phone target, or mobile push notification apps."
 argument-hint: "Title and optional message"
 metadata:
-  version: 1.2.1
+  version: 1.2.2
   author: arisng
 ---
 
@@ -92,9 +92,16 @@ that the Windows app UI does not expose. Use the bundled `Set-SendNotificationFi
 ```powershell
 $skill = Join-Path $env:USERPROFILE '.agents\skills\windows-toast-notify'
 pwsh -NoProfile -File (Join-Path $skill 'scripts' 'Set-SendNotificationFilter.ps1') -List
-pwsh -NoProfile -File (Join-Path $skill 'scripts' 'Set-SendNotificationFilter.ps1') -App 'Outlook','Zalo','Microsoft Teams' -Disable
+# pwsh -File flattens [string[]] argv: pass one double-quoted comma-separated list
+pwsh -NoProfile -File (Join-Path $skill 'scripts' 'Set-SendNotificationFilter.ps1') -App "Outlook,Zalo,Microsoft Teams" -Disable
 # restart KDE Connect afterwards
 ```
+
+When adding an app, the filter name is Windows' `AppInfo.DisplayInfo.DisplayName`. For
+packaged apps, read `VisualElements.DisplayName` in `AppxManifest.xml` under
+`(Get-AppxPackage *<name>*).InstallLocation`; when the process name and manifest name
+differ (for example `Telegram` and `Telegram Desktop`), disable both. Config layout and
+diagnosis trail: [references/kde-connect-phone-forwarding.md](references/kde-connect-phone-forwarding.md#duplicate-notifications-the-per-app-filter-file).
 
 | Cause | What the phone shows | Fix |
 |-------|----------------------|-----|

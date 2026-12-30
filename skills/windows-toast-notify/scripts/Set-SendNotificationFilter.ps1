@@ -16,7 +16,9 @@
     phone notifications to Windows as toasts attributed to itself, and an active
     "KDE Connect" entry forwards those mirrored toasts back to the phone.
 .PARAMETER App
-    Application display names to change, as Windows reports them.
+    Application display names to change, as Windows reports them. Under
+    `pwsh -File`, pass one comma-separated string (quotes stripped):
+    -App "Outlook,Zalo,Microsoft Teams".
 .PARAMETER Disable
     Sets the active flag of each -App entry to false (do not forward).
 .PARAMETER Enable
@@ -32,16 +34,22 @@
     .\Set-SendNotificationFilter.ps1 -List
 
 .EXAMPLE
-    .\Set-SendNotificationFilter.ps1 -App 'Outlook','Zalo','Microsoft Teams','KDE Connect' -Disable
+    .\Set-SendNotificationFilter.ps1 -App "Outlook,Zalo,Microsoft Teams,KDE Connect" -Disable
 # Last Modified: 2026-12-30
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
+    [Parameter(Position = 0)]
     [string[]]$App = @(),
+    [Parameter()]
     [switch]$Disable,
+    [Parameter()]
     [switch]$Enable,
+    [Parameter()]
     [switch]$List,
+    [Parameter()]
     [string]$DeviceId,
+    [Parameter()]
     [string]$ConfigPath
 )
 
@@ -51,10 +59,21 @@ if (-not $IsWindows) {
 if ($Disable -and $Enable) {
     throw 'Specify either -Disable or -Enable, not both.'
 }
-if (-not $List -and -not $App -and -not ($Disable -or $Enable)) {
+
+# pwsh -File flattens [string[]] argv into one comma-joined string.
+$appNames = @(
+    $App | ForEach-Object {
+        ([string]$_).Split(',') | ForEach-Object {
+            $name = $_.Trim().Trim([char[]]@("'", '"'))
+            if ($name) { $name }
+        }
+    } | Select-Object -Unique
+)
+
+if (-not $List -and -not $appNames -and -not ($Disable -or $Enable)) {
     throw 'Specify -List, or -App with -Disable or -Enable.'
 }
-if (-not $List -and $App -and -not ($Disable -or $Enable)) {
+if (-not $List -and $appNames -and -not ($Disable -or $Enable)) {
     throw 'Specify -Disable or -Enable together with -App.'
 }
 
@@ -179,7 +198,7 @@ if ($List) {
 
 $changed = $false
 $nextKey = ($entries | Measure-Object -Property Key -Maximum).Maximum + 1
-foreach ($name in $App) {
+foreach ($name in $appNames) {
     $entry = $entries | Where-Object { $_.Name -eq $name } | Select-Object -First 1
     if (-not $entry) {
         if ($Enable) {

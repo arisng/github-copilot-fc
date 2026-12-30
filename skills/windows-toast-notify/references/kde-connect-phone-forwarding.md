@@ -127,6 +127,15 @@ The plugin keeps a per-application list in
 - The Windows KDE Connect app UI does not expose this list (its plugin QML shows only
   the general options), so the bundled `Set-SendNotificationFilter.ps1` edits it and
   `-List` prints it.
+- Each name must match Windows' `AppInfo.DisplayInfo.DisplayName` exactly. For a
+  packaged app, read `VisualElements.DisplayName` from `AppxManifest.xml` at
+  `(Get-AppxPackage *<name>*).InstallLocation`; when the process name and manifest
+  name differ (for example `Telegram` and `Telegram Desktop`), disable both.
+- Reading the live toast list through `UserNotificationListener` in Windows PowerShell
+  5.1 is unreliable: use `$listener = [UserNotificationListener]::Current` (not static),
+  `Windows.UI.Notifications.NotificationKinds`, and expect `GetNotificationsAsync` to
+  return an unprojected `System.__ComObject`. The manifest check above is cheaper and
+  needs no WinRT projection.
 
 Two failure modes produce duplicates on the phone:
 
