@@ -49,18 +49,22 @@ changed `skills/<name>/` carries an unchanged version, so a forgotten bump is
 caught twice.
 
 Bump exactly the skills you changed. A version bump on an untouched skill is
-noise the catalog gate then shows to everyone.
+noise the catalog gate then shows to everyone. A bump also changes the skill's
+row in the generated catalog, so regenerate it (`task skills:catalog`) before
+the gate.
 
 ## 3. Gate before committing
 
 ```powershell
 cd <clone>
-task lint          # pre-commit subset: markdown + schema/consistency (~9 s)
+task lint          # pre-commit subset: markdown + schema/consistency (~10 s)
 ```
 
-Iterate on `task lint`. Run `task check` only when the edit touches a script, a
-test, or `scripts/workspace/` — it costs minutes and mostly re-runs what the
-pre-push hook will run on the tree you are about to push.
+Iterate on `task lint`. For a script or test edit, run the scoped checks — the
+`check-powershell.ps1 -Path` parse check below and the skill's own pytest
+(`python3 -m pytest skills/<name>/tests -q -n auto`) — then let the pre-push hook
+run the full suite on the tree you push. A manual `task check` before pushing
+duplicates that ~2–3 min run; reserve it for debugging a pre-push failure.
 
 For a `.ps1` edit, parse-check first — it is under a second and names the line:
 
@@ -73,9 +77,10 @@ Two factory rules catch most skill edits:
 - **Markdown lint is ratcheted.** A touched file must not add findings. MD004
   (bullet style), MD032 (blank line around a list), and MD031 (fenced block
   spacing) are the usual ones. Fix the file, never the baseline.
-- **The catalog is generated.** A new or renamed skill, or a changed frontmatter
-  `description`, makes `skills/README.md` stale. Regenerate:
-  `python3 scripts/workspace/generate-skills-catalog.py`.
+- **The catalog is generated.** A new or renamed skill, a changed frontmatter
+  `description`, or a `metadata.version` bump makes `skills/README.md` stale.
+  Regenerate with `task skills:catalog` (or
+  `python3 scripts/workspace/generate-skills-catalog.py`) before `task lint`.
 
 ## 4. Commit and push
 
@@ -104,7 +109,10 @@ pwsh <skill-folder>/scripts/Get-SkillDrift.ps1 -Skill <name> -FactoryPath <clone
 
 `Get-SkillDrift.ps1` compares the installed folder against the clone and prints
 `SUMMARY|0|identical` when they match. Anything else means the install did not
-pick up the push — re-run the update before reporting success.
+pick up the push — re-run the update before reporting success. If `npx skills
+update <name> -g -y` answers `No installed skills found matching`, the skill is
+on disk but not in the install lock: refresh and register it with
+`npx skills add arisng/github-copilot-fc -g -s <name> -y`.
 
 ## Guardrails
 

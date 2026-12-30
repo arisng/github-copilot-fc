@@ -128,7 +128,7 @@ skills/
 | `playwright-cli` | 1.2.0 | Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with… |
 | `postrboard-design` | 1.0.0 | Apply the Postrboard design language — a refined, airy, code-native aesthetic used across postrboard.com and burkeholland.github.io — when designing or… |
 | `prototype-user-flow` | 2.1.0 | Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with… |
-| `refine-copilot-fc` | 1.0.2 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
+| `refine-copilot-fc` | 1.0.3 | Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh… |
 | `repair-agent-host-session` | 1.1.3 | Repair VS Code Agents window sessions that fail to restore with the exact error 'session construction failed: Previously registered provider model ... is no… |
 | `skill-eval` | 0.3.0 | Optimize existing AI agent skills with a dual-loop workflow for activation tuning and execution quality. Use when improving a skill after initial creation,… |
 | `skill-lint-setup` | 0.5.4 | Skill-frontmatter validation as local CI in any repo with Copilot skills: install a JSON Schema (description 10-1024 chars, kebab name, metadata.version… |

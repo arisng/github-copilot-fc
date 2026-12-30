@@ -2,7 +2,7 @@
 name: refine-copilot-fc
 description: "Close the feedback loop from a consumer repo into the github-copilot-fc factory. Author mode patches a clone here (edit, bump version, gate, push, refresh install); consumer mode files a convention-compliant issue on arisng/github-copilot-fc (issue type, theme parent, priority label, written acceptance criteria). USE FOR: a published skill that failed or lacked a step; refining an installed skill; reporting feedback upstream. DO NOT USE FOR: promoting a repo-level skill (join-copilot-fc); authoring a new skill; backlog triage (triage-backlog); issue stores (issue-tracking); skill scoring (waza-cli)."
 metadata:
-  version: 1.0.2
+  version: 1.0.3
   author: arisng
   status: candidate
 ---
@@ -85,11 +85,15 @@ short form:
 
    Rows: `VERSION|<skill>|<old>|<new>`; refuses a missing `metadata.version`, a
    non-semver value, and a downgrade.
-3. Run the factory's own gate from the clone root — `-Quick` while iterating
-   (~9 s), full before pushing if the edit touches scripts or tests.
+3. Run the factory's own gate from the clone root — `task lint` while iterating
+   (~10 s); for a script or test edit run the skill's own tests, and let the
+   pre-push hook run the full suite.
 4. Commit and push with the factory's conventions; the pre-push hook is the
    publish gate.
-5. Refresh the installed copy and prove it matches what landed.
+5. Refresh the installed copy and prove it matches what landed (`npx skills
+   update <name> -g -y`; a skill not in the install lock answers `No installed
+   skills found matching` — refresh it with
+   `npx skills add arisng/github-copilot-fc -g -s <name> -y`).
 
 ### Consumer mode — file the upstream issue
 

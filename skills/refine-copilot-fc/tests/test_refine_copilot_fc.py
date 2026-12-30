@@ -54,6 +54,7 @@ def make_git_clone(root: Path, remote: str) -> Path:
 
 
 def make_skill(folder: Path, name: str, version: str, extra: str = "") -> Path:
+    """Create a fixture skill folder and return the folder path (not SKILL.md)."""
     folder.mkdir(parents=True, exist_ok=True)
     skill = folder / "SKILL.md"
     skill.write_text(
@@ -136,14 +137,13 @@ def test_drift_detects_a_changed_file(tmp_path):
 def test_drift_treats_crlf_only_difference_as_identical(tmp_path):
     factory = make_git_clone(tmp_path / "factory", "https://github.com/arisng/github-copilot-fc.git")
     (factory / "skills").mkdir()
-    make_skill(factory / "skills" / "demo", "demo", "1.2.0")
-    factory_skill = factory / "skills" / "demo" / "SKILL.md"
-    lf_text = factory_skill.read_text(encoding="utf-8").replace("\r\n", "\n")
-    factory_skill.write_bytes(lf_text.encode("utf-8"))
+    factory_skill_file = make_skill(factory / "skills" / "demo", "demo", "1.2.0") / "SKILL.md"
+    lf_text = factory_skill_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+    factory_skill_file.write_bytes(lf_text.encode("utf-8"))
 
     installed = make_skill(tmp_path / "installed" / "demo", "demo", "1.2.0")
-    installed_skill = installed / "SKILL.md"
-    installed_skill.write_bytes(lf_text.replace("\n", "\r\n").encode("utf-8"))
+    installed_skill_file = installed / "SKILL.md"
+    installed_skill_file.write_bytes(lf_text.replace("\n", "\r\n").encode("utf-8"))
 
     args = (
         SCRIPTS / "Get-SkillDrift.ps1",
@@ -157,7 +157,7 @@ def test_drift_treats_crlf_only_difference_as_identical(tmp_path):
     assert result.returncode == 0, result.stdout
 
     changed = lf_text.replace("# Fixture", "# Fixture, changed one line").replace("\n", "\r\n")
-    installed_skill.write_bytes(changed.encode("utf-8"))
+    installed_skill_file.write_bytes(changed.encode("utf-8"))
     result = run_pwsh(*args)
     assert "DRIFT|M|SKILL.md" in result.stdout
     assert "SUMMARY|1|" in result.stdout
