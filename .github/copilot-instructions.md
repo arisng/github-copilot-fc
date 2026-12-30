@@ -49,8 +49,8 @@ Key facts:
 - `metadata.version` (semver) is **required for user-level skills** and optional for repo-level skills in `schemas/skill.schema.json`; every skill published from this workspace still declares it (the catalog and `npx skills update` compare it). Descriptions are 10–1024 chars and the frontmatter rejects unknown top-level keys.
 - Keep the SKILL.md body at **500 lines or fewer**; push rare detail into `references/` and point to it with an explicit relative path — never say "search the skill directory". The consistency engine counts the final split element too (a trailing newline counts as a line) and only WARNs over 500, which `-Quick` still passes: a skill at the ceiling (for example `issue-tracking`, exactly 500) must keep edits line-neutral or move detail to `references/`, and you must read the consistency WARN list.
 - Declare `metadata.status` as `candidate` or `stable` (`stable` is assumed when omitted).
-- The catalog table between `<!-- SKILLS-CATALOG:BEGIN -->` and `<!-- SKILLS-CATALOG:END -->` markers in `skills/README.md` is generated; regenerate with `task skills:catalog` after any skill add or frontmatter change.
-- Distribution: `npx skills add arisng/github-copilot-fc` (all), `-s <skill>` (one), `-l` (list), and `npx skills update` to refresh installed copies.
+- The catalog table between `<!-- SKILLS-CATALOG:BEGIN -->` and `<!-- SKILLS-CATALOG:END -->` markers in `skills/README.md` is generated; regenerate with `task skills:catalog` after any skill add, frontmatter change, or `metadata.version` bump.
+- Distribution: `npx skills add arisng/github-copilot-fc` (all), `-s <skill>` (one), `-l` (list), and `npx skills update` to refresh installed copies. A skill present on disk but missing from the install lock answers `No installed skills found matching` to `update` — `npx skills add arisng/github-copilot-fc -g -s <skill> -y` refreshes and registers it.
 
 ### 3. Authoring GitHub Copilot customizations
 
