@@ -197,7 +197,8 @@ if ($List) {
 }
 
 $changed = $false
-$nextKey = ($entries | Measure-Object -Property Key -Maximum).Maximum + 1
+$measure = $entries | Measure-Object -Property Key -Maximum
+$nextKey = if ($null -eq $measure) { 1 } else { [int]$measure.Maximum + 1 }
 foreach ($name in $appNames) {
     $entry = $entries | Where-Object { $_.Name -eq $name } | Select-Object -First 1
     if (-not $entry) {

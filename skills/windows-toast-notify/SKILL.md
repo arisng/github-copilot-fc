@@ -3,7 +3,7 @@ name: windows-toast-notify
 description: "Send a Windows toast notification that KDE Connect forwards to a paired Android phone, and diagnose forwarding when it stops. USE FOR: raising a desktop toast from a script, pushing a PC alert to a Pixel/Android through KDE Connect, verifying KDE Connect notification forwarding, diagnosing why a Windows toast never reaches the phone. DO NOT USE FOR: ntfy/Pushover/webhook push services, Phone Link (Link to Windows), notifications without a phone target, or mobile push notification apps."
 argument-hint: "Title and optional message"
 metadata:
-  version: 1.2.2
+  version: 1.2.3
   author: arisng
 ---
 
