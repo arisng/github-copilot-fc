@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.3.2
+  version: 0.4.0
   status: candidate
 ---
 
@@ -45,7 +45,20 @@ Both scopes preserve unrelated hooks and registrations and re-run idempotently. 
 
 This skill is **Agents window only**, at the moment. Its tools are host-provided by the Agent Host's harnesses (Copilot, Claude, and the experimental Codex integration) and have no equivalent in the VS Code extension host's Local harness, in Copilot CLI, or in the GitHub.com cloud agent. In Copilot CLI the closest capability is spawning a separate `copilot` process (see `copilot-cli-subsession`).
 
-If the tools are absent, the skill cannot act. Check availability first (for example, a `list_sessions` call) and say so rather than inventing a workaround. Some tools are also individually gated: `move_session` needs the `chat.agentHost.moveChats.enabled` setting (default off) and the provider's `multipleChats` capability, and creation and messaging are throttled by the `chat.agentHost.agentOrchestrationLimits` setting (default on).
+If the tools are absent, the skill cannot act. Check availability with `tool_search_tool` first: a chat on the deferred tool surface (see [Deferred session tools](#deferred-session-tools)) cannot call `list_sessions` until a search activates it, so only report the tools truly absent when `tool_search_tool` finds none. Some tools are also individually gated: `move_session` needs the `chat.agentHost.moveChats.enabled` setting (default off) and the provider's `multipleChats` capability, and creation and messaging are throttled by the `chat.agentHost.agentOrchestrationLimits` setting (default on).
+
+## Deferred session tools
+
+The Agent Host decides a chat's tool surface when it launches the chat, and rebuilds it whenever the chat is resumed. Two shapes exist:
+
+- **Deferred (generic) surface** — when the client forwards its tool-search capability, most tools are withheld behind `tool_search_tool`. The session-management tools (`list_sessions`, `create_session`, `send_message`, `get_session_context`, `get_current_session`, ...) are in that withheld set and become callable only after a `tool_search_tool` search activates them. Activated tools stay active, and each activation re-emits the tool baseline (the active list grows; it never shrinks within a chat).
+- **Eager (full) surface** — a chat launched with no client tools attached, such as an independent `create_session`, gets every tool eagerly and has no `tool_search_tool`, so its first turns can call `list_sessions` directly.
+
+**Resume rebuilds the surface.** A session that is shut down and later resumed — a wake from another chat's `send_message` does this — is rebuilt on the deferred surface even if it launched eager. Its earlier turns still show the direct calls; the resumed turns cannot repeat them until a search activates the tools.
+
+**Failure shape to recognise:** calling a tool that is not in the currently active toolset returns an **empty assistant message** — no text, no tool call, and no error. Under autopilot each empty turn counts as a failed automatic continuation, and after five the session stops with `Autopilot stopped: it reached its limit of 5 automatic continuations before the task was marked complete.` The session looks silent, not errored.
+
+**Rule:** after every resume, and before the first session-tool call of a chat, call `tool_search_tool` with a query naming the session tools. If one of them is absent from the active list, or an assistant turn comes back empty, call `tool_search_tool` — never retry an absent tool.
 
 ## Model
 
@@ -86,6 +99,7 @@ The id before `?chat=` is a session id; the id after it is a chat id from a diff
 - **Always pass an explicit, served `model`.** Omitting `model` is denied by the installed guard before the request reaches the provider; a model id the target provider does not serve would fail the opening turn (`model_not_supported`, see [Pitfalls](#pitfalls)). The manifest above declares the served set: a model is accepted when its provider prefix matches an active provider id (for example `opencodego/...`) or its exact id is listed under an active provider. Use the harness-reported id (`opencodego/deepseek-v4.1-flash` is the current template/machine default); the CLI profile prefix `opencode-go-` is not a `create_session` model prefix.
 - **Agent mode is not a parameter either, but it is inherited:** a nested chat created from an Autopilot parent came up in Autopilot (observed in the Agents window UI). Mode is not exposed to any session tool, so it cannot be read or set from an agent; to run a nested chat unattended, put the parent in Autopilot first.
 - Unknown keys are **silently ignored** (no error), so a typo in an optional parameter fails quietly. Verify with `list_sessions` after creating.
+- `relationship: independent` launches its chat on the **eager** tool surface (every tool present, no `tool_search_tool`); a later resume rebuilds that chat on the deferred surface (see [Deferred session tools](#deferred-session-tools)).
 - To nest under a *different* session, create `independent`, then `move_session` it (see below).
 - `relationship` and `workspace` are **independent axes**: either relationship can be workspace-bound or workspace-less (see [Workspace root](#workspace-root)).
 
@@ -217,9 +231,12 @@ Large tool outputs saved to a temp file: project the JSON with Python (`json.loa
 | Opening turn fails: `Execution failed: 400 The requested model is not supported.` (`errorCode: model_not_supported`) | The guard was bypassed or disabled (preflight skipped, hook removed, or guard failed open), so `create_session` ran with an omitted or unserved `model` and the first turn booted on the harness baseline model the provider rejects | This is now prevented by the installed guard, which denies the call before the request reaches the provider and names the manifest `model.default` to pass. Run the preflight and pass an explicit served model. If it still happens, "Continue WIP" (send the next prompt) is only a recovery safety net after a guard failure: the chat switches to its configured model and resumes normally |
 | Guard denies `create_session`: "has no model argument" or "not served by an active provider" | `model` was omitted, or came from an inactive/unlisted provider in `$COPILOT_HOME/model-allowlist.json` | Pass the suggested `model.default` or another id from an active provider; re-run the preflight (`-Check`, then `-Apply` if needed) so the installed copy and registration are current |
 | No model manifest at `$COPILOT_HOME/model-allowlist.json` | The `copilot-byok` machine manifest was never set up on this machine | Run `copilot-byok`'s guided `ask_user` setup first, then re-run `ensure-session-model-guard.ps1 -Apply` and `-Check`. Until it exists the guard denies `create_session` (preflight exit 2); do not proceed without the manifest |
+| `list_sessions` / `send_message` / `create_session` absent from the active list, or its call returns an empty assistant message | The chat is on the deferred tool surface (common after a resume woke it); the tool is merely deferred, not missing | Call `tool_search_tool` for the session tools, then call the tool; never retry an absent tool |
+| Autopilot stopped with "it reached its limit of 5 automatic continuations" right after another chat's message woke the session | Each direct call to a deferred tool returned an empty turn, and five of them spent autopilot's continuation budget | Call `tool_search_tool` for the session tools and resume the task |
 
 ## Verify
 
 1. **Guard preflight:** `pwsh -NoProfile -File scripts/ensure-session-model-guard.ps1 -Check` exits 0 (run `-Apply` if 1). `-Apply` self-checks the installed copy with synthetic stdin payloads: an omitted `model` denies and `model.default` allows. Confirm the hook registration in `$COPILOT_HOME/hooks/hooks.json` (Machine) or `.github/hooks/hooks.json` (Repo): exactly one entry with `matcher: ^create_session$`, `timeoutSec: 30`, and the expected `powershell` command.
 2. **After any create or move,** re-read with `list_sessions` (structure) and `get_session_context` (conversation), and confirm the new chat opened on the requested `model`. Skill activation is not visible in a transcript; confirm it in the target chat's UI.
 3. **Guard refusal check (optional):** pipe `{"toolName":"create_session","toolArgs":{"prompt":"probe"}}` into the installed guard; it prints a deny verdict mentioning `model_not_supported` and the manifest `model.default`.
+4. **After a resume:** `tool_search_tool` activates the session tools, and `list_sessions` then answers.
