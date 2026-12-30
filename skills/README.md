@@ -122,7 +122,7 @@ skills/
 | `issue-tracking` | 3.7.1 | Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a workstream grouping native sub-issues that carries its own intent and discussion.… |
 | `join-copilot-fc` | 1.1.5 | Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the… |
 | `machina-authoring` | 0.4.0 | Author valid, high-scoring state machines in Machina machine JSON format (spec v3.0.0 / v2.0.0 / v1.0.0). USE WHEN: writing or generating a machine definition… |
-| `machina-driving` | 0.5.2 | Drive a Machina state machine to a deterministic outcome on behalf of an AI agent. USE WHEN: a task is governed by a state machine (a machine definition JSON… |
+| `machina-driving` | 0.5.3 | Drive a Machina state machine to a deterministic outcome on behalf of an AI agent. USE WHEN: a task is governed by a state machine (a machine definition JSON… |
 | `mermaid-creator` | 1.0.0 | Create Mermaid diagrams (activity, deployment, sequence, architecture) from text descriptions or source code. Use when asked to "create a diagram", "generate… |
 | `mssql-cli` | 1.0.0 | Query SQL Server databases from the command line using mssql-cli (or sqlcmd). Use when the user provides a SQL Server connection string and needs to execute… |
 | `playwright-cli` | 1.2.0 | Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with… |

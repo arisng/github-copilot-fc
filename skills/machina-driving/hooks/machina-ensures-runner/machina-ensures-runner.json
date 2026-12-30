@@ -5,6 +5,7 @@
       {
         "type": "command",
         "powershell": "pwsh -NoProfile -File skills\\machina-driving\\hooks\\machina-ensures-runner\\scripts\\ensures-runner.ps1",
+        "matcher": "^(powershell|bash|shell)$",
         "timeoutSec": 30
       }
     ]
