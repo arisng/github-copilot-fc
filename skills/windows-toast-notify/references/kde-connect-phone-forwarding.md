@@ -69,6 +69,40 @@ pwsh -NoProfile -File "$env:USERPROFILE\.agents\skills\windows-toast-notify\scri
 | Per-device `kdeconnect_sendnotifications\config` exists after a toast | Windows listener subscribed and processed the toast |
 | Toast present in Notification Center (Win+N) | The toast is in the list the listener reads |
 
+## Away from home: KDE Connect over Tailscale
+
+KDE Connect's LAN discovery is UDP broadcast / mDNS and does not cross Tailscale. The
+documented manual-address path does — and an existing trusted pair keeps working from
+the new addresses, so no re-pairing is needed.
+
+1. Install and sign in to Tailscale on both the PC and the phone; use the same tailnet.
+2. On the PC, add the phone's tailnet IP to `%LOCALAPPDATA%\kdeconnect\config` under
+   `[General]` (`kdeconnectcore.dll` reads this key):
+
+   ```ini
+   [General]
+   keyAlgorithm=EC
+   customDevices=100.109.62.80
+   ```
+
+3. Restart KDE Connect (stop `kdeconnect-app.exe` and relaunch it from the Start Menu
+   or `shell:AppsFolder\<PackageFamilyName>!KDEe.V.KDEConnect`).
+4. On the phone, open KDE Connect → 3-dot menu → **Add devices by IP** → enter the PC's
+   tailnet IP (or its MagicDNS name).
+5. Verify on the PC: `kdeconnect-cli --list-devices` should report the phone on its
+   `100.x.y.z` address as `(paired and reachable)`.
+
+Requirements and caveats:
+
+- The phone must have the Tailscale VPN connected while away from home (ideally
+  always-on). With the VPN off, the phone is offline in the tailnet and the toast stays
+  on the PC.
+- The PC must be awake; Tailscale does not wake a sleeping PC.
+- The PC daemon listens on all interfaces (port 1716) and the Windows firewall rule for
+  `kdeconnectd.exe` covers Private and Public profiles; the Tailscale interface is
+  Private, so inbound is allowed.
+- Tailscale IPs are stable per device; MagicDNS names are friendlier in config.
+
 ## Notes
 
 - PowerShell 7 cannot project WinRT types; the bundled script runs the toast call in

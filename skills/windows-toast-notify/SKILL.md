@@ -3,7 +3,7 @@ name: windows-toast-notify
 description: "Send a Windows toast notification that KDE Connect forwards to a paired Android phone, and diagnose forwarding when it stops. USE FOR: raising a desktop toast from a script, pushing a PC alert to a Pixel/Android through KDE Connect, verifying KDE Connect notification forwarding, diagnosing why a Windows toast never reaches the phone. DO NOT USE FOR: ntfy/Pushover/webhook push services, Phone Link (Link to Windows), notifications without a phone target, or mobile push notification apps."
 argument-hint: "Title and optional message"
 metadata:
-  version: 1.0.0
+  version: 1.1.0
   author: arisng
 ---
 
@@ -58,10 +58,27 @@ pwsh -NoProfile -File (Join-Path $skill 'scripts' 'Send-Toast.ps1') -Title 'Buil
 | Windows plugin | Enable the "Send notifications" plugin for the phone (per-device config `kdeconnect_sendnotificationsEnabled=true`). |
 | Windows permission | Notification-listener consent must be Allowed: `HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener` → `Value = Allow`. |
 | Phone app | KDE Connect installed and paired; Notifications plugin enabled with "Notification sync" and "Receive notifications" ON; Android notification access and post-notifications permission granted. |
-| Network | Phone reachable on the same subnet. Different SSIDs on one router are fine when both sit in the same `/24`. A phone on another network needs Tailscale or routing. |
+| Network | Phone reachable on the same subnet. Different SSIDs on one router are fine when both sit in the same `/24`. Away from home, use Tailscale — see "Away from home" below. |
 
 Diagnosis trail and verification commands:
 [references/kde-connect-phone-forwarding.md](references/kde-connect-phone-forwarding.md).
+
+## Away from home (Tailscale)
+
+When the phone is not on the PC's LAN (café, cellular, travel), route KDE Connect over
+Tailscale instead of relying on broadcast discovery:
+
+1. Tailscale signed in on both devices (same tailnet); phone VPN connected.
+2. PC: add the phone's tailnet IP under `[General]` in
+   `%LOCALAPPDATA%\kdeconnect\config` as `customDevices=100.x.y.z`, then restart KDE
+   Connect.
+3. Phone: KDE Connect 3-dot menu → **Add devices by IP** → the PC's tailnet IP.
+4. Verify `kdeconnect-cli --list-devices` shows the phone on its `100.x` address as
+   `(paired and reachable)`.
+
+The existing trusted pair keeps working from the new addresses — no re-pairing. The PC
+must be awake and the phone's Tailscale VPN on; Tailscale does not wake a sleeping PC.
+Step-by-step detail and caveats: [references/kde-connect-phone-forwarding.md](references/kde-connect-phone-forwarding.md).
 
 ## Troubleshooting
 
@@ -73,6 +90,7 @@ Diagnosis trail and verification commands:
 | Phone ping arrives, notifications do not | Transport is fine; listener not subscribed or phone receive toggle off | Check the per-device notification config for an app entry; re-check phone toggles |
 | Toast not in Windows Notification Center | Toast was transient / AUMID not registered | Use a registered AUMID (the default is) |
 | `0x80070490 Element not found` on NotificationChanged | Unpackaged process cannot subscribe | Use the packaged build |
+| Away from home, toast stays on PC | Phone Tailscale VPN off, or `customDevices` / phone "Add devices by IP" not set | Turn Tailscale on on both ends and follow "Away from home (Tailscale)" |
 
 ## Anti-patterns
 
