@@ -62,6 +62,16 @@ A session card in the Agents window is one session. A nested session is a
 - a link carrying a chat id (`?chat=<id>`) addresses one nested session,
   while a bare session link addresses the whole session.
 
+## Deferred tools and tool_search_tool
+
+Host-provided session tools that were directly callable when a session launched
+eagerly become **deferred** when that session is resumed on the Agent Host's
+generic surface; a message from another chat waking the session is the usual
+trigger. A deferred tool is still present — it activates through
+`tool_search_tool`, and once activated it stays in the active list. An absent
+tool is not a missing tool: call `tool_search_tool` for the session tools
+before concluding it is unavailable, and never retry the absent tool.
+
 ## Cross-references
 
 - [agent-host-nested-session.md](agent-host-nested-session.md) — the procedure.

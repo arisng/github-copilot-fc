@@ -82,7 +82,7 @@ skills/
 <!-- SKILLS-CATALOG:BEGIN -->
 | Skill | Version | Description |
 |---|---|---|
-| `agent-tools-browsing` | 0.2.0 | **UTILITY SKILL** — Browse the tool names a runtime accepts in a custom agent's `tools:` frontmatter and produce a validated, minimal allowlist; and how to… |
+| `agent-tools-browsing` | 0.3.0 | **UTILITY SKILL** — Browse the tool names a runtime accepts in a custom agent's `tools:` frontmatter and produce a validated, minimal allowlist; and how to… |
 | `aspire-cli` | 0.11.0 | Guidance for using the .NET Aspire CLI and agent integration to create, adopt, run, inspect, debug, update, publish, deploy, and automate Aspire AppHosts. Use… |
 | `blazor-ag-ui-agent-framework` | 2.1.0 | Build Blazor-native agent user interfaces using AG-UI protocol with Microsoft Agent Framework (MAF) and ASP.NET Core. Use when implementing the 7 AG-UI… |
 | `blazor-blueprint-ui` | 0.4.0 | Build and customize .NET 10+ Blazor UIs with BlazorBlueprint. Use when choosing between BlazorBlueprint.Components and BlazorBlueprint.Primitives, wiring… |

@@ -2,7 +2,7 @@
 name: agent-tools-browsing
 description: '**UTILITY SKILL** — Browse the tool names a runtime accepts in a custom agent''s `tools:` frontmatter and produce a validated, minimal allowlist; and how to invoke a runtime''s tools to get a task done. USE FOR: choosing or tightening an agent''s tools list; finding valid tool names for the Copilot CLI, VS Code Agent Host, extension host, or GitHub.com cloud agent; telling a conceptual alias apart from a concrete built-in; debugging an agent whose tools list is ignored, too broad, or too narrow; naming MCP server tools in an allowlist; designing read-only, implementer, reviewer, or orchestrator tool profiles; running a task that needs runtime tools, such as creating a nested session in the Agents window. DO NOT USE FOR: authoring the agent file itself, frontmatter keys other than `tools:`, installing MCP servers, or VS Code UI customization. INVOKES: file system tools, browse_tools.py. FOR SINGLE OPERATIONS: to validate one candidate list, run scripts/browse_tools.py check instead of loading this skill.'
 metadata:
-  version: 0.2.0
+  version: 0.3.0
 ---
 
 # Agent Tools Browsing
@@ -148,6 +148,7 @@ tools: [view, search, github-mcp-server/get_commit]
 | The list was ignored | The runtime rejects the whole file, or the file is not in a discovery path | Confirm the file location and the `tools:` key name |
 | The agent has no tools at all | `tools: []`, or every name was rejected | Check the exit code of `check` |
 | The request failed with too many tools | A VS Code request may carry at most 128 tools | Narrow the list, or use tool sets and `toolSearch` |
+| A host-provided session-management tool (`list_sessions`, `create_session`, `send_message`, ...) is missing from the active list, or its call comes back as an empty assistant turn | The Agent Host defers tools behind `tool_search_tool` on its generic surface, and rebuilds the surface on resume | Call `tool_search_tool` first; never retry the missing tool |
 
 ## MCP tool names
 
