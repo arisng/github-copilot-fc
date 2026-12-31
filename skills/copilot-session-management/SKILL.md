@@ -3,7 +3,7 @@ name: copilot-session-management
 description: 'Manage GitHub Copilot Agents window sessions and their nested chats from an agent: create, list, inspect, message, steer, move, rename, archive, and delete sessions. Requires the Agents window session-management tools (Agent Host); other runtimes lack them. USE FOR: creating a nested session or an independent session; listing sessions with filters; reading another session or chat transcript; sending, replacing, or cancelling a cross-session message; steering a running chat; moving or promoting a nested chat; archiving or deleting a chat or session; organizing the Sessions list view. DO NOT USE FOR: authoring agent or skill files (use copilot-cli-agent-customization); spawning a separate Copilot CLI process (use copilot-cli-subsession); general coding.'
 metadata:
   author: arisng
-  version: 0.4.0
+  version: 0.5.0
   status: candidate
 ---
 
@@ -59,6 +59,18 @@ The Agent Host decides a chat's tool surface when it launches the chat, and rebu
 **Failure shape to recognise:** calling a tool that is not in the currently active toolset returns an **empty assistant message** — no text, no tool call, and no error. Under autopilot each empty turn counts as a failed automatic continuation, and after five the session stops with `Autopilot stopped: it reached its limit of 5 automatic continuations before the task was marked complete.` The session looks silent, not errored.
 
 **Rule:** after every resume, and before the first session-tool call of a chat, call `tool_search_tool` with a query naming the session tools. If one of them is absent from the active list, or an assistant turn comes back empty, call `tool_search_tool` — never retry an absent tool.
+
+## MCP server enablement and lazy activation
+
+Session-management tools do not enable or disable MCP servers: `create_session` and `send_message` have no MCP parameter, and an unknown key is ignored silently. Per-session enablement is an Agent Host client action (a toggle for that chat), stored as a `session`-scoped decision that outranks `workspace` and `global` decisions. No session-management tool writes it.
+
+Workspace-level servers declared in `.mcp.json` (or `.github/mcp.json`) do not need to be globally disabled to protect model context. With `mcpToolRoutingEnabled` on (the default), each configured and enabled server gets a deferred `mcp_route_<server>_<hash>` proxy tool. On the deferred surface, its full tool schemas are not loaded up front; calling the proxy connects the server (including auth) and returns its tool names, after which `tool_search_tool` loads the schemas of only the tools the task needs. MCP server `instructions` are not injected by default.
+
+Consequences for session orchestration:
+
+- Prefer workspace-level enablement with narrow `tools` allowlists and deferred `mcp_route_*` activation over a global deny list with per-session exceptions.
+- A globally disabled server has no `mcp_route_*` proxy. Enabling it for one session requires the client's per-session toggle, or `--enable-mcp-server=<name>` for one Copilot CLI run; a workspace `.mcp.json` cannot override a user-level disable.
+- Activation is sticky within a chat: once a server's tool schemas are loaded via `tool_search_tool`, they remain active unless the session is resumed and its tool surface is rebuilt. Activate only the servers and tools the delegated task needs.
 
 ## Model
 
@@ -233,6 +245,8 @@ Large tool outputs saved to a temp file: project the JSON with Python (`json.loa
 | No model manifest at `$COPILOT_HOME/model-allowlist.json` | The `copilot-byok` machine manifest was never set up on this machine | Run `copilot-byok`'s guided `ask_user` setup first, then re-run `ensure-session-model-guard.ps1 -Apply` and `-Check`. Until it exists the guard denies `create_session` (preflight exit 2); do not proceed without the manifest |
 | `list_sessions` / `send_message` / `create_session` absent from the active list, or its call returns an empty assistant message | The chat is on the deferred tool surface (common after a resume woke it); the tool is merely deferred, not missing | Call `tool_search_tool` for the session tools, then call the tool; never retry an absent tool |
 | Autopilot stopped with "it reached its limit of 5 automatic continuations" right after another chat's message woke the session | Each direct call to a deferred tool returned an empty turn, and five of them spent autopilot's continuation budget | Call `tool_search_tool` for the session tools and resume the task |
+| No `mcp_route_*` proxy for a configured MCP server | Server is disabled in user or repository settings, or workspace MCP loading was skipped because the folder is untrusted; disabled servers get no proxy | Enable the server for this session in the client UI, via `--enable-mcp-server=<name>` for a CLI run, or in settings after trusting the folder; a workspace `.mcp.json` alone cannot override a user-level disable |
+| MCP tool schemas accumulated in a delegated chat | A `mcp_route_*` proxy was called and its tools were loaded via `tool_search_tool`; activated tools stay active for that chat | Call route proxies and `tool_search_tool` only for the servers and tools the task needs, and narrow the server's `tools` allowlist |
 
 ## Verify
 
