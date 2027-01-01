@@ -17,6 +17,15 @@
     ({yyyy}, {yyMM}, {yy}, {MM}, {M} resolved against today, or against
     -AsOf yyyy-MM-dd / ISSUE_TRACKING_ASOF for a fixed date).
 
+    Also denies gh issue create --type <T> --parent <n> when the parent's native
+    issue type equals <T>: a child may not repeat its parent's type
+    (references/issue-field-contract.md#parent-and-child-types-differ). The
+    parent's type is read from ISSUE_TRACKING_PARENT_TYPE_MAP ("<n>=<Type>,...")
+    when that variable is defined - including empty, which disables the lookup -
+    otherwise from `gh api repos/<repo>/issues/<n> --jq .type.name` using the
+    manifest `repo`; an absent, unreadable or untyped parent allows the call.
+    A `gh issue create --help` / `-h` statement files nothing and passes.
+
     When the repo ships GitHub Issue Forms (.github/ISSUE_TEMPLATE/*.yml), the
     same statement must also mirror a form: the --title starts with one form's
     title prefix, and - when the body is knowable (a literal --body or a
@@ -356,10 +365,36 @@ function Get-GuardBodyViolations {
     return @($violations.ToArray())
 }
 
+# Resolves a parent issue's native type for the parent/child type rule.
+# ISSUE_TRACKING_PARENT_TYPE_MAP ("1386=Task,1577=Feature") is the test seam:
+# when the variable is defined - including empty - no gh call is made. Otherwise
+# one REST read of the issue (which carries .type.name) using the manifest
+# `repo`. Returns $null on any failure: the guard allows rather than guesses.
+function Get-ParentNativeType {
+    param([string]$ParentNumber, [string]$Repo)
+    if ($null -ne $env:ISSUE_TRACKING_PARENT_TYPE_MAP) {
+        foreach ($entry in ($env:ISSUE_TRACKING_PARENT_TYPE_MAP -split '[,;]')) {
+            $m = [regex]::Match($entry.Trim(), '^(?<n>\d+)\s*=\s*(?<t>.+)$')
+            if ($m.Success -and $m.Groups['n'].Value -eq $ParentNumber) { return $m.Groups['t'].Value.Trim() }
+        }
+        return $null
+    }
+    if ([string]::IsNullOrWhiteSpace($Repo)) { return $null }
+    try {
+        $gh = if ([string]::IsNullOrWhiteSpace($env:ISSUE_TRACKING_GH_CMD)) { 'gh' } else { $env:ISSUE_TRACKING_GH_CMD }
+        $out = & $gh api "repos/$Repo/issues/$ParentNumber" --jq '.type.name' 2>$null
+        if ($LASTEXITCODE -ne 0 -or $null -eq $out) { return $null }
+        $text = (($out | ForEach-Object { "$_" }) -join ' ').Trim()
+        if ($text.Length -eq 0 -or $text -eq 'null') { return $null }
+        return $text
+    }
+    catch { return $null }
+}
+
 # Returns the filing-contract requirement(s) a `gh issue create` statement breaks,
 # as a readable phrase, or $null when the statement satisfies the contract.
 function Get-IssueFilingViolation {
-    param([string[]]$Tokens, [string]$ExpectedMilestone, [object[]]$Forms)
+    param([string[]]$Tokens, [string]$ExpectedMilestone, [object[]]$Forms, [string]$Repo)
 
     # `#` at a token boundary starts a comment: the rest of the statement is
     # prose. This is applied while consuming options (below), so a `--body`
@@ -372,7 +407,18 @@ function Get-IssueFilingViolation {
         if ($effective[$i + 1] -notmatch '^(?i)issue$') { continue }
         if ($effective[$i + 2] -notmatch '^(?i)create$') { continue }
 
+        # `--help` / `-h` prints usage; it files nothing.
+        $isHelp = $false
+        for ($k = $i + 3; $k -lt $effective.Count; $k++) {
+            $helpToken = $effective[$k]
+            if ($helpToken -match '^#') { break }
+            if ($helpToken -ieq '--help' -or $helpToken -ieq '-h') { $isHelp = $true; break }
+        }
+        if ($isHelp) { continue }
+
         $hasParent = $false
+        $parentValue = $null
+        $childType = $null
         $milestoneValues = [System.Collections.Generic.List[string]]::new()
         $titleValue = $null
         $bodyValue = $null
@@ -385,11 +431,11 @@ function Get-IssueFilingViolation {
             $nextIsValue = $j + 1 -lt $effective.Count -and $effective[$j + 1] -notmatch '^-'
 
             if ($token -match '^(?i)--parent=(?<v>.*)$') {
-                if ($Matches['v'].Trim().Length -gt 0) { $hasParent = $true }
+                if ($Matches['v'].Trim().Length -gt 0) { $hasParent = $true; $parentValue = $Matches['v'].Trim() }
             }
             elseif ($token -ieq '--parent') {
                 if ($nextIsValue) {
-                    if ($effective[$j + 1].Trim().Length -gt 0) { $hasParent = $true }
+                    if ($effective[$j + 1].Trim().Length -gt 0) { $hasParent = $true; $parentValue = $effective[$j + 1].Trim() }
                     $j++
                 }
             }
@@ -424,6 +470,12 @@ function Get-IssueFilingViolation {
             elseif ($token -ieq '--body-file' -or $token -ieq '-F') {
                 if ($nextIsValue) { $bodyFilePath = $effective[$j + 1]; $j++ }
             }
+            elseif ($token -match '^(?i)--type=(?<v>.*)$') {
+                if ($Matches['v'].Trim().Length -gt 0) { $childType = $Matches['v'].Trim() }
+            }
+            elseif ($token -ieq '--type') {
+                if ($nextIsValue) { $childType = $effective[$j + 1].Trim(); $j++ }
+            }
         }
 
         $problems = [System.Collections.Generic.List[string]]::new()
@@ -445,6 +497,13 @@ function Get-IssueFilingViolation {
             if (-not $matchesActive) {
                 $got = $milestoneValues[$milestoneValues.Count - 1].Trim()
                 $problems.Add("the active milestone (--milestone `"$ExpectedMilestone`", not `"$got`")")
+            }
+        }
+
+        if ($null -ne $parentValue -and $parentValue -match '^\d+$' -and -not [string]::IsNullOrWhiteSpace($childType)) {
+            $parentType = Get-ParentNativeType -ParentNumber $parentValue -Repo $Repo
+            if (-not [string]::IsNullOrWhiteSpace($parentType) -and $parentType.Trim() -ieq $childType) {
+                $problems.Add("a native type that differs from its parent's (--type $childType repeats parent #$parentValue, also $parentType) - file the child under the theme issue or pick the type its work really is")
             }
         }
 
@@ -498,6 +557,11 @@ try {
 
         $payload = $raw | ConvertFrom-Json
         $forms = @(Get-IssueFormGuidance)
+        $repoValue = $null
+        $repoProperty = $manifest.PSObject.Properties['repo']
+        if ($null -ne $repoProperty -and -not [string]::IsNullOrWhiteSpace([string]$repoProperty.Value)) {
+            $repoValue = ([string]$repoProperty.Value).Trim()
+        }
 
         # A single call carries toolName/toolArgs; the envelope carries toolCalls[].
         $calls = [System.Collections.Generic.List[object]]::new()
@@ -521,7 +585,7 @@ try {
             $segments = [System.Collections.Generic.List[object]]::new()
             Split-CommandSegments -Command (Remove-HereStringBodies -Command $command) -Segments $segments
             foreach ($segment in $segments) {
-                $found = Get-IssueFilingViolation -Tokens $segment -ExpectedMilestone $expectedMilestone -Forms $forms
+                $found = Get-IssueFilingViolation -Tokens $segment -ExpectedMilestone $expectedMilestone -Forms $forms -Repo $repoValue
                 if ($found) { $violation = $found; break }
             }
             if ($violation) { break }
@@ -541,6 +605,7 @@ if ($violation) {
         "When the repo ships GitHub Issue Forms (.github/ISSUE_TEMPLATE/*.yml), mirror one form: use its " +
         "title prefix and its required `## <label>` sections, with at least one written acceptance-criteria " +
         "checklist item (references/issue-templates.md). " +
+        "A child issue's native type must differ from its parent's (file it under the theme issue or pick the type its work really is). " +
         "If the parent, active milestone or form is unclear, ask the user instead of filing without one. " +
         "Backfill an already-filed issue with: gh issue edit <n> --parent <n> --milestone `"<name>`"."
     @{ permissionDecision = 'deny'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress

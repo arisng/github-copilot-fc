@@ -93,7 +93,7 @@ def run_guard(
     repo: Path,
     command: str | None = None,
     args: tuple[str, ...] = (),
-    env_extra: dict[str, str] | None = None,
+    env_extra: dict[str, str | None] | None = None,
 ):
     payload = (
         json.dumps({"toolName": "powershell", "toolArgs": {"command": command}})
@@ -108,16 +108,17 @@ def run_guard_payload(
     repo: Path,
     payload_text: str | None,
     args: tuple[str, ...] = (),
-    env_extra: dict[str, str] | None = None,
+    env_extra: dict[str, str | None] | None = None,
 ):
-    env = None
-    if env_extra is not None:
-        env = dict(os.environ)
-        for key, value in env_extra.items():
-            if value is None:
-                env.pop(key, None)
-            else:
-                env[key] = value
+    env = dict(os.environ)
+    # The guard resolves the parent's native type with gh unless the map seam is
+    # defined; default it empty so every test is hermetic (no gh, no network).
+    env["ISSUE_TRACKING_PARENT_TYPE_MAP"] = ""
+    for key, value in (env_extra or {}).items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
     proc = subprocess.run(
         [pwsh, "-NoProfile", "-File", str(SCRIPTS / "issue-filing-guard.ps1"), *args],
         cwd=str(repo),
@@ -289,6 +290,80 @@ def test_guard_fails_open_on_unreadable_manifest(pwsh_exe: str, repo: Path):
     (repo / ".issues").mkdir()
     (repo / ".issues" / "issue-tracker.json").write_text("{not json", encoding="utf-8")
     assert run_guard(pwsh_exe, repo, 'gh issue create --title "x"', ("-AsOf", DEC_2026)) is None
+
+
+# --- the parent/child type rule -------------------------------------------------
+
+TASK_UNDER_TASK = (
+    'gh issue create --title "[Task] follow-up" --type Task --parent 1386 '
+    '--milestone "Milestone 2612"'
+)
+
+
+@pytest.mark.parametrize("command", ["gh issue create --help", "gh issue create -h"])
+def test_allows_create_help(pwsh_exe: str, repo: Path, command: str):
+    write_manifest(repo)
+    assert run_guard(pwsh_exe, repo, command, ("-AsOf", DEC_2026)) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        TASK_UNDER_TASK,
+        'gh issue create --title "[Task] follow-up" --type=Task --parent=1386 '
+        '--milestone="Milestone 2612"',
+    ],
+    ids=["flags", "equals"],
+)
+def test_denies_child_type_repeating_parent_type(pwsh_exe: str, repo: Path, command: str):
+    write_manifest(repo)
+    verdict = run_guard(
+        pwsh_exe,
+        repo,
+        command,
+        ("-AsOf", DEC_2026),
+        env_extra={"ISSUE_TRACKING_PARENT_TYPE_MAP": "1386=Task,1577=Feature"},
+    )
+    assert verdict is not None and verdict["permissionDecision"] == "deny"
+    reason = verdict["permissionDecisionReason"]
+    assert "differs from its parent's" in reason
+    assert "#1386" in reason
+
+
+def test_allows_child_type_differing_from_parent_type(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    assert (
+        run_guard(
+            pwsh_exe,
+            repo,
+            'gh issue create --title "[Feature] x" --type Feature --parent 1386 '
+            '--milestone "Milestone 2612"',
+            ("-AsOf", DEC_2026),
+            env_extra={"ISSUE_TRACKING_PARENT_TYPE_MAP": "1386=Task"},
+        )
+        is None
+    )
+
+
+def test_allows_when_parent_type_is_unknown(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    # The map seam is defined but names no type for the parent.
+    assert run_guard(pwsh_exe, repo, TASK_UNDER_TASK, ("-AsOf", DEC_2026)) is None
+
+
+def test_allows_when_parent_type_lookup_is_unavailable(pwsh_exe: str, repo: Path):
+    # No manifest repo and no map seam: the guard cannot look the parent up.
+    write_manifest(repo, {k: v for k, v in GITHUB_MANIFEST.items() if k != "repo"})
+    assert (
+        run_guard(
+            pwsh_exe,
+            repo,
+            TASK_UNDER_TASK,
+            ("-AsOf", DEC_2026),
+            env_extra={"ISSUE_TRACKING_PARENT_TYPE_MAP": None},
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize(
