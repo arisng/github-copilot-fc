@@ -16,7 +16,7 @@ description: >
   store files or GitHub Issue Forms), or set up a tracker manifest. Routes
   GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.8.0
+  version: 3.9.0
   author: arisng
 ---
 
@@ -85,7 +85,7 @@ Issue Form, keeps the issue body's checklist the single status surface (no PR-bo
 keeps the body's markdown line structure (a PowerShell line-array round-trip collapses it via `$OFS`).
 Prove every github guard is wired with `wire-guards.ps1 -Check` (it runs each guard's `wire-*.ps1 -Check`);
 `MISSING`/`STALE` (e.g. after `npx skills update issue-tracking`) → `wire-guards.ps1 -Apply`.
-`issue-tracker-init.ps1 -Apply` wires all three on first setup.
+`issue-tracker-init.ps1 -Apply` wires all three on first setup. A date-token active milestone GitHub does not carry yet is created by `ensure-active-milestone.ps1` ([filing-contract.md](references/filing-contract.md)).
 
 **Manifest missing** → bootstrap it now (first use in any repo):
 

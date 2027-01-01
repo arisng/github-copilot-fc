@@ -111,9 +111,10 @@ def run_guard_payload(
     env_extra: dict[str, str | None] | None = None,
 ):
     env = dict(os.environ)
-    # The guard resolves the parent's native type with gh unless the map seam is
-    # defined; default it empty so every test is hermetic (no gh, no network).
+    # The guard reads the parent's native type and the repo's milestones with gh
+    # unless the seams are defined; default both so every test is hermetic.
     env["ISSUE_TRACKING_PARENT_TYPE_MAP"] = ""
+    env["ISSUE_TRACKING_EXISTING_MILESTONES"] = "Milestone 2612,Milestone 2701"
     for key, value in (env_extra or {}).items():
         if value is None:
             env.pop(key, None)
@@ -247,14 +248,21 @@ def test_asof_env_var_pins_the_filing_date(pwsh_exe: str, repo: Path):
 
 def test_literal_active_milestone_is_compared_verbatim(pwsh_exe: str, repo: Path):
     write_manifest(repo, {**GITHUB_MANIFEST, "activeMilestone": "Release 5"})
+    env = {"ISSUE_TRACKING_EXISTING_MILESTONES": "Milestone 2612,Release 5"}
     assert (
         run_guard(
-            pwsh_exe, repo, 'gh issue create --title "x" --parent 1 --milestone "Release 5"'
+            pwsh_exe,
+            repo,
+            'gh issue create --title "x" --parent 1 --milestone "Release 5"',
+            env_extra=env,
         )
         is None
     )
     verdict = run_guard(
-        pwsh_exe, repo, 'gh issue create --title "x" --parent 1 --milestone "Milestone 2612"'
+        pwsh_exe,
+        repo,
+        'gh issue create --title "x" --parent 1 --milestone "Milestone 2612"',
+        env_extra=env,
     )
     assert verdict is not None and '"Release 5"' in verdict["permissionDecisionReason"]
 
@@ -361,6 +369,54 @@ def test_allows_when_parent_type_lookup_is_unavailable(pwsh_exe: str, repo: Path
             TASK_UNDER_TASK,
             ("-AsOf", DEC_2026),
             env_extra={"ISSUE_TRACKING_PARENT_TYPE_MAP": None},
+        )
+        is None
+    )
+
+
+# --- the active milestone must exist on GitHub ----------------------------------
+
+CREATE_JAN_2701 = 'gh issue create --title "[Task] x" --parent 1 --milestone "Milestone 2701"'
+
+
+def test_denies_when_the_active_milestone_does_not_exist_yet(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    verdict = run_guard(
+        pwsh_exe,
+        repo,
+        CREATE_JAN_2701,
+        ("-AsOf", JAN_2027),
+        env_extra={"ISSUE_TRACKING_EXISTING_MILESTONES": "Milestone 2612"},
+    )
+    assert verdict is not None and verdict["permissionDecision"] == "deny"
+    reason = verdict["permissionDecisionReason"]
+    assert "has no such milestone yet" in reason
+    assert "ensure-active-milestone.ps1" in reason
+
+
+def test_allows_when_the_active_milestone_exists(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    assert (
+        run_guard(
+            pwsh_exe,
+            repo,
+            CREATE_JAN_2701,
+            ("-AsOf", JAN_2027),
+            env_extra={"ISSUE_TRACKING_EXISTING_MILESTONES": "Milestone 2612,Milestone 2701"},
+        )
+        is None
+    )
+
+
+def test_allows_when_the_milestone_lookup_is_unavailable(pwsh_exe: str, repo: Path):
+    write_manifest(repo, {k: v for k, v in GITHUB_MANIFEST.items() if k != "repo"})
+    assert (
+        run_guard(
+            pwsh_exe,
+            repo,
+            CREATE_JAN_2701,
+            ("-AsOf", JAN_2027),
+            env_extra={"ISSUE_TRACKING_EXISTING_MILESTONES": None},
         )
         is None
     )
@@ -633,3 +689,77 @@ def test_init_rejects_active_milestone_outside_github(pwsh_exe: str, repo: Path)
     assert res.returncode == 1, res.stdout + res.stderr
     assert "-ActiveMilestone only applies to tracker github" in res.stdout
     assert not (repo / ".issues/issue-tracker.json").exists()
+
+
+# --- ensure-active-milestone.ps1 ------------------------------------------------
+
+STUB_GH = """\
+Add-Content -LiteralPath $env:STUB_GH_LOG -Value ($args -join ' ')
+if (($args -join ' ') -match '\\?state=') {
+    foreach ($t in ($env:STUB_GH_MILESTONES -split ';')) { if ($t) { $t } }
+    exit 0
+}
+'42'
+exit 0
+"""
+
+
+def run_ensure(
+    pwsh: str, repo: Path, tmp_path: Path, args: list[str], milestones: str
+):
+    stub = tmp_path / "stub-gh.ps1"
+    stub.write_text(STUB_GH, encoding="utf-8")
+    log = tmp_path / "gh.log"
+    proc = run_script(
+        pwsh,
+        "ensure-active-milestone.ps1",
+        ["-GhCmd", str(stub), *args],
+        repo,
+        env_extra={"STUB_GH_LOG": str(log), "STUB_GH_MILESTONES": milestones},
+    )
+    logged = log.read_text(encoding="utf-8") if log.exists() else ""
+    return proc, logged
+
+
+def test_ensure_active_milestone_creates_the_rolled_milestone(
+    pwsh_exe: str, repo: Path, tmp_path: Path
+):
+    write_manifest(repo)
+    proc, logged = run_ensure(pwsh_exe, repo, tmp_path, ["-AsOf", JAN_2027], "Milestone 2612")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert 'CREATED "Milestone 2701"' in proc.stdout
+    assert "repos/acme/widgets/milestones?state=all" in logged
+    assert "title=Milestone 2701" in logged
+
+
+def test_ensure_active_milestone_is_idempotent(pwsh_exe: str, repo: Path, tmp_path: Path):
+    write_manifest(repo)
+    proc, logged = run_ensure(
+        pwsh_exe, repo, tmp_path, ["-AsOf", JAN_2027], "Milestone 2612;Milestone 2701"
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert 'OK "Milestone 2701" already exists' in proc.stdout
+    assert "title=" not in logged
+    assert len(logged.strip().splitlines()) == 1
+
+
+def test_ensure_active_milestone_check_reports_missing_without_creating(
+    pwsh_exe: str, repo: Path, tmp_path: Path
+):
+    write_manifest(repo)
+    proc, logged = run_ensure(
+        pwsh_exe, repo, tmp_path, ["-Check", "-AsOf", JAN_2027], "Milestone 2612"
+    )
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert 'MISSING "Milestone 2701"' in proc.stdout
+    assert "title=" not in logged
+
+
+def test_ensure_active_milestone_skips_non_github_tracker(
+    pwsh_exe: str, repo: Path, tmp_path: Path
+):
+    write_manifest(repo, {"schemaVersion": 2, "tracker": "local-markdown"})
+    proc, logged = run_ensure(pwsh_exe, repo, tmp_path, ["-AsOf", JAN_2027], "Milestone 2612")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "SKIP" in proc.stdout
+    assert logged == ""

@@ -33,6 +33,14 @@ and:
 - denies `gh issue create` when `--milestone` is missing or empty, or — when the
   manifest declares `activeMilestone` — when the milestone differs from the
   active milestone resolved for the filing date;
+- denies `gh issue create` naming the active milestone when the repo carries no
+  milestone of that title yet — a monthly template rolls to a name GitHub never
+  creates by itself — and its message names `ensure-active-milestone.ps1` (see
+  [Monthly rollover](#monthly-rollover)). The title list comes from
+  `ISSUE_TRACKING_EXISTING_MILESTONES` (`"Milestone 2612,Milestone 2701"`) when
+  that variable is defined — including empty, which says the repo has none —
+  otherwise from `gh api repos/<repo>/milestones?state=all&per_page=100 --paginate --jq .[].title`
+  using the manifest `repo`; a failed lookup allows the call;
 - denies `gh issue create --type <T> --parent <n>` when issue `n`'s native type is
   also `<T>` — a child may not repeat its parent's type
   ([issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ)).
@@ -51,6 +59,23 @@ deterministic in tests and backfills.
 A root theme has no parent to name. The guard has no bypass for it: file a root
 theme outside the agent tool (the user runs `gh issue create`), or ask the user
 to.
+
+## Monthly rollover
+
+A date-token `activeMilestone` (`Milestone {yyMM}`) names a new milestone every
+month, and GitHub does not create one on its own. On the first filing of a
+month the guard therefore refuses a `--milestone` that GitHub does not carry
+yet; create the milestone for the filing date with:
+
+```powershell
+pwsh <skill-folder>/scripts/ensure-active-milestone.ps1
+pwsh <skill-folder>/scripts/ensure-active-milestone.ps1 -Check   # report only, exit 1 when missing
+```
+
+The script resolves `activeMilestone` for the filing date (`-AsOf yyyy-MM-dd`,
+else `ISSUE_TRACKING_ASOF`, else today), lists the repo's milestones, and
+creates the missing one (state open); it is idempotent and SKIPs for a tracker
+other than `github` or a manifest without `activeMilestone`/`repo`.
 
 ## Wiring — managed copy
 

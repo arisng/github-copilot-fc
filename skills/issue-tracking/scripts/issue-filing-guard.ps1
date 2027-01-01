@@ -26,6 +26,15 @@
     manifest `repo`; an absent, unreadable or untyped parent allows the call.
     A `gh issue create --help` / `-h` statement files nothing and passes.
 
+    When --milestone names the active milestone resolved for the filing date and
+    the repo carries no milestone of that title, denies and names
+    ensure-active-milestone.ps1: GitHub never creates the next month's milestone
+    itself. The titles come from ISSUE_TRACKING_EXISTING_MILESTONES
+    ("Milestone 2612,Milestone 2701") when that variable is defined - including
+    empty, which says the repo has none - otherwise from
+    `gh api repos/<repo>/milestones?state=all&per_page=100 --paginate --jq .[].title`;
+    a failed lookup allows the call.
+
     When the repo ships GitHub Issue Forms (.github/ISSUE_TEMPLATE/*.yml), the
     same statement must also mirror a form: the --title starts with one form's
     title prefix, and - when the body is knowable (a literal --body or a
@@ -391,6 +400,24 @@ function Get-ParentNativeType {
     catch { return $null }
 }
 
+# Lists the repo's milestone titles, or $null when the lookup is unavailable.
+# ISSUE_TRACKING_EXISTING_MILESTONES ("Milestone 2612,Milestone 2701") is the
+# test seam: when the variable is defined - including empty - no gh call is made.
+function Get-RepoMilestoneTitles {
+    param([string]$Repo)
+    if ($null -ne $env:ISSUE_TRACKING_EXISTING_MILESTONES) {
+        return @($env:ISSUE_TRACKING_EXISTING_MILESTONES -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    }
+    if ([string]::IsNullOrWhiteSpace($Repo)) { return $null }
+    try {
+        $gh = if ([string]::IsNullOrWhiteSpace($env:ISSUE_TRACKING_GH_CMD)) { 'gh' } else { $env:ISSUE_TRACKING_GH_CMD }
+        $out = & $gh api "repos/$Repo/milestones?state=all&per_page=100" --paginate --jq '.[].title' 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return @($out | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    }
+    catch { return $null }
+}
+
 # Returns the filing-contract requirement(s) a `gh issue create` statement breaks,
 # as a readable phrase, or $null when the statement satisfies the contract.
 function Get-IssueFilingViolation {
@@ -497,6 +524,12 @@ function Get-IssueFilingViolation {
             if (-not $matchesActive) {
                 $got = $milestoneValues[$milestoneValues.Count - 1].Trim()
                 $problems.Add("the active milestone (--milestone `"$ExpectedMilestone`", not `"$got`")")
+            }
+            else {
+                $titles = Get-RepoMilestoneTitles -Repo $Repo
+                if ($null -ne $titles -and @($titles | Where-Object { $_ -ieq $ExpectedMilestone }).Count -eq 0) {
+                    $problems.Add("an active milestone that exists in $Repo (--milestone `"$ExpectedMilestone`" resolves for the filing date but $Repo has no such milestone yet) - create it with ensure-active-milestone.ps1")
+                }
             }
         }
 
