@@ -37,6 +37,12 @@ local store knowingly does not yet — not that it is out of contract. Adding a
 deferred field later is a minor evolution of this document plus its gate rules;
 nothing else changes.
 
+**Reading the GitHub fields from `gh`.** The native type is the `issueType`
+field, not `type`: `gh issue view <n> --json number,title,state,issueType,labels,milestone`
+(and the REST issue object carries it as `.type.name`). The live label set is
+`gh label list --limit 200 --json name` — labels are repository data, so there is
+no label file to cite.
+
 ## Status
 
 The canonical status set is **GitHub's native planning status**, plus one

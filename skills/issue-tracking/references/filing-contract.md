@@ -33,8 +33,16 @@ and:
 - denies `gh issue create` when `--milestone` is missing or empty, or — when the
   manifest declares `activeMilestone` — when the milestone differs from the
   active milestone resolved for the filing date;
-- allows `gh issue edit` backfills, read-only commands, comments, here-string
-  bodies, and quoted prose that merely mentions `gh issue create`.
+- denies `gh issue create --type <T> --parent <n>` when issue `n`'s native type is
+  also `<T>` — a child may not repeat its parent's type
+  ([issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ)).
+  The guard resolves the parent's type with `gh api repos/<repo>/issues/<n> --jq .type.name`
+  using the manifest `repo`, and allows the call when the parent is untyped or the
+  lookup fails; `ISSUE_TRACKING_PARENT_TYPE_MAP` (`"1386=Task,1577=Feature"`) is the
+  test seam — when the variable is defined, including empty, no `gh` call is made;
+- allows `gh issue create --help` / `-h` (it files nothing), `gh issue edit`
+  backfills, read-only commands, comments, here-string bodies, and quoted prose
+  that merely mentions `gh issue create`.
 
 `-AsOf yyyy-MM-dd` (or the `ISSUE_TRACKING_ASOF` environment variable) fixes the
 filing date used for token expansion, so the resolved active milestone is

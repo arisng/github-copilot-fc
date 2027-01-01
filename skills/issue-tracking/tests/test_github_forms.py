@@ -71,7 +71,9 @@ GITHUB_MANIFEST = {
     "tracker": "github",
     "treeSource": "github",
     "repo": "acme/widgets",
-    "activeMilestone": "Milestone {yyMM}",
+    # Literal on purpose: the guard compares the milestone verbatim, so the
+    # fixture must not depend on the month the suite runs in.
+    "activeMilestone": "Milestone 2612",
 }
 
 
