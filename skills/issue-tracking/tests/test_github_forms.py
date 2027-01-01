@@ -110,11 +110,16 @@ def run_script(pwsh: str, name: str, args: list[str], cwd: Path):
 
 
 def run_guard(pwsh: str, repo: Path, name: str, command: str):
+    import os
     payload = json.dumps({"toolName": "powershell", "toolArgs": {"command": command}})
+    env = dict(os.environ)
+    # The guard reads parent types and milestones with gh unless the seams are set.
+    env["ISSUE_TRACKING_PARENT_TYPE_MAP"] = ""
+    env["ISSUE_TRACKING_EXISTING_MILESTONES"] = "Milestone 2612"
     proc = subprocess.run(
         [pwsh, "-NoProfile", "-File", str(SCRIPTS / name)],
         cwd=str(repo), input=payload, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=60,
+        encoding="utf-8", errors="replace", timeout=60, env=env,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     text = proc.stdout.strip()
