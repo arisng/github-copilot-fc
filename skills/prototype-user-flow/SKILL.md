@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flows.json mutations via script, and lock the mifi design system with ui-ux-pro-max. Use when creating, updating, or mutating flows.json, declaring a single-app or multi-app prototypes/manifest.json workspace, initializing a repo's workflow.json (openpencil and taskfile opt-ins), exploring a design system with ui-ux-pro-max during lofi/mifi, promoting it into design-system/ and binding it in flows.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or (only when the workflow enables it) bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 2.3.0
+  version: 2.4.0
   author: arisng
 ---
 
@@ -48,8 +48,10 @@ Initialize a new manifest (refuses to overwrite an existing file unless `--force
 
 ```bash
 python3 scripts/manifest_cli.py init --file flows.json --fidelity lofi --viewport responsive --title "Feature Prototype"
-# once per repo: the workflow's own settings (OpenPencil off unless asked for)
+# once per repo: the workflow's own settings (developer default: OpenPencil off, task surface on)
 python3 scripts/manifest_cli.py init-workflow --file workflow.json
+# consumer-targeted prototype: record the non-dev audience once (task surface and OpenPencil off)
+# python3 scripts/manifest_cli.py init-workflow --file workflow.json --audience non-dev
 ```
 
 Add entities in hierarchy order:
@@ -182,7 +184,7 @@ On every page the switcher HUD is a floating, edge-snapped, draggable button ope
 
 ### Wire the task surface, then verify it
 
-The workflow assumes the go-task CLI is installed on the machine, and the repo exposes its prototype tasks through the root `Taskfile.yml`. When `taskfile.enabled` is true in `workflow.json`:
+The workflow assumes the go-task CLI is installed on the machine, and the repo exposes its prototype tasks through the root `Taskfile.yml`. That task surface is the developer posture: the absent-key default is developer-centric, so a consumer-targeted prototype must explicitly opt out by recording `audience: non-dev` (`python3 scripts/manifest_cli.py set-workflow --file workflow.json --key audience --value non-dev`). Under `non-dev`, the task surface and OpenPencil are off, `verify_taskfile.py` exits 0 through its disabled short-circuit, and hand-over uses direct `node ...` / `python3 ...` commands the agent runs instead of asking the consumer to install `task`. See `references/workflow-manifest.md` for the profile posture. When the resolved `taskfile.enabled` is true (developer audience):
 
 1. Include the prototype tasks from the root Taskfile (`includes: { proto: ./taskfiles/proto.yml }`, or whatever `taskfile.include` names).
 2. Start from the skill's `assets/taskfile-proto.yml` and keep the tasks the workflow uses: `serve`, `stop`, `sweep`, `map:check`, `artifacts:check`, `capture`, and `openpencil:lint` only when OpenPencil is enabled. Copy the skill's `assets/serve.mjs` to `tools/serve.mjs`: `serve` and `stop` run it to guarantee one listener on the port (stale `http.server` listeners are stopped first), print copy-paste urls (`BIND=0.0.0.0` opts into LAN access), raise a best-effort Windows toast with the url, and stop the live server from any terminal. See `references/verification.md` for the serving contract. Also copy `assets/run-python.mjs` to `tools/run-python.mjs`: `map:check` runs `tools/generate_flow_map.py` through it, trying `python3` then `python` on macOS/Linux and `python` then `python3` on Windows. When OpenPencil is enabled, also copy `assets/openpencil-lint.mjs` to `tools/openpencil-lint.mjs`: `openpencil:lint` runs it with Node on every platform (no PowerShell dependency), reports accessibility findings, and fails only when `STRICT=true`.

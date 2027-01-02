@@ -215,8 +215,44 @@ def test_shipped_taskfile_uses_cross_platform_interpreters():
 
 def test_load_workflow_defaults_when_absent(tmp_path):
     wf = vt.load_workflow(tmp_path)
+    assert wf["audience"] == "developer"
     assert wf["openpencil"] is False
     assert wf["taskfile"] == {"enabled": True, "include": "./taskfiles/proto.yml"}
+
+
+def test_non_dev_audience_disables_task_check_without_a_taskfile(tmp_path):
+    (tmp_path / "workflow.json").write_text(
+        json.dumps({"schema_version": "1.0", "audience": "non-dev"}), encoding="utf-8"
+    )
+    wf = vt.load_workflow(tmp_path)
+    assert wf["audience"] == "non-dev"
+    assert wf["openpencil"] is False
+    assert wf["taskfile"]["enabled"] is False
+
+    passes, failures = vt.verify(tmp_path)
+    assert failures == []
+    assert any("workflow: openpencil=off" in p for p in passes)
+    assert any("disabled" in p for p in passes)
+
+
+def test_non_dev_audience_overrides_stored_tool_opt_ins(tmp_path):
+    (tmp_path / "workflow.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "audience": "non-dev",
+                "openpencil": True,
+                "taskfile": {"enabled": True, "include": "./taskfiles/proto.yml"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    wf = vt.load_workflow(tmp_path)
+    assert wf["openpencil"] is False
+    assert wf["taskfile"]["enabled"] is False
+    passes, failures = vt.verify(tmp_path)
+    assert failures == []
+    assert any("disabled" in p for p in passes)
 
 
 def test_load_workflow_reads_partial_taskfile_object(tmp_path):

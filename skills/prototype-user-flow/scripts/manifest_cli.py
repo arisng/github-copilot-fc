@@ -43,12 +43,19 @@ APP_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # (which optional tools are in play), not what the prototype contains. It starts
 # with one switch and grows a key at a time as the workflow gains options.
 WORKFLOW_SCHEMA_VERSION = "1.0"
+WORKFLOW_AUDIENCES = ("developer", "non-dev")
 WORKFLOW_DEFAULTS: dict[str, Any] = {
+    "audience": "developer",
     "openpencil": False,
     "taskfile": {"enabled": True, "include": "./taskfiles/proto.yml"},
 }
 # Each configurable key: its allowed values (None = any bool/string) and its shape.
 WORKFLOW_KEYS: dict[str, Any] = {
+    "audience": {
+        "type": "enum",
+        "choices": WORKFLOW_AUDIENCES,
+        "help": "Who the prototype is for: developer (default) or non-dev (task surface and OpenPencil off)",
+    },
     "openpencil": {"type": "bool", "help": "Use the OpenPencil visual checkpoint (off by default)"},
     "taskfile": {"type": "object", "help": "Taskfile wiring: {\"enabled\": bool, \"include\": path}"},
 }
@@ -677,6 +684,22 @@ def cmd_validate_workspace(args: argparse.Namespace) -> int:
 # An app-level record of how the prototype workflow runs here. Absent means
 # the defaults, so a repo that never opts in keeps working unchanged.
 
+def resolve_workflow(data: dict[str, Any]) -> dict[str, Any]:
+    """Return the effective workflow posture after applying the audience profile.
+
+    The absent-key default is the developer posture (task surface and OpenPencil
+    opt-ins as recorded). A non-dev audience always keeps the task surface and
+    OpenPencil off, even when the capability keys are omitted.
+    """
+    audience = data.get("audience", WORKFLOW_DEFAULTS["audience"])
+    taskfile = {**WORKFLOW_DEFAULTS["taskfile"], **(data.get("taskfile") or {})}
+    openpencil = bool(data.get("openpencil", WORKFLOW_DEFAULTS["openpencil"]))
+    if audience == "non-dev":
+        taskfile["enabled"] = False
+        openpencil = False
+    return {"audience": audience, "openpencil": openpencil, "taskfile": taskfile}
+
+
 def validate_workflow(data: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if data.get("schema_version") != WORKFLOW_SCHEMA_VERSION:
@@ -689,6 +712,8 @@ def validate_workflow(data: dict[str, Any]) -> list[str]:
         value = data[key]
         if rule["type"] == "bool" and not isinstance(value, bool):
             errors.append(f"'{key}' must be true or false, got {value!r}")
+        elif rule["type"] == "enum" and value not in rule["choices"]:
+            errors.append(f"'{key}' must be one of {', '.join(rule['choices'])}, got {value!r}")
         elif rule["type"] == "object":
             if not isinstance(value, dict):
                 errors.append(f"'{key}' must be an object, got {value!r}")
@@ -700,6 +725,16 @@ def validate_workflow(data: dict[str, Any]) -> list[str]:
                 errors.append(f"'{key}.enabled' must be true or false, got {value['enabled']!r}")
             if "include" in value and not (isinstance(value["include"], str) and value["include"].strip()):
                 errors.append(f"'{key}.include' must be a non-empty string path")
+    if data.get("audience") == "non-dev":
+        if data.get("openpencil") is True:
+            errors.append(
+                "audience 'non-dev' keeps openpencil off; remove 'openpencil': true or set audience to 'developer'"
+            )
+        taskfile = data.get("taskfile")
+        if isinstance(taskfile, dict) and taskfile.get("enabled") is True:
+            errors.append(
+                "audience 'non-dev' disables the task surface; remove 'taskfile.enabled': true or set audience to 'developer'"
+            )
     return errors
 
 
@@ -707,16 +742,30 @@ def cmd_init_workflow(args: argparse.Namespace) -> int:
     path = Path(args.file)
     if path.exists() and not args.force:
         raise ValueError(f"Workflow manifest already exists: {path} (use --force to overwrite)")
+    audience = args.audience or WORKFLOW_DEFAULTS["audience"]
+    if audience == "non-dev" and args.openpencil:
+        raise ValueError("--audience non-dev keeps OpenPencil off; drop --openpencil or use --audience developer")
     workflow: dict[str, Any] = {"schema_version": WORKFLOW_SCHEMA_VERSION}
+    if audience != WORKFLOW_DEFAULTS["audience"]:
+        workflow["audience"] = audience
     if args.openpencil:
         workflow["openpencil"] = True
-    if args.taskfile_include:
+    if audience == "non-dev":
+        workflow["taskfile"] = {
+            "enabled": False,
+            "include": args.taskfile_include or WORKFLOW_DEFAULTS["taskfile"]["include"],
+        }
+    elif args.taskfile_include:
         workflow["taskfile"] = {"enabled": not args.no_taskfile, "include": args.taskfile_include}
     errors = validate_workflow(workflow)
     if errors:
         raise ValueError("; ".join(errors))
     save_manifest(path, workflow)
-    print(f"Initialized {path} (openpencil={'on' if workflow.get('openpencil') else 'off'}, taskfile={workflow.get('taskfile', WORKFLOW_DEFAULTS['taskfile'])})")
+    resolved = resolve_workflow(workflow)
+    print(
+        f"Initialized {path} (audience={resolved['audience']}, openpencil={'on' if resolved['openpencil'] else 'off'}, "
+        f"taskfile={resolved['taskfile']})"
+    )
     return 0
 
 
@@ -733,6 +782,11 @@ def cmd_set_workflow(args: argparse.Namespace) -> int:
         if raw.lower() not in ("true", "false"):
             raise ValueError(f"'{parts[0]}' takes true or false, got {raw!r}")
         value: Any = raw.lower() == "true"
+    elif rule["type"] == "enum":
+        choices = rule["choices"]
+        if raw not in choices:
+            raise ValueError(f"'{parts[0]}' must be one of {', '.join(choices)}, got {raw!r}")
+        value = raw
     elif len(parts) == 1:
         raise ValueError(f"'{parts[0]}' is an object; set one of its fields, e.g. --key {parts[0]}.enabled")
     else:
@@ -750,8 +804,19 @@ def cmd_set_workflow(args: argparse.Namespace) -> int:
         target = data.get(parts[0])
         if not isinstance(target, dict):
             target = dict(default) if isinstance(default, dict) else {}
+            if parts[0] == "taskfile" and data.get("audience") == "non-dev":
+                target["enabled"] = False
             data[parts[0]] = target
         target[".".join(parts[1:])] = value
+    if len(parts) == 1 and parts[0] == "audience" and value == "non-dev":
+        # Switching to the non-dev profile records the consumer posture durably.
+        if "openpencil" in data:
+            data["openpencil"] = False
+        taskfile = data.get("taskfile")
+        if isinstance(taskfile, dict):
+            taskfile["enabled"] = False
+        elif "taskfile" not in data:
+            data["taskfile"] = {**WORKFLOW_DEFAULTS["taskfile"], "enabled": False}
     errors = validate_workflow(data)
     if errors:
         raise ValueError("; ".join(errors))
@@ -775,8 +840,11 @@ def cmd_validate_workflow(args: argparse.Namespace) -> int:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
-    resolved = {**WORKFLOW_DEFAULTS, **data}
-    print(f"Valid workflow manifest{note}: openpencil={'on' if resolved.get('openpencil') else 'off'}, taskfile={resolved.get('taskfile')}")
+    resolved = resolve_workflow(data)
+    print(
+        f"Valid workflow manifest{note}: audience={resolved['audience']}, "
+        f"openpencil={'on' if resolved['openpencil'] else 'off'}, taskfile={resolved['taskfile']}"
+    )
     return 0
 
 
@@ -891,6 +959,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_winit = sub.add_parser("init-workflow", help="Create workflow.json (repo-level workflow settings)")
     p_winit.add_argument("--file", default="workflow.json")
+    p_winit.add_argument("--audience", choices=WORKFLOW_AUDIENCES, default=None, help="Target audience: developer (default) or non-dev (task surface and OpenPencil off)")
     p_winit.add_argument("--openpencil", action="store_true", help="Opt in to the OpenPencil visual checkpoint")
     p_winit.add_argument("--taskfile-include", default="./taskfiles/proto.yml", help="Taskfile included by the root Taskfile.yml")
     p_winit.add_argument("--no-taskfile", action="store_true", help="Record that this repo has no Taskfile wiring")

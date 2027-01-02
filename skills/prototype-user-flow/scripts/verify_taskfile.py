@@ -7,9 +7,10 @@ checks the wiring instead of trusting it:
 
   1. workflow.json resolves (absent = defaults): in the single-app root, under
      prototypes/, or in every app declared by prototypes/manifest.json when
-     layout is multi-app.
-  2. When taskfile.enabled is true, the root Taskfile.yml includes the configured
-     file, and that file exists and defines the required tasks.
+     layout is multi-app. A non-dev audience resolves to the consumer posture:
+     task surface disabled, OpenPencil off.
+  2. When the resolved taskfile is enabled, the root Taskfile.yml includes the
+     configured file, and that file exists and defines the required tasks.
   3. The binaries those tasks need are on PATH (task itself always, node for
      serve/stop via the serve.mjs helper, the sweep, the other node tasks and
      the OpenPencil lint runner, the flow-map generator's Python launcher
@@ -33,10 +34,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from manifest_cli import resolve_workflow
+
 WORKFLOW_FILE = "workflow.json"
 WORKSPACE_MANIFEST = "prototypes/manifest.json"
 TASKFILE = "Taskfile.yml"
-DEFAULTS: dict[str, Any] = {"openpencil": False, "taskfile": {"enabled": True, "include": "./taskfiles/proto.yml"}}
 # The tasks the prototype workflow relies on, and the binaries each one needs.
 REQUIRED_TASKS = {
     "serve": ("node",),
@@ -81,8 +83,7 @@ def load_workflow(root: Path) -> dict[str, Any]:
     data: dict[str, Any] = {}
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
-    taskfile = {**DEFAULTS["taskfile"], **(data.get("taskfile") or {})}
-    return {"openpencil": bool(data.get("openpencil", DEFAULTS["openpencil"])), "taskfile": taskfile}
+    return resolve_workflow(data)
 
 
 def workflow_scopes(root: Path) -> list[tuple[str, dict[str, Any]]]:
