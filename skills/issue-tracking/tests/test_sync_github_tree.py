@@ -1270,3 +1270,51 @@ def test_each_preset_syncs_its_own_query(tmp_path: Path, pwsh_exe: str, skill: P
     open_filter = tree_path(repo, "open").read_text(encoding="utf-8").split("\n")[0]
     assert "state:open" not in all_filter, all_filter
     assert "state:open" in open_filter, open_filter
+
+
+def test_sync_emits_milestone_and_type_metadata_for_the_renderer(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    issues = [
+        gh_issue(100, "Core", issue_type="Theme", milestone=(3, "Milestone 2701")),
+        gh_issue(101, "Latest bug", issue_type="Bug", milestone=(3, "Milestone 2701"), parent=100),
+        gh_issue(102, "Older task", issue_type="Task", milestone=(2, "Milestone 2612"), parent=100),
+        gh_issue(103, "Unmilestoned chore", issue_type="Chore", parent=100),
+    ]
+    repo = make_repo(tmp_path, manifest())
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    text = read_tree(repo)
+    ms_lines = [line for line in text.splitlines() if line.startswith("MILESTONES|")]
+    type_lines = [line for line in text.splitlines() if line.startswith("TYPES|")]
+    assert len(ms_lines) == 1, text
+    assert len(type_lines) == 1, text
+    milestones = json.loads(ms_lines[0].split("|", 1)[1])
+    types = json.loads(type_lines[0].split("|", 1)[1])
+    assert milestones == {
+        "0100": "Milestone 2701",
+        "0101": "Milestone 2701",
+        "0102": "Milestone 2612",
+    }
+    assert types == {"0100": "theme", "0101": "bug", "0102": "task", "0103": "chore"}
+
+    # The metadata lines sit after SUMMARY, so the existing line contract holds.
+    lines = text.splitlines()
+    assert lines[0].startswith("FILTER|")
+    assert lines[1].startswith("SUMMARY|")
+    assert lines[2].startswith("MILESTONES|")
+    assert lines[3].startswith("TYPES|")
+
+    rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
+    assert rnd.returncode == 0, rnd.stdout + rnd.stderr
+    html = (repo / ".issues" / "tree.html").read_text(encoding="utf-8")
+    data = json.loads(re.search(r'<script id="issue-tree-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    theme = data["themes"][0]
+    assert theme["milestone"] == "Milestone 2701"
+    rows = {row["id"]: row for row in theme["children"]}
+    assert rows["0101"]["milestone"] == "Milestone 2701"
+    assert rows["0101"]["type"] == "bug"
+    assert rows["0102"]["milestone"] == "Milestone 2612"
+    assert rows["0102"]["type"] == "task"
+    assert "milestone" not in rows["0103"]
+    assert rows["0103"]["type"] == "chore"

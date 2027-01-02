@@ -16,7 +16,7 @@ description: >
   store files or GitHub Issue Forms), or set up a tracker manifest. Routes
   GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.9.0
+  version: 3.13.0
   author: arisng
 ---
 
@@ -436,8 +436,8 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
   drift, gated by the pre-push drift guard below.
 
 The HTML is rendered from `assets/tree-template.html` + the parsed tree — never
-edited by hand; `-Check` fails when either the template or the tree moved without a
-re-render. Deterministic: same inputs, byte-identical output.
+edited by hand; `-Check` fails when either moved without a re-render. Deterministic:
+same inputs, byte-identical output. Milestone/type metadata: [references/pipeline.md](references/pipeline.md).
 
 **Template versioning** (bump rule, drift detection, current version): see
 [references/pipeline.md](references/pipeline.md) → Stage 4.

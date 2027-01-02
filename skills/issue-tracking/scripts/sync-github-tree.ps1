@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Syncs the committed github issue tree (manifest treeFile) from GitHub Issues.
 
@@ -877,12 +877,19 @@ foreach ($presetEntry in $presetList) {
                 $childCounts[$parentNumber]++
             }
 
+            $milestoneTitle = ''
+            if ($null -ne $issue.milestone -and $null -ne $issue.milestone.PSObject.Properties['title'] -and
+                -not [string]::IsNullOrWhiteSpace([string]$issue.milestone.title)) {
+                $milestoneTitle = (Get-SanitizedText -Value ([string]$issue.milestone.title)).Trim()
+            }
+
             $row = [PSCustomObject]@{
                 Number         = $number
                 Id             = $id
                 FetchIndex     = $fetchIndex
                 Title          = $title
                 NativeType     = $nativeType
+                Milestone      = $milestoneTitle
                 RetiredThemeLabel = $hasRetiredThemeLabel
                 Status         = $status
                 Priority       = $priority
@@ -1242,6 +1249,27 @@ foreach ($presetEntry in $presetList) {
         }
         if ($lookbackApplied) { $summaryLine = "$summaryLine|lookback=$treeLookbackDays" }
         [void]$lines.Add($summaryLine)
+        # Optional metadata lines (after SUMMARY so line indexes 0=FILTER, 1=SUMMARY stay intact):
+        # stable ordinal key order keeps snapshots byte-deterministic.
+        $milestoneMap = [ordered]@{}
+        $typeMap = [ordered]@{}
+        $metaRows = [System.Collections.Generic.List[object]]::new()
+        foreach ($r in @($themeRows)) { [void]$metaRows.Add($r) }
+        foreach ($r in @($shownRows)) { [void]$metaRows.Add($r) }
+        foreach ($mr in ($metaRows | Sort-Object -Property @{ Expression = { $_.Id } } -Unique)) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$mr.Milestone)) {
+                $milestoneMap[$mr.Id] = [string]$mr.Milestone
+            }
+            if (-not [string]::IsNullOrWhiteSpace([string]$mr.NativeType)) {
+                $typeMap[$mr.Id] = [string]$mr.NativeType
+            }
+        }
+        if ($milestoneMap.Count -gt 0) {
+            [void]$lines.Add('MILESTONES|' + ($milestoneMap | ConvertTo-Json -Compress))
+        }
+        if ($typeMap.Count -gt 0) {
+            [void]$lines.Add('TYPES|' + ($typeMap | ConvertTo-Json -Compress))
+        }
         [void]$lines.Add('')
         if ($null -ne $nextRow) {
             [void]$lines.Add("NEXT|$($nextRow.Id)|$($nextRow.ThemeId)|$($nextRow.Priority)|$($nextRow.Status)|$($nextRow.Title)")

@@ -234,19 +234,23 @@ function New-RowNode {
 
     return [pscustomobject]@{
 
-        Id       = $Id
+        Id        = $Id
 
-        Theme    = $Theme
+        Theme     = $Theme
 
-        Parent   = $Parent
+        Parent    = $Parent
 
-        Priority = $Priority
+        Priority  = $Priority
 
-        Status   = $Status
+        Status    = $Status
 
-        Title    = $Title
+        Title     = $Title
 
-        Children = New-Object System.Collections.Generic.List[object]
+        Milestone = ''
+
+        Type      = ''
+
+        Children  = New-Object System.Collections.Generic.List[object]
 
     }
 
@@ -272,6 +276,10 @@ function Read-SnapshotFile {
 
     $filterPayload = ''
 
+    $milestoneMap = @{}
+
+    $typeMap = @{}
+
     $currentTheme = $null
 
     $sectionIds = @{}
@@ -293,6 +301,62 @@ function Read-SnapshotFile {
         if ($line -match '^FILTER\|(.*)$') {
 
             $filterPayload = $Matches[1]
+
+            continue
+
+        }
+
+        if ($line -match '^MILESTONES\|(.*)$') {
+
+            try {
+
+                $parsedMs = $Matches[1] | ConvertFrom-Json
+
+                if ($null -ne $parsedMs) {
+
+                    foreach ($prop in $parsedMs.PSObject.Properties) {
+
+                        if (-not [string]::IsNullOrWhiteSpace([string]$prop.Value)) {
+
+                            $milestoneMap[$prop.Name] = [string]$prop.Value
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+            catch { $fail = 'malformed MILESTONES line' }
+
+            continue
+
+        }
+
+        if ($line -match '^TYPES\|(.*)$') {
+
+            try {
+
+                $parsedTy = $Matches[1] | ConvertFrom-Json
+
+                if ($null -ne $parsedTy) {
+
+                    foreach ($prop in $parsedTy.PSObject.Properties) {
+
+                        if (-not [string]::IsNullOrWhiteSpace([string]$prop.Value)) {
+
+                            $typeMap[$prop.Name] = [string]$prop.Value
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+            catch { $fail = 'malformed TYPES line' }
 
             continue
 
@@ -372,15 +436,19 @@ function Read-SnapshotFile {
 
             $currentTheme = [pscustomobject]@{
 
-                Id       = $f[1]
+                Id        = $f[1]
 
-                Priority = $f[2]
+                Priority  = $f[2]
 
-                Status   = $f[3]
+                Status    = $f[3]
 
-                Title    = $f[4]
+                Title     = $f[4]
 
-                Children = New-Object System.Collections.Generic.List[object]
+                Milestone = ''
+
+                Type      = ''
+
+                Children  = New-Object System.Collections.Generic.List[object]
 
             }
 
@@ -486,6 +554,17 @@ function Read-SnapshotFile {
 
     }
 
+    # Attach optional MILESTONES / TYPES metadata onto matching theme & row nodes.
+    if ($milestoneMap.Count -gt 0 -or $typeMap.Count -gt 0) {
+        function Set-NodeMeta {
+            param($Node)
+            if ($milestoneMap.ContainsKey($Node.Id)) { $Node.Milestone = $milestoneMap[$Node.Id] }
+            if ($typeMap.ContainsKey($Node.Id)) { $Node.Type = $typeMap[$Node.Id] }
+            foreach ($ch in $Node.Children) { Set-NodeMeta -Node $ch }
+        }
+        foreach ($th in $themes) { Set-NodeMeta -Node $th }
+    }
+
     return [pscustomobject]@{
 
         Fail = $null; Label = $Label; Filter = $filterPayload
@@ -532,14 +611,21 @@ function ConvertTo-RowJson {
     param($Row)
 
     $childJson = (($Row.Children | ForEach-Object { ConvertTo-RowJson -Row $_ }) -join ',')
+    $extra = ''
+    if (-not [string]::IsNullOrWhiteSpace([string]$Row.Milestone)) {
+        $extra += ',"milestone":' + (ConvertTo-JsString ([string]$Row.Milestone))
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$Row.Type)) {
+        $extra += ',"type":' + (ConvertTo-JsString ([string]$Row.Type))
+    }
 
-    return ('{{"id":{0},"theme":{1},"parent":{2},"priority":{3},"status":{4},"title":{5},"children":[{6}]}}' -f
+    return ('{{"id":{0},"theme":{1},"parent":{2},"priority":{3},"status":{4},"title":{5}{6},"children":[{7}]}}' -f
 
         (ConvertTo-JsString $Row.Id), (ConvertTo-JsString $Row.Theme), (ConvertTo-JsString $Row.Parent),
 
         (ConvertTo-JsString $Row.Priority), (ConvertTo-JsString $Row.Status), (ConvertTo-JsString $Row.Title),
 
-        $childJson)
+        $extra, $childJson)
 
 }
 
@@ -548,12 +634,19 @@ function ConvertTo-ThemeJson {
     param($Theme)
 
     $childJson = (($Theme.Children | ForEach-Object { ConvertTo-RowJson -Row $_ }) -join ',')
+    $extra = ''
+    if (-not [string]::IsNullOrWhiteSpace([string]$Theme.Milestone)) {
+        $extra += ',"milestone":' + (ConvertTo-JsString ([string]$Theme.Milestone))
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$Theme.Type)) {
+        $extra += ',"type":' + (ConvertTo-JsString ([string]$Theme.Type))
+    }
 
-    return ('{{"id":{0},"priority":{1},"status":{2},"title":{3},"children":[{4}]}}' -f
+    return ('{{"id":{0},"priority":{1},"status":{2},"title":{3}{4},"children":[{5}]}}' -f
 
         (ConvertTo-JsString $Theme.Id), (ConvertTo-JsString $Theme.Priority),
 
-        (ConvertTo-JsString $Theme.Status), (ConvertTo-JsString $Theme.Title), $childJson)
+        (ConvertTo-JsString $Theme.Status), (ConvertTo-JsString $Theme.Title), $extra, $childJson)
 
 }
 

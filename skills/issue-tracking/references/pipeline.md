@@ -109,8 +109,17 @@ states which template built it.
   `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
   re-fingerprints the template and refuses downgrades). Until you do, every render and
   `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
-  ship. Current template is **v1.4.0** (shared status set, completion buckets, preset
-  switcher, snapshot banner, hide-closed toggle, github-variant footer) — consumer drift
+  ship. Current template is **v1.8.0** (immersive per-type card palettes,
+  scaled-up card typography, ordered 6-stage status rail, stacked parent deck
+  navigation with remembered slide index and mobile `↑ Parent` control,
+  milestone switcher defaulting to the latest milestone (reset on Clear,
+  stale choices fall back to latest, row tags deduped under an active filter,
+  Next card respects the filter) with optional
+  `MILESTONES|`/`TYPES|` metadata lines, full-screen 3D spatial-tunnel slide
+  mode, refined Aurora Glass motion system, live-tuning jig via `?jig=1`,
+  reduced-motion fallbacks, shared status set, completion buckets, preset
+  switcher, snapshot banner, hide-closed toggle, github-variant footer) —
+  consumer drift
   detection covers those changes too: a page generated before the upgrade reports
   `version drift` and the patch is the same re-render.
 - **Consumer repos detect drift at `-Check`**, before data staleness: the embedded
@@ -141,12 +150,20 @@ All three tree-aware parsers read the same lines. A change to the row format
 touches every parser below, so change the grammar in one pass:
 
 ```text
+FILTER|query                                 (optional; github snapshot echo)
 SUMMARY|themes=N|issues=N|P0=N|P1=N|P2=N|P3=N|blocked=N
+MILESTONES|{"id":"title",...}                (optional; github milestone map)
+TYPES|{"id":"type",...}                      (optional; github native type map)
 NEXT|id|theme|priority|status|title          (absent when nothing actionable)
 ## THEME|id|priority|status|title
 - id|theme|parent|priority|status|title      (3 spaces per nesting level;
                                               title is last and may contain '|')
 ```
+
+`MILESTONES|` and `TYPES|` are optional JSON-object metadata lines written by
+`sync-github-tree.ps1` after `SUMMARY`; the renderer folds them onto matching
+theme/row nodes so the HTML view can switch milestones, sort them naturally, and
+color/type-badge cards. Older tree files without them remain valid.
 
 - `issue-tree.ps1` writes it (local-markdown) and parses it in github mode.
 - `render-issue-tree.ps1` parses it for the HTML view (one file per preset,

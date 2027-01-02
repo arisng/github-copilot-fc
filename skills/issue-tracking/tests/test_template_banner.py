@@ -161,7 +161,7 @@ function makeEl(tag) {
   const el = {
     tagName: tag, children: [], attrs: {}, dataset: {},
     style: { setProperty() {} },
-    hidden: false, className: "", id: "", textContent: "", title: "", type: "",
+    hidden: false, className: "", id: "", title: "", type: "", value: "",
     handlers: {},
     appendChild(c) { this.children.push(c); return c; },
     insertBefore(c) { this.children.unshift(c); return c; },
@@ -174,6 +174,14 @@ function makeEl(tag) {
     scrollIntoView() {},
     get offsetWidth() { return 0; },
   };
+  let text = "";
+  Object.defineProperty(el, "textContent", {
+    get() { return text; },
+    set(v) {
+      text = String(v);
+      if (text === "") this.children.length = 0;
+    },
+  });
   const s = new Set();
   el.classList = {
     add(c) { s.add(c); },
@@ -211,6 +219,37 @@ function run(dataJson) {
   return { get };
 }
 
+function snapshotState(env) {
+  const sel = env.get("milestone-select");
+  const field = env.get("milestone-field");
+  const presets = env.get("presets");
+  const rec = {
+    milestoneHidden: !!sel.hidden,
+    milestoneFieldHidden: !!field.hidden,
+    milestoneValue: sel.value || "",
+    milestoneOptions: sel.children.map((c) => c.textContent),
+    milestoneFieldTitle: field.title || "",
+    milestoneSpecific: field.classList.contains("is-specific"),
+    activePresets: presets.children
+      .filter((c) => c.getAttribute("aria-pressed") === "true")
+      .map((c) => c.textContent),
+    nextHidden: !!env.get("next").hidden,
+    emptyText: env.get("empty").textContent,
+    rows: {},
+  };
+  (function walk(el) {
+    if (el.dataset && el.dataset.id && el.dataset.status) {
+      rec.rows[el.dataset.id] = {
+        hidden: el.classList.contains("hidden"),
+        context: el.classList.contains("context"),
+        msTagHidden: el._msTag ? !!el._msTag.hidden : null,
+      };
+    }
+    (el.children || []).forEach(walk);
+  })(env.get("tree"));
+  return rec;
+}
+
 const scenarios = JSON.parse(process.env.SCENARIOS || "[]");
 const out = scenarios.map(function (s) {
   const env = run(JSON.stringify(s.data));
@@ -221,6 +260,7 @@ const out = scenarios.map(function (s) {
     count: env.get("count").textContent,
     footGen: env.get("foot-gen").textContent,
     footSep: env.get("foot-sep").textContent,
+    nextHidden: !!env.get("next").hidden,
   };
   if (s.clickToggle) {
     const hs = env.get("hide-closed").handlers.click || [];
@@ -229,7 +269,7 @@ const out = scenarios.map(function (s) {
     rec.togglePressed = env.get("hide-closed").getAttribute("aria-pressed");
     rec.rows = {};
     (function walk(el) {
-      if (el.dataset && el.dataset.id) {
+      if (el.dataset && el.dataset.id && el.dataset.status) {
         rec.rows[el.dataset.id] = {
           hidden: el.classList.contains("hidden"),
           context: el.classList.contains("context"),
@@ -238,6 +278,23 @@ const out = scenarios.map(function (s) {
       (el.children || []).forEach(walk);
     })(env.get("tree"));
   }
+  (s.actions || []).forEach(function (act) {
+    if (act.type === "milestone") {
+      const sel = env.get("milestone-select");
+      sel.value = act.value;
+      (sel.handlers.change || []).forEach((fn) => fn());
+    } else if (act.type === "click") {
+      const el = env.get(act.id);
+      (el.handlers.click || []).forEach((fn) => fn());
+    } else if (act.type === "preset") {
+      const chip = env.get("presets").children.find(
+        (c) => c.textContent === act.name || String(c.textContent).startsWith(act.name)
+      );
+      if (chip) (chip.handlers.click || []).forEach((fn) => fn());
+    }
+  });
+  rec.state = snapshotState(env);
+  rec.countFinal = env.get("count").textContent;
   return rec;
 });
 console.log(JSON.stringify(out));
@@ -403,3 +460,156 @@ def test_preset_switch_redraws_from_the_selected_snapshot() -> None:
     # not left over from the previous preset.
     assert 'renderFilterChips();' in text
     assert 'hideClosedBtn.hidden = closedRowCount === 0;' in text
+
+
+# --- milestone switcher + latest-default contract ---------------------------
+
+
+def mrow(num: int, status: str, milestone: str | None = None, children: list | None = None) -> dict:
+    item = row(num, status, children)
+    if milestone:
+        item["milestone"] = milestone
+    return item
+
+
+def milestone_data(**extra) -> dict:
+    data = themes(
+        [
+            mrow(1, "open", "Milestone 2701"),
+            mrow(2, "open", "Milestone 2612"),
+            mrow(3, "open"),
+            mrow(4, "in-progress", "Milestone 2612", children=[mrow(5, "open", "Milestone 2701")]),
+        ],
+        {"themes": 1, "issues": 5},
+        source="owner/repo/.issues/tree.md",
+    )
+    data.update(extra)
+    return data
+
+
+def preset_view(name: str, filter_text: str, milestone: str | None) -> dict:
+    data = themes([mrow(1, "open", milestone)], {"themes": 1, "issues": 1},
+                  source="owner/repo/.issues/tree." + name + ".md", filter=filter_text)
+    data["name"] = name
+    return data
+
+
+def test_milestone_switcher_defaults_to_latest_and_filters_rows() -> None:
+    data = milestone_data()
+    [when_all, when_old, when_none] = node_render([
+        {"data": data, "actions": [{"type": "milestone", "value": "__all__"}]},
+        {"data": data, "actions": [{"type": "milestone", "value": "Milestone 2612"}]},
+        {"data": data, "actions": [{"type": "milestone", "value": "__none__"}]},
+    ])
+    # Initial load (no actions): latest milestone selected by default.
+    initial = node_render([{"data": data}])[0]
+    st = initial["state"]
+    assert st["milestoneHidden"] is False
+    assert st["milestoneFieldHidden"] is False
+    assert st["milestoneValue"] == "Milestone 2701"
+    assert st["milestoneOptions"] == [
+        "All milestones", "Milestone 2701", "Milestone 2612", "No milestone",
+    ]
+    assert st["milestoneSpecific"] is True
+    assert initial["count"] == "showing 2 of 5 issues (filtered)"
+    assert st["rows"]["0001"]["hidden"] is False
+    assert st["rows"]["0005"]["hidden"] is False
+    assert st["rows"]["0004"] == {"hidden": False, "context": True, "msTagHidden": False}
+    assert st["rows"]["0002"]["hidden"] is True
+    assert st["rows"]["0003"]["hidden"] is True
+    # Repeated milestone tags are hidden when every row is already in that filter.
+    assert st["rows"]["0001"]["msTagHidden"] is True
+    assert st["rows"]["0005"]["msTagHidden"] is True
+
+    # Switching to the older milestone re-filters without rebuilding the page.
+    old_state = when_old["state"]
+    assert old_state["milestoneValue"] == "Milestone 2612"
+    assert when_old["countFinal"] == "showing 2 of 5 issues (filtered)"
+    assert old_state["rows"]["0002"]["hidden"] is False
+    assert old_state["rows"]["0004"]["hidden"] is False
+    assert old_state["rows"]["0005"]["hidden"] is True
+    assert old_state["rows"]["0001"]["hidden"] is True
+    assert old_state["rows"]["0002"]["msTagHidden"] is True
+
+    # All milestones shows everything and restores every row-level tag.
+    all_state = when_all["state"]
+    assert all_state["milestoneValue"] == "__all__"
+    assert all_state["milestoneSpecific"] is False
+    assert when_all["countFinal"] == "showing 5 of 5 issues"
+    assert all(not r["hidden"] for r in all_state["rows"].values())
+    assert all(r["msTagHidden"] is False for r in all_state["rows"].values() if r["msTagHidden"] is not None)
+
+    # No-milestone bucket shows only unmilestoned rows and explains the empty scope.
+    none_state = when_none["state"]
+    assert when_none["countFinal"] == "showing 1 of 5 issues (filtered)"
+    assert none_state["rows"]["0003"]["hidden"] is False
+    assert none_state["rows"]["0001"]["hidden"] is True
+    assert none_state["emptyText"].startswith("No issues")
+
+
+def test_milestone_clear_resets_to_latest() -> None:
+    data = milestone_data()
+    [rec] = node_render([{
+        "data": data,
+        "actions": [
+            {"type": "milestone", "value": "Milestone 2612"},
+            {"type": "click", "id": "clear"},
+        ],
+    }])
+    st = rec["state"]
+    assert st["milestoneValue"] == "Milestone 2701"
+    assert rec["countFinal"] == "showing 2 of 5 issues (filtered)"
+    assert st["rows"]["0001"]["hidden"] is False
+    assert st["rows"]["0002"]["hidden"] is True
+
+
+def test_milestone_preset_defaults_to_latest_ignoring_negated_qualifier() -> None:
+    negated = preset_view("negated", 'is:issue -milestone:"Milestone 9999"', "Milestone 9999")
+    old = preset_view("m2612", 'is:issue milestone:"Milestone 2612"', "Milestone 2612")
+    new = preset_view("m2701", "is:issue milestone:Milestone-2701", "Milestone 2701")
+    data = dict(new)
+    data["defaultPreset"] = ""
+    data["presets"] = [negated, old, new]
+    [rec] = node_render([{"data": data}])
+    assert rec["state"]["activePresets"] == ["m2701"]
+    assert rec["state"]["milestoneValue"] == "Milestone 2701"
+    assert rec["count"] == "showing 1 of 1 issues (filtered)"
+
+
+def test_preset_switch_falls_back_when_no_milestone_bucket_disappears() -> None:
+    all_view = milestone_data(name="all")
+    all_view["filter"] = "is:issue"
+    only_latest = preset_view("m2701", 'is:issue milestone:"Milestone 2701"', "Milestone 2701")
+    data = dict(all_view)
+    data["defaultPreset"] = "all"
+    data["presets"] = [all_view, only_latest]
+    [rec] = node_render([{
+        "data": data,
+        "actions": [
+            {"type": "milestone", "value": "__none__"},
+            {"type": "preset", "name": "m2701"},
+        ],
+    }])
+    st = rec["state"]
+    assert st["activePresets"] == ["m2701"]
+    # "No milestone" is not an option in the new preset: fall back to its latest.
+    assert st["milestoneValue"] == "Milestone 2701"
+    assert rec["countFinal"] == "showing 1 of 1 issues (filtered)"
+    assert st["rows"]["0001"]["hidden"] is False
+
+
+def test_next_card_hides_when_default_milestone_excludes_it() -> None:
+    data = milestone_data()
+    data["next"] = {
+        "id": "0002", "theme": "T-1", "priority": "P1", "status": "open",
+        "title": "Older milestone issue",
+    }
+    [rec_all, rec_none] = node_render([
+        {"data": data, "actions": [{"type": "milestone", "value": "__all__"}]},
+        {"data": data, "actions": [{"type": "milestone", "value": "__none__"}]},
+    ])
+    # Initial (implicit) load defaults to the latest milestone, which excludes #0002.
+    assert rec_all["state"]["nextHidden"] is False  # after "All milestones" the card returns
+    assert rec_none["state"]["nextHidden"] is True
+    initial = node_render([{"data": data}])[0]
+    assert initial["state"]["nextHidden"] is True
