@@ -203,6 +203,27 @@ def test_filing_guard_enforces_form_title_sections_and_ac_item(
     ) is None
 
 
+def test_filing_guard_allows_root_theme_without_parent_or_form(
+    pwsh_exe: str, repo: Path
+) -> None:
+    # A Theme is the root issue type: no parent to name, and no Issue Form exists
+    # for it, so --type Theme passes the parent and form rules even without a
+    # form title prefix or required sections.
+    theme = run_guard(
+        pwsh_exe, repo, "issue-filing-guard.ps1",
+        'gh issue create --title "Make pre-merge verification hermetic" --type Theme '
+        '--milestone "Milestone 2612" --body "## Summary\\n\\nx"',
+    )
+    assert theme is None
+
+    task = run_guard(
+        pwsh_exe, repo, "issue-filing-guard.ps1",
+        'gh issue create --title "[Task] do it" --type Task --milestone "Milestone 2612"',
+    )
+    assert task is not None
+    assert "a native parent issue (--parent <number>)" in task["permissionDecisionReason"]
+
+
 def test_wire_pr_body_guard_and_ac_enforcement(pwsh_exe: str, repo: Path) -> None:
     check = run_script(pwsh_exe, "wire-pr-body-guard.ps1", ["-Check"], repo)
     assert check.returncode == 1 and "MISSING" in check.stdout

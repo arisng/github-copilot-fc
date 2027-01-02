@@ -109,11 +109,18 @@ states which template built it.
   `pwsh <skill-folder>/scripts/bump-tree-template-version.ps1 -Version <new>` (it
   re-fingerprints the template and refuses downgrades). Until you do, every render and
   `-Check` fails with `changed without a version bump`, so an un-bumped template cannot
-  ship. Current template is **v1.8.0** (immersive per-type card palettes,
+  ship. Current template is **v1.9.3** (the milestone select declares
+  `color-scheme: light dark` and its options paint from `--panel`/`--text`, so
+  the native option popup keeps contrast in dark mode instead of the UA's white
+  surface with grey text; immersive per-type card palettes,
   scaled-up card typography, ordered 6-stage status rail, stacked parent deck
   navigation with remembered slide index and mobile `↑ Parent` control,
-  milestone switcher defaulting to the latest milestone (reset on Clear,
-  stale choices fall back to latest, row tags deduped under an active filter,
+  milestone switcher: a milestone-bound preset (`milestone:"<title>"` in its
+  query) is a tree bound to that milestone, the dropdown lists every
+  milestone-bound preset on the page latest-first plus the active snapshot's
+  row milestones and choosing one swaps the tree; presets that are not
+  milestone-bound keep row filtering and their chip (reset on Clear, stale
+  choices fall back to latest, row tags deduped under an active filter,
   Next card respects the filter) with optional
   `MILESTONES|`/`TYPES|` metadata lines, full-screen 3D spatial-tunnel slide
   mode, refined Aurora Glass motion system, live-tuning jig via `?jig=1`,
@@ -164,6 +171,21 @@ NEXT|id|theme|priority|status|title          (absent when nothing actionable)
 `sync-github-tree.ps1` after `SUMMARY`; the renderer folds them onto matching
 theme/row nodes so the HTML view can switch milestones, sort them naturally, and
 color/type-badge cards. Older tree files without them remain valid.
+
+Two sync rules keep a query-scoped snapshot (for example one milestone-bound
+preset) complete without guessing:
+
+- **Parent closure.** When the query excludes a child's native parent — a theme
+  workstream can live in another milestone — the sync fetches the ancestor chain
+  by issue number. A closure ancestor is context only: a theme ancestor supplies
+  the section header, and a closure issue is never emitted as a row, so each tree
+  stays bound to its own query. A parent that still cannot be fetched fails the
+  run as before (ADR-0003).
+- **Unthemed issues.** A non-theme row whose ancestor chain reaches no Theme is
+  not guessed into a real theme and does not fail the run: it collects in the
+  synthetic section `## THEME|no-theme|<priority>|<status>|Issues without a theme`,
+  emitted last, with one warning naming the count. The section id is not an issue
+  number, so the drift guard skips it (its rows are still compared).
 
 - `issue-tree.ps1` writes it (local-markdown) and parses it in github mode.
 - `render-issue-tree.ps1` parses it for the HTML view (one file per preset,

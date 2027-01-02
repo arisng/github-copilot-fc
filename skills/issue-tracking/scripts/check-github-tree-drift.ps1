@@ -61,13 +61,17 @@ if (-not (Test-Path -LiteralPath $treePath)) {
     exit 2
 }
 
-$themeRe = '^## THEME\|(\d{4})\|([^|]*)\|([^|]*)\|(.*)$'
+$themeRe = '^## THEME\|([^|]*)\|([^|]*)\|([^|]*)\|(.*)$'
 $issueRe = '^- (\d{4})\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|(.*)$'
 $rows = @()
 foreach ($line in (Get-Content -LiteralPath $treePath -Encoding UTF8)) {
-    $tm = $line -match $themeRe
-    if ($tm) {
-        $rows += [pscustomobject]@{ Id = [int]$Matches[1]; Status = $Matches[3].Trim(); Title = $Matches[4].Trim() }
+    if ($line -match $themeRe) {
+        $tid = $Matches[1]; $tstatus = $Matches[3].Trim(); $ttitle = $Matches[4].Trim()
+        # Synthetic sections (e.g. the unthemed bucket, id 'no-theme') are not
+        # GitHub issues - there is no live state to compare them against.
+        if ($tid -match '^\d{4}$') {
+            $rows += [pscustomobject]@{ Id = [int]$tid; Status = $tstatus; Title = $ttitle }
+        }
         continue
     }
     $im = $line -match $issueRe

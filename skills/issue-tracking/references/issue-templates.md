@@ -141,7 +141,9 @@ this mode. `issue-filing-guard.ps1` enforces the same shape at the tool edge on
 `gh issue create`: the `--title` must start with one of the form prefixes, and
 when the body is knowable (a literal `--body` or a readable `--body-file`; a
 here-string or variable body is skipped deliberately), it must carry every
-required section. `-List` and `-Validate` report `FORM` errors instead of
+required section. A `--type Theme` statement is exempt from the form mirroring
+(no Issue Form exists for the Theme type), as it is from the parent
+requirement. `-List` and `-Validate` report `FORM` errors instead of
 `TEMPLATE` errors; a repo with no Issue Forms imposes no title/body constraint.
 
 ### The Acceptance Criteria Status Surface

@@ -8,6 +8,8 @@ whether it is filed from an agent session or by hand:
    (`Related: #123`) is prose, not a parent: the theme tree reads only the native
    relation. A child's `type` must not repeat its parent's
    ([issue-field-contract.md](issue-field-contract.md#parent-and-child-types-differ)).
+   A root Theme is the one exception: a Theme never sits under another issue, so
+   `--type Theme` is filed without `--parent`.
 2. **The repository's single active milestone** — `--milestone "<name>"`. The
    repo declares which milestone is active with the manifest key `activeMilestone`
    ([manifest-schema.md](manifest-schema.md)); when none is declared the contract
@@ -29,7 +31,8 @@ and:
 - allows every call when `.issues/issue-tracker.json` is absent, unreadable, or
   names a tracker other than `github` (the guard is inert outside the github
   route);
-- denies `gh issue create` when `--parent` is missing or empty;
+- denies `gh issue create` when `--parent` is missing or empty, except for
+  `--type Theme` (a Theme is the root issue type and has no parent);
 - denies `gh issue create` when `--milestone` is missing or empty, or — when the
   manifest declares `activeMilestone` — when the milestone differs from the
   active milestone resolved for the filing date;
@@ -56,9 +59,9 @@ and:
 filing date used for token expansion, so the resolved active milestone is
 deterministic in tests and backfills.
 
-A root theme has no parent to name. The guard has no bypass for it: file a root
-theme outside the agent tool (the user runs `gh issue create`), or ask the user
-to.
+A root Theme has no parent to name. File it with `--type Theme` and no `--parent`:
+the guard exempts `--type Theme` from the parent requirement and still requires
+the active milestone. Every other issue type carries `--parent`.
 
 ## Monthly rollover
 

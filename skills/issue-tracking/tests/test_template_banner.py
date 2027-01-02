@@ -494,6 +494,17 @@ def preset_view(name: str, filter_text: str, milestone: str | None) -> dict:
     return data
 
 
+def test_milestone_select_popup_uses_theme_tokens() -> None:
+    # The native option popup must not fall back to the UA palette (a white
+    # surface with the select's light text in dark mode reads as grey on white):
+    # the select follows the OS colour scheme and its options paint from tokens.
+    text = read()
+    assert "color-scheme: light dark;" in text
+    assert ".ms-select option {" in text
+    assert "background-color: var(--panel);" in text
+    assert "color: var(--text);" in text
+
+
 def test_milestone_switcher_defaults_to_latest_and_filters_rows() -> None:
     data = milestone_data()
     [when_all, when_old, when_none] = node_render([
@@ -571,9 +582,65 @@ def test_milestone_preset_defaults_to_latest_ignoring_negated_qualifier() -> Non
     data["defaultPreset"] = ""
     data["presets"] = [negated, old, new]
     [rec] = node_render([{"data": data}])
-    assert rec["state"]["activePresets"] == ["m2701"]
+    # Milestone-bound presets live in the milestone dropdown, not in the chip
+    # row, so no chip is pressed; the negated preset keeps its chip unpressed.
+    assert rec["state"]["activePresets"] == []
     assert rec["state"]["milestoneValue"] == "Milestone 2701"
+    assert rec["state"]["milestoneOptions"] == ["Milestone 2701", "Milestone 2612"]
     assert rec["count"] == "showing 1 of 1 issues (filtered)"
+
+
+def test_milestone_dropdown_switches_milestone_bound_trees() -> None:
+    # Each tree is bound to one milestone: the dropdown lists every
+    # milestone-bound snapshot (latest first) and choosing one swaps the tree.
+    new = preset_view("m2701", 'is:issue milestone:"Milestone 2701"', "Milestone 2701")
+    old = themes([mrow(2, "open", "Milestone 2612")], {"themes": 1, "issues": 1},
+                 source="owner/repo/.issues/tree.m2612.md",
+                 filter='is:issue milestone:"Milestone 2612"')
+    old["name"] = "m2612"
+    data = dict(new)
+    data["defaultPreset"] = "m2701"
+    data["presets"] = [new, old]
+    [initial, switched, back] = node_render([
+        {"data": data},
+        {"data": data, "actions": [{"type": "milestone", "value": "Milestone 2612"}]},
+        {"data": data, "actions": [
+            {"type": "milestone", "value": "Milestone 2612"},
+            {"type": "milestone", "value": "Milestone 2701"},
+        ]},
+    ])
+    st = initial["state"]
+    assert st["milestoneHidden"] is False
+    assert st["milestoneOptions"] == ["Milestone 2701", "Milestone 2612"]
+    assert st["milestoneValue"] == "Milestone 2701"
+    assert st["activePresets"] == []
+    assert "0001" in st["rows"] and not st["rows"]["0001"]["hidden"]
+    other = switched["state"]
+    assert other["milestoneValue"] == "Milestone 2612"
+    assert other["milestoneOptions"] == ["Milestone 2701", "Milestone 2612"]
+    # The whole snapshot was swapped: only the 2612 tree's row is in the DOM.
+    assert "0002" in other["rows"] and "0001" not in other["rows"]
+    assert switched["countFinal"] == "showing 1 of 1 issues (filtered)"
+    assert back["state"]["milestoneValue"] == "Milestone 2701"
+    assert back["countFinal"] == "showing 1 of 1 issues (filtered)"
+
+
+def test_mixed_presets_keep_chips_for_non_milestone_trees() -> None:
+    all_view = milestone_data(name="all")
+    all_view["filter"] = "is:issue"
+    only_latest = preset_view("m2701", 'is:issue milestone:"Milestone 2701"', "Milestone 2701")
+    data = dict(all_view)
+    data["defaultPreset"] = "all"
+    data["presets"] = [all_view, only_latest]
+    [rec] = node_render([{"data": data}])
+    st = rec["state"]
+    # The broad preset keeps its chip; the milestone-bound preset is offered by
+    # the milestone dropdown alongside the broad preset's row milestones.
+    assert st["activePresets"] == ["all"]
+    assert st["milestoneValue"] == "Milestone 2701"
+    assert st["milestoneOptions"] == [
+        "All milestones", "Milestone 2701", "Milestone 2612", "No milestone",
+    ]
 
 
 def test_preset_switch_falls_back_when_no_milestone_bucket_disappears() -> None:
@@ -587,12 +654,13 @@ def test_preset_switch_falls_back_when_no_milestone_bucket_disappears() -> None:
         "data": data,
         "actions": [
             {"type": "milestone", "value": "__none__"},
-            {"type": "preset", "name": "m2701"},
+            # Choosing the milestone-bound tree from the dropdown activates its
+            # snapshot; the stale "No milestone" filter does not carry over.
+            {"type": "milestone", "value": "Milestone 2701"},
         ],
     }])
     st = rec["state"]
-    assert st["activePresets"] == ["m2701"]
-    # "No milestone" is not an option in the new preset: fall back to its latest.
+    assert st["activePresets"] == []
     assert st["milestoneValue"] == "Milestone 2701"
     assert rec["countFinal"] == "showing 1 of 1 issues (filtered)"
     assert st["rows"]["0001"]["hidden"] is False

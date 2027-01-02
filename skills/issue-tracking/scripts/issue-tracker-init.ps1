@@ -516,6 +516,8 @@ $carriedIssueTypes = $null
 $carriedChecklistStatuses = $null
 $carriedPresets = @()
 $carriedActiveMilestone = $null
+$carriedLifecycle = $null
+$hasLifecycle = $false
 if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)) {
     $existingManifest = $null
     if ((Test-Path -LiteralPath $manifestRel) -and $Force) {
@@ -555,6 +557,9 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
                 $registry[[string]$prop.Name] = [string]$prop.Value
             }
         }
+        if ($existingNames -contains 'lifecycle' -and $null -ne $existingManifest.lifecycle) {
+            $carriedLifecycle = $existingManifest.lifecycle
+        }
     }
     # Taxonomy: -IssueTypes replaces the shipped defaults wholesale; otherwise a
     # -Force rewrite carries the persisted list over (critique A5: never strip).
@@ -570,6 +575,42 @@ if ($Tracker -ne 'azure-devops' -and -not [string]::IsNullOrWhiteSpace($Tracker)
     $checklistScope = Get-IssueChecklistStatuses -Overrides $checklistValues
     foreach ($scopeError in $checklistScope.Errors) { $errors += $scopeError }
     $effectiveChecklistStatuses = @($checklistScope.Statuses)
+    # Lifecycle block (optional, QA acceptance contract): carried over on a
+    # -Force rewrite and validated so a typo fails closed instead of silently
+    # resolving every issue type to not-required.
+    $effectiveLifecycleDefault = $null
+    $effectiveLifecycleByType = [ordered]@{}
+    if ($null -ne $carriedLifecycle) {
+        $lifecycleNames = @($carriedLifecycle.PSObject.Properties.Name)
+        if ($lifecycleNames -notcontains 'qaVerification' -or $null -eq $carriedLifecycle.qaVerification) {
+            $errors += 'lifecycle must reference a qaVerification object'
+        }
+        else {
+            $qa = $carriedLifecycle.qaVerification
+            $qaNames = @($qa.PSObject.Properties.Name)
+            $allowed = @('required', 'not-required', 'inherit')
+            if ($qaNames -contains 'default' -and $null -ne $qa.default) {
+                $effectiveLifecycleDefault = ([string]$qa.default).Trim()
+                if (@('required', 'not-required') -notcontains $effectiveLifecycleDefault) {
+                    $errors += "lifecycle.qaVerification.default '$effectiveLifecycleDefault' must be required or not-required"
+                }
+            }
+            if ($qaNames -contains 'byIssueType' -and $null -ne $qa.byIssueType) {
+                foreach ($prop in $qa.byIssueType.PSObject.Properties) {
+                    $typeName = [string]$prop.Name
+                    $value = ([string]$prop.Value).Trim()
+                    if (@($effectiveTypes) -notcontains $typeName) {
+                        $errors += "lifecycle.qaVerification.byIssueType names unknown issue type '$typeName'"
+                    }
+                    elseif ($allowed -notcontains $value) {
+                        $errors += "lifecycle.qaVerification.byIssueType.$typeName '$value' must be required, not-required, or inherit"
+                    }
+                    else { $effectiveLifecycleByType[$typeName] = $value }
+                }
+            }
+        }
+    }
+    $hasLifecycle = ($null -ne $effectiveLifecycleDefault) -or ($effectiveLifecycleByType.Count -gt 0)
 }
     # Presets: merge CLI entries over the persisted list by name, validate the
     # combined set, and keep issueQuery coherent with the default preset.
@@ -796,11 +837,32 @@ function Add-JsonObjectArrayPair {
     $script:jsonPairs.Add(('  "{0}": [{1}{2}{1}  ]' -f $Key, $innerNl, ($entries -join (',' + $innerNl))))
 }
 
+function Add-JsonLifecyclePair {
+    # Optional lifecycle block (manifest-schema.md): default plus a sorted
+    # byIssueType map, one key per line for a byte-stable manifest.
+    param([string]$Key, [string]$DefaultValue, $ByType)
+    $innerNl = [Environment]::NewLine
+    $entries = @()
+    if (-not [string]::IsNullOrWhiteSpace($DefaultValue)) {
+        $entries += ('      "default": "{0}"' -f $DefaultValue)
+    }
+    if ($ByType.Count -gt 0) {
+        $typePairs = foreach ($typeName in @($ByType.Keys | Sort-Object)) {
+            '        "{0}": "{1}"' -f $typeName, $ByType[$typeName]
+        }
+        $entries += ('      "byIssueType": {{{0}{1}{0}      }}' -f $innerNl, ($typePairs -join (',' + $innerNl)))
+    }
+    $script:jsonPairs.Add(('  "{0}": {{{2}    "qaVerification": {{{2}{1}{2}    }}{2}  }}' -f $Key, ($entries -join (',' + $innerNl)), $innerNl))
+}
+
 # Version 2 = the theme-as-issue model (references/ADR-0001): the `theme*`
 # label grouping was removed, so an older manifest's grouping intent is dead.
-# Readers must ignore unknown keys and accept a lower version - a v1 manifest
-# still routes and syncs; the next -Apply upgrades it in place.
-Add-JsonPair -Key 'schemaVersion' -Value 2 -AsNumber $true
+# Version 3 adds the optional lifecycle block. Readers must ignore unknown
+# keys and accept a lower version - a v1 manifest still routes and syncs; the
+# next -Apply upgrades it in place.
+$schemaVersionValue = 2
+if ($Tracker -ne 'azure-devops' -and $hasLifecycle) { $schemaVersionValue = 3 }
+Add-JsonPair -Key 'schemaVersion' -Value $schemaVersionValue -AsNumber $true
 Add-JsonPair -Key 'tracker' -Value $Tracker
 
 # Taxonomy (references/manifest-schema.md): written only when it departs from
@@ -914,6 +976,10 @@ elseif (Test-Path -LiteralPath ($defaultTreeScript -replace '^~', $HOME)) {
 
 if (-not [string]::IsNullOrWhiteSpace($LintTask)) {
     Add-JsonPair -Key 'lintTask' -Value $LintTask
+}
+
+if ($Tracker -ne 'azure-devops' -and $hasLifecycle) {
+    Add-JsonLifecyclePair -Key 'lifecycle' -DefaultValue $effectiveLifecycleDefault -ByType $effectiveLifecycleByType
 }
 
 if ($Tracker -eq 'github') {

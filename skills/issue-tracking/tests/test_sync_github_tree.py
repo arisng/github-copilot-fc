@@ -553,16 +553,74 @@ def test_theme_labels_are_refused_by_name(
     assert not (repo / ".issues" / "tree.md").exists(), "a refused sync writes nothing"
 
 
-def test_unlabelled_unthemed_issue_still_fails_generically(
+def test_unlabelled_unthemed_issue_lands_in_the_no_theme_section(
     tmp_path: Path, pwsh_exe: str, skill: Path
 ) -> None:
-    # The retired-label path must not swallow the plain case: an issue with no
-    # theme label and no theme relation still gets the generic message.
-    issues = [gh_issue(430, "A theme", issue_type="Theme"), gh_issue(431, "orphan")]
+    # An issue whose chain never reaches a Theme is not guessed into one: it
+    # collects in the explicit 'no-theme' section (with a warning), so a
+    # snapshot scoped to an older milestone - whose issues predate the Theme
+    # model - still renders every issue it fetched. The retired-label path is
+    # untouched: a theme label still fails the run by name (test above).
+    issues = [
+        gh_issue(430, "A theme", issue_type="Theme"),
+        gh_issue(432, "child", parent=430),
+        gh_issue(431, "orphan"),
+    ]
     repo = make_repo(tmp_path, manifest(), name="orphan")
     out = sync(pwsh_exe, skill, repo, issues)
-    assert out.returncode == 1, out.stdout + out.stderr
-    assert "issue #0431 resolves to no theme" in out.stdout, out.stdout
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (
+        "1 fetched issue(s) resolve to no theme - collected in the 'no-theme' section"
+        in out.stdout
+    ), out.stdout
+    tree = parse_tree(read_tree(repo))
+    assert [s["id"] for s in tree["sections"]] == ["0430", "no-theme"]
+    assert section(tree, "no-theme")["title"] == "Issues without a theme"
+    assert [r["id"] for r in section(tree, "no-theme")["rows"]] == ["0431"]
+    assert [r["id"] for r in section(tree, "0430")["rows"]] == ["0432"]
+    assert tree["summary"]["themes"] == 2 and tree["summary"]["issues"] == 2
+
+    chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
+    assert chk.returncode == 0, chk.stdout + chk.stderr
+    rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
+    assert rnd.returncode == 0, rnd.stdout + rnd.stderr
+
+
+def test_parent_closure_resolves_a_theme_outside_the_fetched_slice(
+    tmp_path: Path, pwsh_exe: str, skill: Path
+) -> None:
+    # A milestone-scoped query can exclude a child's parent theme (the theme
+    # lives in another milestone). The sync resolves the ancestor by number: it
+    # becomes the section header, its child is a row of THIS snapshot, and the
+    # ancestor itself is never emitted as a row of its own.
+    issues = [
+        gh_issue(500, "Child in this milestone", parent=503, milestone=(3, "Milestone 2701")),
+        gh_issue(501, "Theme in this milestone", issue_type="Theme", milestone=(3, "Milestone 2701")),
+        gh_issue(502, "Another child", parent=501, milestone=(3, "Milestone 2701")),
+        gh_issue(503, "Theme in another milestone", issue_type="Theme", milestone=(2, "Milestone 2612")),
+    ]
+    # treeMaxIssues 2 -> fetch limit 3: the 4th fixture issue (the parent theme)
+    # is outside the search slice and can only arrive through parent closure.
+    repo = make_repo(tmp_path, manifest(treeMaxIssues=2), name="closure")
+    out = sync(pwsh_exe, skill, repo, issues)
+    assert out.returncode == 0, out.stdout + out.stderr
+    text = read_tree(repo)
+    tree = parse_tree(text)
+    assert [s["id"] for s in tree["sections"]] == ["0501", "0503"]
+    assert [r["id"] for r in section(tree, "0503")["rows"]] == ["0500"]
+    assert [r["id"] for r in section(tree, "0501")["rows"]] == ["0502"]
+    all_rows = [r["id"] for s in tree["sections"] for r in s["rows"]]
+    assert "0503" not in all_rows, "the closure ancestor is a header, never a row"
+    # The closure theme keeps its own milestone in the metadata map.
+    ms_line = next(line for line in text.split("\n") if line.startswith("MILESTONES|"))
+    milestones = json.loads(ms_line.split("|", 1)[1])
+    assert milestones["0503"] == "Milestone 2612"
+    assert milestones["0500"] == "Milestone 2701"
+
+    chk = run(pwsh_exe, skill, repo, "issue-tree.ps1", "-Check")
+    assert chk.returncode == 0, chk.stdout + chk.stderr
+    rnd = run(pwsh_exe, skill, repo, "render-issue-tree.ps1")
+    assert rnd.returncode == 0, rnd.stdout + rnd.stderr
 
 
 def test_bare_theme_label_is_refused_too(

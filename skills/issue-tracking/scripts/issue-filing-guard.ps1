@@ -15,7 +15,9 @@
     missing or empty, and - when the manifest declares activeMilestone - when the
     milestone does not equal the active milestone after date-token expansion
     ({yyyy}, {yyMM}, {yy}, {MM}, {M} resolved against today, or against
-    -AsOf yyyy-MM-dd / ISSUE_TRACKING_ASOF for a fixed date).
+    -AsOf yyyy-MM-dd / ISSUE_TRACKING_ASOF for a fixed date). A Theme is the one
+    root issue type: gh issue create --type Theme is exempt from --parent (a
+    theme never sits under another theme) and still carries the active milestone.
 
     Also denies gh issue create --type <T> --parent <n> when the parent's native
     issue type equals <T>: a child may not repeat its parent's type
@@ -40,8 +42,10 @@
     title prefix, and - when the body is knowable (a literal --body or a
     readable --body-file; a here-string or variable body is skipped) - carries
     every required `## <label>` section of the matched form and at least one
-    written acceptance-criteria checklist item. Everything else passes: gh
-    issue edit backfills, read-only calls, comments, here-string bodies, and
+    written acceptance-criteria checklist item. A --type Theme statement is
+    exempt from the parent requirement and from the form mirroring: a Theme is
+    the root issue type and no Issue Form exists for it. Everything else passes:
+    gh issue edit backfills, read-only calls, comments, here-string bodies, and
     quoted prose.
 
     Contract: payload JSON on stdin (a single call with toolName/toolArgs, or a
@@ -506,7 +510,10 @@ function Get-IssueFilingViolation {
         }
 
         $problems = [System.Collections.Generic.List[string]]::new()
-        if (-not $hasParent) { $problems.Add('a native parent issue (--parent <number>)') }
+        # A Theme is the root issue type: no parent exists to name, so the parent
+        # requirement does not apply to --type Theme. Every other type still needs one.
+        $isRootTheme = ($null -ne $childType -and $childType -ieq 'Theme')
+        if (-not $hasParent -and -not $isRootTheme) { $problems.Add('a native parent issue (--parent <number>)') }
 
         if ($milestoneValues.Count -eq 0) {
             if ($ExpectedMilestone) {
@@ -540,7 +547,9 @@ function Get-IssueFilingViolation {
             }
         }
 
-        if ($null -ne $Forms -and @($Forms).Count -gt 0) {
+        # No Issue Form exists for the Theme type, so a root Theme is exempt from
+        # the form mirroring as well as from the parent requirement.
+        if (-not $isRootTheme -and $null -ne $Forms -and @($Forms).Count -gt 0) {
             $prefixed = @($Forms | Where-Object { -not [string]::IsNullOrWhiteSpace($_.TitlePrefix) })
             $matched = $null
             if ($prefixed.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($titleValue)) {
@@ -638,6 +647,7 @@ if ($violation) {
         "When the repo ships GitHub Issue Forms (.github/ISSUE_TEMPLATE/*.yml), mirror one form: use its " +
         "title prefix and its required `## <label>` sections, with at least one written acceptance-criteria " +
         "checklist item (references/issue-templates.md). " +
+        "A Theme is the root issue type: file it with --type Theme and no --parent. " +
         "A child issue's native type must differ from its parent's (file it under the theme issue or pick the type its work really is). " +
         "If the parent, active milestone or form is unclear, ask the user instead of filing without one. " +
         "Backfill an already-filed issue with: gh issue edit <n> --parent <n> --milestone `"<name>`"."

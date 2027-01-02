@@ -183,6 +183,54 @@ def test_denies_missing_parent_only(pwsh_exe: str, repo: Path):
     assert "the active milestone" not in verdict["permissionDecisionReason"]
 
 
+def test_allows_root_theme_without_parent(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    verdict = run_guard(
+        pwsh_exe,
+        repo,
+        'gh issue create --title "x" --type Theme --milestone "Milestone 2612"',
+        ("-AsOf", DEC_2026),
+    )
+    assert verdict is None
+
+
+def test_allows_root_theme_declared_with_equals_and_any_case(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    verdict = run_guard(
+        pwsh_exe,
+        repo,
+        'gh issue create --title "x" --type=theme --milestone "Milestone 2612"',
+        ("-AsOf", DEC_2026),
+    )
+    assert verdict is None
+
+
+def test_root_theme_still_requires_the_active_milestone(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    verdict = run_guard(
+        pwsh_exe,
+        repo,
+        'gh issue create --title "x" --type Theme --milestone "Lifeline App"',
+        ("-AsOf", DEC_2026),
+    )
+    assert verdict is not None and verdict["permissionDecision"] == "deny"
+    reason = verdict["permissionDecisionReason"]
+    assert 'the active milestone (--milestone "Milestone 2612", not "Lifeline App")' in reason
+    assert "a native parent issue" not in reason
+
+
+def test_denies_parentless_issue_whose_type_is_not_theme(pwsh_exe: str, repo: Path):
+    write_manifest(repo)
+    verdict = run_guard(
+        pwsh_exe,
+        repo,
+        'gh issue create --title "x" --type Task --milestone "Milestone 2612"',
+        ("-AsOf", DEC_2026),
+    )
+    assert verdict is not None
+    assert "a native parent issue (--parent <number>)" in verdict["permissionDecisionReason"]
+
+
 @pytest.mark.parametrize(
     "command",
     [

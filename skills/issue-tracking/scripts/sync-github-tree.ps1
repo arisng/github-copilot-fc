@@ -541,6 +541,75 @@ foreach ($presetEntry in $presetList) {
         }
         $fetched = $issues.Count
 
+        # --- 6b. Parent closure ---------------------------------------------------------
+        # A query-scoped snapshot (a milestone-bound preset, a state filter) can
+        # return a child whose native parent it excluded - a theme workstream may
+        # live in another milestone. Resolve the ancestor chain by issue number so
+        # theme resolution sees it (references/ADR-0003): a closure ancestor is
+        # context only (it can supply a section header) and is never emitted as a
+        # row, so each tree stays bound to its own query.
+        $closureIssues = [System.Collections.Generic.List[object]]::new()
+        $closureNumbers = @{}
+        $knownNumbers = @{}
+        foreach ($it in @($issues)) {
+            $kn = 0
+            if ($null -ne $it -and [int]::TryParse([string]$it.number, [ref]$kn)) { $knownNumbers[$kn] = $true }
+        }
+        $fixtureByNumber = @{}
+        if ($fromJsonMode) {
+            foreach ($it in @($allIssues)) {
+                $fn = 0
+                if ($null -ne $it -and [int]::TryParse([string]$it.number, [ref]$fn)) { $fixtureByNumber[$fn] = $it }
+            }
+        }
+        $pendingParents = [System.Collections.Generic.List[int]]::new()
+        $isPending = @{}
+        $enqueueMissingParent = {
+            param($item)
+            if ($null -eq $item -or $null -eq $item.PSObject.Properties['parent'] -or $null -eq $item.parent) { return }
+            if ($null -eq $item.parent.PSObject.Properties['number']) { return }
+            $pn = 0
+            if (-not [int]::TryParse([string]$item.parent.number, [ref]$pn) -or $pn -lt 1) { return }
+            if ($knownNumbers.ContainsKey($pn) -or $closureNumbers.ContainsKey($pn) -or $isPending.ContainsKey($pn)) { return }
+            $isPending[$pn] = $true
+            [void]$pendingParents.Add($pn)
+        }
+        foreach ($it in @($issues)) { & $enqueueMissingParent $it }
+        $closureDepth = 0
+        while ($pendingParents.Count -gt 0 -and $closureDepth -lt 12) {
+            $closureDepth++
+            $batch = @($pendingParents)
+            $pendingParents.Clear()
+            foreach ($pn in $batch) {
+                $isPending.Remove($pn)
+                if ($knownNumbers.ContainsKey($pn) -or $closureNumbers.ContainsKey($pn)) { continue }
+                $parentIssue = $null
+                if ($fromJsonMode) {
+                    if ($fixtureByNumber.ContainsKey($pn)) { $parentIssue = $fixtureByNumber[$pn] }
+                }
+                else {
+                    $viewOut = @()
+                    $viewOk = $true
+                    try { $viewOut = & gh issue view "$pn" --repo $repoName --json $jsonFieldList 2>&1 }
+                    catch { $viewOk = $false; $warnings.Add("ancestor #$pn could not be fetched: $($_.Exception.Message)") }
+                    if ($viewOk -and $LASTEXITCODE -ne 0) {
+                        $viewOk = $false
+                        $warnings.Add("ancestor #$pn could not be fetched: $(Get-SanitizedText ((($viewOut | Out-String).Trim())))")
+                    }
+                    if ($viewOk) {
+                        try { $parentIssue = (($viewOut | Out-String)) | ConvertFrom-Json }
+                        catch { $parentIssue = $null }
+                    }
+                }
+                if ($null -eq $parentIssue) { continue }
+                $closureNum = 0
+                if (-not [int]::TryParse([string]$parentIssue.number, [ref]$closureNum)) { continue }
+                $closureNumbers[$closureNum] = $true
+                [void]$closureIssues.Add($parentIssue)
+                & $enqueueMissingParent $parentIssue
+            }
+        }
+
         # --- 7. Exact count (GraphQL ISSUE_ADVANCED, critique c.3) --------------------
         # Only when issueQuery is set - knob-only membership keeps the fetched floor
         # (documented decision in the header); a plain sync stays list + the 7b
@@ -700,7 +769,7 @@ foreach ($presetEntry in $presetList) {
         $mappedRows = [System.Collections.Generic.List[object]]::new()
         $childCounts = @{}
         $fetchIndex = -1
-        foreach ($issue in $issues) {
+        foreach ($issue in (@($issues) + @($closureIssues))) {
             $fetchIndex++
             if ($null -eq $issue) { continue }
             $number = 0
@@ -708,6 +777,7 @@ foreach ($presetEntry in $presetList) {
                 $warnings.Add('a fetched issue without a usable number was skipped')
                 continue
             }
+            $isClosureRow = $closureNumbers.ContainsKey($number)
             $id = '{0:D4}' -f $number
             $title = Get-SanitizedText ([string]$issue.title)
 
@@ -900,6 +970,7 @@ foreach ($presetEntry in $presetList) {
                 ParentHint     = $parentHint
                 SubIssueTotal  = $subTotal
                 IsClosedStatus = ($issueSettledStatus -contains $status)
+                IsClosure      = $isClosureRow
                 IsRoot         = $true
                 NestParentId   = $null
             }
@@ -907,8 +978,10 @@ foreach ($presetEntry in $presetList) {
         }
 
         # Sub-issue shortfall cross-check (F.0.2): declared total vs the children we
-        # actually fetched - pagination or the fetch cap can drop some.
+        # actually fetched - pagination or the fetch cap can drop some. Closure
+        # ancestors are context, not members of this snapshot - never counted.
         foreach ($row in $mappedRows) {
+            if ($row.IsClosure) { continue }
             if ($null -ne $row.SubIssueTotal -and $row.SubIssueTotal -gt 0) {
                 $have = 0
                 if ($childCounts.ContainsKey($row.Number)) { $have = $childCounts[$row.Number] }
@@ -958,6 +1031,15 @@ foreach ($presetEntry in $presetList) {
             return $null
         }
 
+        # Issues that belong to no workstream (a legacy root issue, or a child of
+        # an untyped grouping) are NOT guessed into a real theme and no longer fail
+        # the snapshot: they collect in this explicit, clearly-labelled section so
+        # a snapshot scoped to one milestone (or to older work that predates the
+        # Theme model) still renders every issue it fetched.
+        $unthemedSectionId = 'no-theme'
+        $unthemedSectionTitle = 'Issues without a theme'
+        $unthemedCount = 0
+
         $themeFailures = [System.Collections.Generic.List[string]]::new()
         foreach ($r in $mappedRows) {
             $path = [System.Collections.Generic.List[string]]::new()
@@ -986,11 +1068,12 @@ foreach ($presetEntry in $presetList) {
                 }
                 continue
             }
-            # One line per issue: the label error already names the fix for a themed
-            # issue, so the generic symptom would only add noise.
-            if (-not $r.RetiredThemeLabel) {
-                $themeFailures.Add("issue #$($r.Id) resolves to no theme - every issue must be a theme or a sub-issue of one")
-            }
+            $r.ThemeId = $unthemedSectionId
+            $r.ThemeTitle = $unthemedSectionTitle
+            if (-not $r.IsClosure) { $unthemedCount++ }
+        }
+        if ($unthemedCount -gt 0) {
+            $warnings.Add("$unthemedCount fetched issue(s) resolve to no theme - collected in the '$unthemedSectionId' section")
         }
         if ($themeLabelErrors.Count -gt 0 -or $themeFailures.Count -gt 0) {
             # The label errors print first: they name the migration fix, while the
@@ -1004,11 +1087,13 @@ foreach ($presetEntry in $presetList) {
 
         # --- 11. treeMinPriority floor (post-fetch client filter) ---------------------
 
-        $rows = @($mappedRows)
+        # Closure ancestors are context (a theme header, an ancestor link), never
+        # rows of this snapshot: each tree stays bound to its own query.
+        $rows = @($mappedRows | Where-Object { -not $_.IsClosure })
         if (-not [string]::IsNullOrWhiteSpace($treeMinPriority)) {
             $floorRank = Get-PriorityRank -Priority $treeMinPriority
-            $rows = @($mappedRows | Where-Object { $null -ne $_.PriorityRank -and $_.PriorityRank -le $floorRank })
-            $droppedByFloor = $mappedRows.Count - $rows.Count
+            $rows = @($rows | Where-Object { $null -ne $_.PriorityRank -and $_.PriorityRank -le $floorRank })
+            $droppedByFloor = @($mappedRows | Where-Object { -not $_.IsClosure }).Count - $rows.Count
             if ($droppedByFloor -gt 0) {
                 $warnings.Add("treeMinPriority $treeMinPriority dropped $droppedByFloor fetched issue(s)")
             }
@@ -1016,13 +1101,15 @@ foreach ($presetEntry in $presetList) {
 
         # --- 12. Sections (native parent chain; references/ADR-0001) --------------------
 
+        $emittedRowNumbers = @{}
+        foreach ($r in $rows) { $emittedRowNumbers[$r.Number] = $true }
         $childGroups = @{}
         $parentTypeErrors = [System.Collections.Generic.List[string]]::new()
         foreach ($r in $rows) {
             $r.IsRoot = $true
             $r.NestParentId = $null
             $parentRow = $null
-            if ($null -ne $r.ParentNumber -and $byNumber.ContainsKey($r.ParentNumber)) {
+            if ($null -ne $r.ParentNumber -and $emittedRowNumbers.ContainsKey($r.ParentNumber)) {
                 $parentRow = $byNumber[$r.ParentNumber]
             }
             if ($null -ne $parentRow) {

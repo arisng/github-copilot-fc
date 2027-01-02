@@ -429,3 +429,52 @@ def test_presets_rejected_for_local_markdown(env: SimpleNamespace) -> None:
     out = env.run("-Apply", "-Tracker", "local-markdown", "-GithubQueryPreset", "all=is:issue")
     assert out.returncode == 1, out.stdout + out.stderr
     assert "GithubQueryPreset only applies to tracker github" in out.stdout, out.stdout
+
+def test_force_rewrite_carries_lifecycle_over_and_bumps_schema_3(env: SimpleNamespace) -> None:
+    # The optional QA-acceptance lifecycle block is hand-authored in the
+    # manifest; a -Force rewrite must preserve it and record schemaVersion 3.
+    env.manifest.parent.mkdir(parents=True)
+    env.manifest.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 3,
+                "tracker": "github",
+                "repo": "owner/name",
+                "lifecycle": {
+                    "qaVerification": {
+                        "default": "not-required",
+                        "byIssueType": {"Feature": "required", "Bug": "required", "Theme": "inherit"},
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = env.run(*GITHUB_BASE, "-Force")
+    assert out.returncode == 0, out.stdout + out.stderr
+    m = env.read()
+    assert m["schemaVersion"] == 3, m
+    assert m["lifecycle"] == {
+        "qaVerification": {
+            "default": "not-required",
+            "byIssueType": {"Feature": "required", "Bug": "required", "Theme": "inherit"},
+        }
+    }, m
+
+
+def test_lifecycle_invalid_value_fails_closed(env: SimpleNamespace) -> None:
+    env.manifest.parent.mkdir(parents=True)
+    env.manifest.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 3,
+                "tracker": "github",
+                "repo": "owner/name",
+                "lifecycle": {"qaVerification": {"default": "not-required", "byIssueType": {"Bug": "sometimes"}}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = env.run(*GITHUB_BASE, "-Force")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "must be required, not-required, or inherit" in out.stdout, out.stdout

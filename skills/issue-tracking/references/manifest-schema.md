@@ -19,7 +19,7 @@ writes it after validating against this document. The companion renderer
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "tracker": "local-markdown",
   "issueTypes": ["task", "bug", "feature", "theme"],
   "issuesDir": ".issues",
@@ -27,16 +27,32 @@ writes it after validating against this document. The companion renderer
   "treeFile": ".issues/tree.md",
   "treeScript": "~/.agents/skills/issue-tracking/scripts/issue-tree.ps1",
   "lintTask": "lint:issues",
+  "lifecycle": {
+    "qaVerification": {
+      "default": "not-required",
+      "byIssueType": {
+        "Feature": "required",
+        "Bug": "required",
+        "Task": "not-required",
+        "Theme": "inherit"
+      }
+    }
+  },
   "gitRemoteHost": "azure-devops",
   "gitRemoteUrl": "https://dev.azure.com/org/project/_git/repo"
 }
 ```
 
+The `lifecycle` block is optional: a manifest that omits it keeps the documented default
+(every issue type resolves to `not-required`), which reproduces the closure behaviour that
+predates the QA acceptance contract. The block shown is the shape a repository adopts when it
+wants QA-required closure by issue type.
+
 ## Fields
 
 | key | required | default | meaning |
 |---|---|---|---|
-| `schemaVersion` | no (always written) | `2` | schema generation the manifest was written under; bump on a breaking change. `2` since the theme-as-issue model ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)). Readers must ignore unknown keys and must not reject a lower version — a `1` manifest still routes and syncs, and the next `-Apply` upgrades it |
+| `schemaVersion` | no (always written) | `2` | schema generation the manifest was written under; bump on a breaking change. `2` since the theme-as-issue model ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)); `3` when the manifest carries the optional `lifecycle` block below. Readers must ignore unknown keys and must not reject a lower version — a `1` manifest still routes and syncs, and the next `-Apply` upgrades it |
 | `tracker` | **yes** | — | `local-markdown` \| `github` \| `azure-devops` — routes the skill workflow |
 | `treeSource` | `github`: no (always written unless `-NoTree`) | `github` for `tracker: github`; **omitted** for `local-markdown` | tree data source: `github` (synced snapshot in `treeFile`) \| `local-markdown` (store files) — see Tracker routes |
 | `issuesDir` | `local-markdown`: no | `.issues` | store dir, relative to repo root |
@@ -45,6 +61,7 @@ writes it after validating against this document. The companion renderer
 | `treeScript` | no | bundled `issue-tree.ps1` path when the skill copy lives in-repo | script that validates the store and regenerates the tree |
 | `lintTask` | no | — | repo task running the gate (e.g. `lint:issues`) |
 | `issueTypes` | no | `["task","bug","feature","theme"]` | replaces the shipped `type` taxonomy wholesale — the classification vocabulary (GitHub's native issue type field, not a label). Must include `theme` — a theme IS an issue ([ADR 0001](ADR-0001-a-theme-is-an-issue.md)). Lowercase kebab-case, unique, max 25 (GitHub's ceiling). **Both GitHub-shaped trackers** (`local-markdown`, `github`); rejected for `azure-devops` |
+| `lifecycle` | no | absent = every issue type `not-required` | issue lifecycle defaults read by the QA acceptance contract: an object with a `qaVerification` object holding `default` (`required` \| `not-required`, default `not-required`) and `byIssueType` (map of issue type name → `required` \| `not-required` \| `inherit`). `required` makes an issue of that type QA-required when its body carries no `QA verification:` line; `not-required` does not; `inherit` (for a `Theme`) defers to its children. Any issue type omitted from `byIssueType` takes `default`. Absent block means every type resolves to `not-required` — the closure behaviour before the QA acceptance contract — so consuming repositories opt in by adding the block |
 | `issueTemplatesDir` | no | `.github/ISSUE_TEMPLATE` | `local-markdown` only: consumer dir holding custom issue templates (industry-conventional GitHub template location) |
 | `issueTemplateOverrides` | no | — | `local-markdown` only: map of issue type → template filename inside `issueTemplatesDir`; registers consumer templates that override the skill defaults per type ([issue-templates.md](issue-templates.md)) |
 | `checklistStatuses` | no | every live status: `["draft","backlog","todo","in-progress","in-review","blocked","open"]` | `local-markdown` only: issue statuses whose records must carry a written acceptance-criteria item. Settled statuses (`done`, `not-planned`, `duplicate`, `dropped`) are exempt by default; a repo may widen or narrow the set. Unknown status names fail the gate ([issue-templates.md](issue-templates.md), [issue-field-contract.md](issue-field-contract.md)) |
@@ -54,7 +71,7 @@ writes it after validating against this document. The companion renderer
 | `treeMinPriority` | `github`: no | — | opt-in priority floor (tree grammar values `P0`–`P3`) |
 | `treeFreshnessHours` | `github`: no | absent = no freshness warning | advisory threshold in hours: the sync warns when the snapshot it replaces is older |
 | `issueQuery` | `github`: no | absent = knob-built defaults | single-line GitHub search query deciding membership (which issues are candidates) — composed with the fixed knobs sync-side, never delegated to gh. When `githubQueryPresets` is present it is the `default` preset's query (backward compatible: an old manifest keeps syncing the same view) |
-| `githubQueryPresets` | `github`: no | absent = one implicit preset named `default` built from `issueQuery` | named membership presets for the local tree view: an array of `{ "name": "<slug>", "query": "<search>", "default": true? }`. Each preset syncs to its own snapshot file (`tree.<name>.md` beside `treeFile`) and `tree.html` embeds them all behind a switcher. Names are lowercase kebab-case, unique, at most 32 chars; every `query` runs through the same reject list as `issueQuery`; at most one entry may set `default` (the sync target when no `-Preset` is passed). When `issueQuery` is also present it must equal the default preset's query |
+| `githubQueryPresets` | `github`: no | absent = one implicit preset named `default` built from `issueQuery` | named membership presets for the local tree view: an array of `{ "name": "<slug>", "query": "<search>", "default": true? }`. Each preset syncs to its own snapshot file (`tree.<name>.md` beside `treeFile`) and `tree.html` embeds them all behind a switcher. Names are lowercase kebab-case, unique, at most 32 chars; every `query` runs through the same reject list as `issueQuery`; at most one entry may set `default` (the sync target when no `-Preset` is passed). When `issueQuery` is also present it must equal the default preset's query. A preset whose query carries an un-negated `milestone:"<title>"` qualifier is **milestone-bound**: its snapshot is that milestone's tree, the page's milestone dropdown lists every milestone-bound preset (latest first) and switches trees, and such presets are not drawn as preset chips |
 | `activeMilestone` | `github`: no | — | the repository's single active milestone: the milestone every new issue is filed into, enforced by the filing guard ([filing-contract.md](filing-contract.md)). A literal name or a date-token template — `{yyyy}`, `{yyMM}`, `{yy}`, `{MM}`, `{M}` resolve against the filing date, so a monthly-named active milestone (`"Milestone {yyMM}"` resolves to `Milestone 2612` in December 2026) rolls automatically. Written only when supplied, or carried over by a `-Force` rewrite; absent, the guard still requires a milestone but cannot validate its value |
 | `repo` | `github`: **yes** | — | `owner/name` of the GitHub repository |
 | `org` | `azure-devops`: **yes** | — | Azure DevOps organization |
@@ -120,6 +137,14 @@ writes it after validating against this document. The companion renderer
   list rather than injecting the value, because a manifest must state what the
   repo actually configured. `issueTemplateOverrides` remains local-markdown
   only.
+- `lifecycle`, when present, is an object carrying `qaVerification`: `default` is
+  `required` or `not-required` (absent → `not-required`), and every
+  `byIssueType` value is `required`, `not-required` or `inherit` (absent map →
+  no per-type override). An absent `lifecycle` block is valid and resolves
+  every issue type to `not-required`, the closure behaviour before the QA
+  acceptance contract. The readers that enforce the block (the issue-body audit,
+  the criteria closure gate, and the issue-chain completion script) fail closed
+  on an unknown value rather than guessing.
 - `issueQuery` is validated by `Test-GithubIssueQuery` from
   `scripts/query-composition-lib.ps1` — the writer dot-sources that library, so
   the reject list has exactly one implementation (no drift): empty or multi-line

@@ -16,7 +16,7 @@ description: >
   store files or GitHub Issue Forms), or set up a tracker manifest. Routes
   GitHub issues to triage-backlog; Azure DevOps via az boards.
 metadata:
-  version: 3.13.0
+  version: 3.14.0
   author: arisng
 ---
 
@@ -394,8 +394,7 @@ pwsh <skill-folder>/scripts/render-issue-tree.ps1 -Check   # byte-compare HTML <
   all behind a switcher. `-Preset <name>` (repeatable, comma-joined accepted)
   picks which to sync, `-Preset all` syncs every preset, and a plain run syncs
   only the default preset. One run shares one `asOf` anchor; after a partial
-  re-sync each preset's banner shows its own as-of date. A snapshot whose
-  preset left the manifest is an **orphan**: the renderer fails and names it.
+  re-sync each preset's banner shows its own as-of date. A snapshot whose preset left the manifest is an **orphan** (the renderer fails and names it). A preset whose query carries an un-negated `milestone:"<title>"` qualifier is milestone-bound: it is listed in the milestone dropdown, not as a chip (parent closure and the `no-theme` section: [pipeline.md](references/pipeline.md)).
 - `lint:issues` in github mode = `issue-tree.ps1 -Check` + `render-issue-tree.ps1
   -Check` — **never a plain `issue-tree.ps1` run**: it no-ops by design (pointer
   exit 0) and would gate nothing. `-Repo owner/name` overrides the manifest's

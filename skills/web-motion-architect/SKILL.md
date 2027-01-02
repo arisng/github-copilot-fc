@@ -1,8 +1,8 @@
 ---
 name: web-motion-architect
-description: "Build high-craft animated web pages, story-decks, scrollytelling microsites, and motion prototypes as zero-build single-file HTML/CSS/JS or React, using motion tokens, four visual archetypes with reference templates, live-tuning jigs (?jig=1), and accessibility guardrails. USE FOR: animated landing pages, product recaps, keyboard/scroll/swipe slide decks, 3D spatial or cyber-bento showcases, motion-feel tuning, and reduced-motion or keyboard-accessibility passes. DO NOT USE FOR: static diagrams, architecture reports, or comparison tables with no motion (use visual-explainer); site design language or tokens (use postrboard-design); flows.json multi-screen prototypes (use prototype-user-flow); UX critique or design-system audits (use impeccable)."
+description: "Build high-craft animated web pages, story-decks, scrollytelling microsites, and motion prototypes as zero-build single-file HTML/CSS/JS or React, using motion tokens, four visual archetypes with reference templates, live-tuning jigs (?jig=1), and accessibility guardrails. USE FOR: animated landing pages, product recaps, keyboard/scroll/swipe slide decks, 3D spatial or cyber-bento showcases, motion-feel tuning, reduced-motion or keyboard-accessibility passes, and mobile gesture/touch interactions such as locked boards, paged lanes, shared-element card flights, drag-and-drop, bottom sheets, and tap-feedback polish. DO NOT USE FOR: static diagrams, architecture reports, or comparison tables with no motion (use visual-explainer); site design language or tokens (use postrboard-design); flows.json multi-screen prototypes (use prototype-user-flow); UX critique or design-system audits (use impeccable)."
 metadata:
-  version: 1.0.0
+  version: 1.1.0
   author: arisng
   status: candidate
 ---
@@ -23,6 +23,8 @@ A standard coding-agent skill for designing and building **high-craft animated w
    - **`lofi`:** Grayscale wireframe boxes, flow routing, placeholder text.
    - **`mifi`:** Lock typography, `:root` palette tokens, visual hierarchy, and realistic copy.
    - **`hifi`:** Freeze the approved CSS/DOM structure and layer on interactive JS state, canvas particles, text-scramble, or mouse parallax.
+6. **Mobile Shell Before Motion:** On touch layouts lock the document to the visible viewport (`--vvw`/`--vvh` synced from `visualViewport`, `overflow: hidden`, `overscroll-behavior: none`) and move scrolling into internal containers (horizontal pager + per-lane vertical lists). Position sheets, backdrops, and toasts inside the locked shell instead of `position: fixed`.
+7. **One Visible Clone & Moving Context:** Shared-element flights hide the destination placeholder with `visibility: hidden` (not inline `opacity`, which CSS entry animations override) until the clone lands, and the pager scroll travels in sync with the clone. An instant pager snap collapses source and destination rects onto the same screen coordinates on single-lane mobile layouts and reads as a teleport.
 
 ---
 
@@ -80,6 +82,9 @@ This lets the user dial in exact feel live in the browser before freezing the fi
 - [ ] **Keyboard Navigation:** Supports `ArrowRight` / `ArrowDown` / `Space` (next) and `ArrowLeft` / `ArrowUp` (prev).
 - [ ] **ARIA Live & Skip Link:** Primary stage uses `aria-live="polite"` with a visually hidden `"Skip to main content"` link.
 - [ ] **Mobile Safe (`390px`):** Uses `100dvh` (not `100vh`) and responsive type clamping so headlines never clip on narrow screens.
+- [ ] **Locked Shell & Pager:** Document does not scroll; only the pager and inner lists scroll (`overscroll-behavior: contain`). `scrollIntoView` is never called inside the shell (scroll the tab strip container itself). `scroll-snap` is disabled during JS scroll tweens, and `behavior: "instant"` is used wherever CSS `scroll-behavior: smooth` would hijack a jump.
+- [ ] **Selection & Scroll Sync:** Programmatic paging locks scroll-derived active-tab sync until `scrollend` (plus a fallback timer) so intermediate scroll frames cannot bounce selection and cause a double flash.
+- [ ] **Touch Feedback:** `-webkit-tap-highlight-color: transparent`, `appearance: none` on buttons, `touch-action: manipulation`, rounded `:active` transforms/tints; hover rules gated behind `@media (hover: hover) and (pointer: fine)` so touch does not get a sticky hover + active double state.
 - [ ] **Input Lock:** Fast wheel/trackpad gestures cannot skip multiple slides simultaneously.
 
 ---
@@ -91,6 +96,10 @@ Copy or fork one of these zero-build, self-contained HTML reference files as you
 ```text
 web-motion-architect/
 ├── SKILL.md
+├── references/
+│   └── mobile-motion-and-shell-lessons.md
+├── scripts/
+│   └── mobile-cdp.mjs              # zero-dependency headless Chrome CDP harness (mobile geometry, touch, frame traces)
 └── assets/
     ├── aurora-glass.html           # Aurora Glass: shifting mesh blobs + glassmorphic cards + dynamic :root palette cross-fade
     ├── editorial-brutalism.html    # Editorial Brutalism: Swiss 1px grid + clip-path shutter wipes + outlined numerals
@@ -104,3 +113,16 @@ web-motion-architect/
 | `assets/editorial-brutalism.html` | Annual reports, essays, lookbooks, bold campaigns | `clip-path: inset(...)` shutter transitions + serif/sans contrast |
 | `assets/spatial-tunnel-3d.html` | Futuristic reveals, portfolios, interactive demos | Z-axis depth stack (`passed` / `active` / `behind` / `far`) |
 | `assets/cyber-bento-os.html` | Dashboards, dev-tool showcases, telemetry decks | Text-scramble decoding + interactive module rail + sparklines |
+
+---
+
+## 7. Field Lessons Reference
+
+Read [references/mobile-motion-and-shell-lessons.md](references/mobile-motion-and-shell-lessons.md) before building mobile boards, paged lanes, drag-and-drop, bottom sheets, or shared-element card flights. It captures tested patterns and failure modes:
+
+- Locked full-viewport mobile shell with internal pager + lane-list scrolling; overlays absolute inside the shell; `--vvw`/`--vvh` from `visualViewport`.
+- VS Code integrated-browser mobile emulation quirk: 980px layout viewport beside a 412px visual viewport, desktop `userAgentData`, coarse pointer — breakpoint must include `(hover: none) and (pointer: coarse)`.
+- Kanban/shared-element flight: hidden destination placeholder until landing, target rect projected to final scroll position, rAF pager tween synchronized with the flight, `scroll-snap` disabled while paging, `behavior: "instant"` where needed, `card.isConnected` guards.
+- Never `scrollIntoView` inside a locked shell; selection lock during programmatic paging to prevent double-flash tab toggles.
+- Touch polish: transparent tap highlight, no `appearance: auto`, hover gated behind `(hover: hover) and (pointer: fine)`, rounded `:active` feedback; long-press drag thresholds, tap-vs-swipe detection, edge auto-advance, sheet backdrop click guard.
+- CDP/headless verification recipes for true 390px mobile, per-frame flash/state traces, pager interpolation sampling, and emulator mismatch simulation — use the bundled [scripts/mobile-cdp.mjs](scripts/mobile-cdp.mjs) instead of rewriting a headless Chrome launcher each time.

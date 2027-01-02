@@ -119,7 +119,7 @@ skills/
 | `home-repo-bootstrap` | 0.3.3 | Bootstrap and verify a personal home repo (the Home Repo pattern) on a new developer machine or teammate laptop — seed AGENTS.md repo pointers, shared docs,… |
 | `issue-md-writer` | 2.2.0 | Create and draft markdown-based issue documents (bug reports, feature plans, RFCs, ADRs, tasks, retrospectives) in the top-level `.issues/` folder. Use this… |
 | `issue-relevance-check` | 0.1.0 | Slash command to evaluate whether an issue or pull request is still relevant, actionable, and worth keeping open |
-| `issue-tracking` | 3.13.0 | Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a workstream grouping native sub-issues that carries its own intent and discussion.… |
+| `issue-tracking` | 3.14.0 | Repo-agnostic issue tracking with a theme tree where a theme IS an issue - a workstream grouping native sub-issues that carries its own intent and discussion.… |
 | `join-copilot-fc` | 1.1.5 | Extract (promote) a repo-level agent skill from the current repository into the github-copilot-fc skills factory and publish it as a user-level skill — the… |
 | `local-port-claim` | 1.1.0 | Claim a new pinned local host port without colliding with other repos or Windows ephemeral allocation. USE FOR: adding a fixed Docker host port or shared… |
 | `machina-authoring` | 0.4.0 | Author valid, high-scoring state machines in Machina machine JSON format (spec v3.0.0 / v2.0.0 / v1.0.0). USE WHEN: writing or generating a machine definition… |
@@ -141,7 +141,7 @@ skills/
 | `visual-explainer` | 0.2.2 | Generate beautiful, self-contained HTML pages that visually explain systems, code changes, plans, and data. Use when the user asks for a diagram, architecture… |
 | `vn-payroll` | 1.0.0 | Calculates Net Income, Personal Income Tax (PIT), and Social Insurance (BHXH) based on Vietnam's progressive tax brackets. |
 | `waza-cli` | 0.3.0 | Drive the waza CLI (microsoft/waza) — the default skill-evaluation tool for this workspace — to check skill readiness for free (waza check, waza tokens), run… |
-| `web-motion-architect` | 1.0.0 | Build high-craft animated web pages, story-decks, scrollytelling microsites, and motion prototypes as zero-build single-file HTML/CSS/JS or React, using… |
+| `web-motion-architect` | 1.1.0 | Build high-craft animated web pages, story-decks, scrollytelling microsites, and motion prototypes as zero-build single-file HTML/CSS/JS or React, using… |
 | `windows-credential-manager` | 1.0.1 | Store CLI/tool secrets in Windows Credential Manager instead of plaintext files on Windows. Use when Docker warns "Your credentials are stored unencrypted in… |
 | `windows-dpapi` | 1.0.1 | Encrypt and decrypt secrets for the current Windows user with DPAPI (Data Protection API, ProtectedData/CryptProtectData). Use when storing API keys, tokens… |
 | `windows-toast-notify` | 1.2.3 | Send a Windows toast notification that KDE Connect forwards to a paired Android phone, and diagnose forwarding when it stops. USE FOR: raising a desktop toast… |

@@ -576,6 +576,8 @@ button:focus-visible, .chip:focus-visible, .preset:focus-visible, .row:focus-vis
   border: 0;
   background: transparent;
   color: var(--text);
+  /* Follow the OS scheme for the native popup chrome (list surface, scrollbar). */
+  color-scheme: light dark;
   border-radius: 999px;
   padding: 6px 2px 6px 0;
   font: inherit;
@@ -585,6 +587,12 @@ button:focus-visible, .chip:focus-visible, .preset:focus-visible, .row:focus-vis
   min-width: 0;
   max-width: 190px;
   text-overflow: ellipsis;
+}
+/* Native option popup: without explicit option colors the UA paints the list
+   white and inherits the light text in dark mode, leaving low-contrast grey. */
+.ms-select option {
+  background-color: var(--panel);
+  color: var(--text);
 }
 .ms-select:focus-visible { outline: none; }
 
@@ -1817,6 +1825,37 @@ body.slide-open { overflow: hidden; }
     }
     return String(b).localeCompare(String(a));
   }
+  // A preset whose query names one milestone is a tree BOUND to that milestone
+  // ("is:issue milestone:\"...\""). milestonePresetIndex maps each such
+  // milestone to its preset: the milestone dropdown lists them all and choosing
+  // one activates that milestone's snapshot. Presets that are not milestone
+  // bound keep the row-level milestone filter.
+  function milestonePresetIndex() {
+    var byMilestone = {};
+    var names = [];
+    PRESETS.forEach(function (p) {
+      var m = presetMilestoneOf(p);
+      if (!m) return;
+      // The query may spell the milestone the hyphenated search way
+      // (milestone:Milestone-2701); the snapshot rows carry the real title.
+      var title = m;
+      var rowTitles = {};
+      allNodesOf(p).forEach(function (n) { if (n.milestone) rowTitles[n.milestone] = true; });
+      var candidates = Object.keys(rowTitles);
+      if (candidates.length === 1 &&
+          parseMilestoneKey(candidates[0]).join(",") === parseMilestoneKey(m).join(",")) {
+        title = candidates[0];
+      }
+      if (!Object.prototype.hasOwnProperty.call(byMilestone, title)) {
+        byMilestone[title] = p;
+        names.push(title);
+      }
+      if (title !== m && !Object.prototype.hasOwnProperty.call(byMilestone, m)) {
+        byMilestone[m] = p;
+      }
+    });
+    return { byMilestone: byMilestone, names: names };
+  }
   // Default to the latest milestone preset when no explicit defaultPreset is set.
   if (!DATA.defaultPreset && PRESETS.length > 1) {
     var msPresets = PRESETS.filter(function (p) { return !!presetMilestoneOf(p); });
@@ -2349,6 +2388,9 @@ body.slide-open { overflow: hidden; }
   }
   function renderMilestoneSelect(resetToDefault) {
     if (!milestoneSelect) return;
+    var activeMs = presetMilestoneOf(activePreset);
+    var bound = !!activeMs;
+    var index = milestonePresetIndex();
     var nodes = issueNodesOf(activePreset);
     var msSet = new Set();
     var hasNone = false;
@@ -2356,8 +2398,14 @@ body.slide-open { overflow: hidden; }
       if (n.milestone) msSet.add(n.milestone);
       else hasNone = true;
     });
-    var sorted = Array.from(msSet).sort(compareMilestonesDesc);
-    if (sorted.length === 0) {
+    var rowMilestones = Array.from(msSet).sort(compareMilestonesDesc);
+    // Options: every milestone-bound tree (latest first), then any row-only
+    // milestone the active snapshot carries.
+    var options = index.names.slice().sort(compareMilestonesDesc);
+    rowMilestones.forEach(function (m) {
+      if (options.indexOf(m) === -1) options.push(m);
+    });
+    if (!bound && options.length === 0) {
       state.milestone = "";
       milestoneSelect.hidden = true;
       milestoneSelect.textContent = "";
@@ -2368,27 +2416,35 @@ body.slide-open { overflow: hidden; }
     if (milestoneField) milestoneField.hidden = false;
     milestoneSelect.textContent = "";
 
-    var oAll = el("option", null, "All milestones");
-    oAll.value = "__all__";
-    milestoneSelect.appendChild(oAll);
-    sorted.forEach(function (m) {
+    if (!bound) {
+      var oAll = el("option", null, "All milestones");
+      oAll.value = "__all__";
+      milestoneSelect.appendChild(oAll);
+    }
+    options.forEach(function (m) {
       var o = el("option", null, m);
       o.value = m;
       milestoneSelect.appendChild(o);
     });
-    if (hasNone) {
+    if (!bound && hasNone) {
       var oNone = el("option", null, "No milestone");
       oNone.value = "__none__";
       milestoneSelect.appendChild(oNone);
     }
 
-    // Default to the latest milestone on initial load, reset, or when the prior
-    // choice is absent from the current preset (including a stale "No milestone").
+    // A milestone-bound tree IS its milestone, so that milestone is its only
+    // default (the rows' own milestone title wins over the query token, which
+    // may be the hyphenated search spelling). Otherwise default to the latest
+    // row milestone on initial load, on reset, or when the prior choice is
+    // absent from the new preset (including a stale "No milestone").
     var current = resetToDefault ? "" : state.milestone;
-    if (!current ||
-        (current !== "__all__" && current !== "__none__" && sorted.indexOf(current) === -1) ||
+    if (bound) {
+      var boundLabel = rowMilestones.length === 1 ? rowMilestones[0] : activeMs;
+      if (current !== boundLabel) current = boundLabel;
+    } else if (!current ||
+        (current !== "__all__" && current !== "__none__" && rowMilestones.indexOf(current) === -1) ||
         (current === "__none__" && !hasNone)) {
-      current = sorted[0];
+      current = rowMilestones.length ? rowMilestones[0] : "__all__";
     }
     state.milestone = current;
     milestoneSelect.value = current;
@@ -2396,7 +2452,17 @@ body.slide-open { overflow: hidden; }
   }
   if (milestoneSelect) {
     milestoneSelect.addEventListener("change", function () {
-      state.milestone = milestoneSelect.value;
+      var picked = milestoneSelect.value;
+      var index = milestonePresetIndex();
+      var target = Object.prototype.hasOwnProperty.call(index.byMilestone, picked)
+        ? index.byMilestone[picked]
+        : null;
+      if (target && target !== activePreset) {
+        state.milestone = picked;
+        switchToPreset(target);
+        return;
+      }
+      state.milestone = picked;
       updateMilestoneFieldState();
       applyFilters();
     });
@@ -2684,6 +2750,25 @@ body.slide-open { overflow: hidden; }
     void treeBox.offsetWidth;
     treeBox.classList.add("stage-swap");
   }
+  function switchToPreset(p) {
+    if (p === activePreset || isSwitchingPreset) return;
+    isSwitchingPreset = true;
+    clearTimeout(switchLockTimer);
+    switchLockTimer = setTimeout(function () { isSwitchingPreset = false; }, 420);
+    sections.forEach(clearSectionTimers);
+    activePreset = p;
+    state.collapsed.clear();
+    sections.length = 0;
+    treeBox.textContent = "";
+    countClosedRowsFor(activePreset);
+    renderAll();
+    renderPresetChips();
+    renderFilterChips();
+    renderMilestoneSelect();
+    hideClosedBtn.hidden = closedRowCount === 0;
+    applyFilters();
+    triggerStageSwap();
+  }
   function renderPresetChips() {
     var box = document.getElementById("presets");
     if (!box || PRESETS.length < 2) return;
@@ -2691,6 +2776,9 @@ body.slide-open { overflow: hidden; }
     // another full set of chips (the "more presets appeared" bug).
     box.textContent = "";
     PRESETS.forEach(function (p) {
+      // A milestone-bound tree is listed by the milestone dropdown; a chip
+      // would only duplicate that entry.
+      if (presetMilestoneOf(p)) return;
       var b = el("button", "preset");
       b.type = "button";
       b.textContent = p.name || "default";
@@ -2700,23 +2788,7 @@ body.slide-open { overflow: hidden; }
       b.setAttribute("aria-pressed", p === activePreset ? "true" : "false");
       b.title = typeof p.filter === "string" && p.filter ? p.filter : p.name || "default";
       b.addEventListener("click", function () {
-        if (p === activePreset || isSwitchingPreset) return;
-        isSwitchingPreset = true;
-        clearTimeout(switchLockTimer);
-        switchLockTimer = setTimeout(function () { isSwitchingPreset = false; }, 420);
-        sections.forEach(clearSectionTimers);
-        activePreset = p;
-        state.collapsed.clear();
-        sections.length = 0;
-        treeBox.textContent = "";
-        countClosedRowsFor(activePreset);
-        renderAll();
-        renderPresetChips();
-        renderFilterChips();
-        renderMilestoneSelect();
-        hideClosedBtn.hidden = closedRowCount === 0;
-        applyFilters();
-        triggerStageSwap();
+        switchToPreset(p);
       });
       box.appendChild(b);
     });
