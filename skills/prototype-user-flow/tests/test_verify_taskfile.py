@@ -45,7 +45,7 @@ tasks:
 
   map:check:
     cmds:
-      - python tools/generate_flow_map.py --check
+      - node tools/run-python.mjs tools/generate_flow_map.py --check
 
   artifacts:check:
     cmds:
@@ -103,16 +103,93 @@ def test_serve_stop_sweep_need_node_not_python(tmp_path, monkeypatch):
     assert not [f for f in failures if f.startswith("binary:")]
 
 
-def test_map_check_keeps_python_on_path(tmp_path, monkeypatch):
+def _write_proto(tmp_path, map_check_command, extra=""):
     (tmp_path / "Taskfile.yml").write_text("includes:\n  proto: ./taskfiles/proto.yml\n", encoding="utf-8")
-    (tmp_path / "taskfiles").mkdir()
+    (tmp_path / "taskfiles").mkdir(exist_ok=True)
     (tmp_path / "taskfiles" / "proto.yml").write_text(
-        "version: '3'\n\ntasks:\n\n  serve:\n    cmds:\n      - node tools/serve.mjs\n\n"
+        "version: '3'\n\ntasks:\n\n"
+        "  serve:\n    cmds:\n      - node tools/serve.mjs\n\n"
         "  stop:\n    cmds:\n      - node tools/serve.mjs --stop\n\n"
         "  sweep:\n    cmds:\n      - node tools/sweep-variants.mjs\n\n"
-        "  map:check:\n    cmds:\n      - python tools/generate_flow_map.py --check\n",
+        f"  map:check:\n    cmds:\n      - {map_check_command}\n" + extra,
         encoding="utf-8",
     )
+
+
+def test_map_check_prefers_python3_on_macos_and_linux(tmp_path, monkeypatch):
+    _write_proto(tmp_path, "node tools/run-python.mjs tools/generate_flow_map.py --check")
+    requested = []
+
+    def fake_which(binary):
+        requested.append(binary)
+        return f"/fake/{binary}"
+
+    monkeypatch.setattr(vt.shutil, "which", fake_which)
+    for platform in ("darwin", "linux"):
+        requested.clear()
+        monkeypatch.setattr(vt.sys, "platform", platform)
+        passes, failures = vt.verify(tmp_path)
+        assert {"node", "python3", "task"} <= set(requested)
+        assert "python" not in requested
+        assert any(p.startswith("binary: python3 ->") for p in passes)
+        assert not [f for f in failures if f.startswith("binary:")]
+
+
+def test_map_check_prefers_python_on_windows(tmp_path, monkeypatch):
+    _write_proto(tmp_path, "node tools/run-python.mjs tools/generate_flow_map.py --check")
+    requested = []
+
+    def fake_which(binary):
+        requested.append(binary)
+        return f"/fake/{binary}"
+
+    monkeypatch.setattr(vt.shutil, "which", fake_which)
+    monkeypatch.setattr(vt.sys, "platform", "win32")
+    passes, failures = vt.verify(tmp_path)
+    assert {"node", "python", "task"} <= set(requested)
+    assert "python3" not in requested
+    assert any(p.startswith("binary: python ->") for p in passes)
+    assert not [f for f in failures if f.startswith("binary:")]
+
+
+def test_map_check_accepts_python_fallback_when_python3_is_missing(tmp_path, monkeypatch):
+    _write_proto(tmp_path, "node tools/run-python.mjs tools/generate_flow_map.py --check")
+    requested = []
+
+    def fake_which(binary):
+        requested.append(binary)
+        return None if binary == "python3" else f"/fake/{binary}"
+
+    monkeypatch.setattr(vt.shutil, "which", fake_which)
+    monkeypatch.setattr(vt.sys, "platform", "darwin")
+    passes, failures = vt.verify(tmp_path)
+    assert ["python3", "python"] == [b for b in requested if b.startswith("python")]
+    assert any(p.startswith("binary: python ->") for p in passes)
+    assert not [f for f in failures if f.startswith("binary:")]
+
+
+def test_map_check_reports_both_python_candidates_when_neither_is_on_path(tmp_path, monkeypatch):
+    _write_proto(tmp_path, "node tools/run-python.mjs tools/generate_flow_map.py --check")
+    requested = []
+
+    def fake_which(binary):
+        requested.append(binary)
+        return None if binary in {"python", "python3"} else f"/fake/{binary}"
+
+    monkeypatch.setattr(vt.shutil, "which", fake_which)
+    monkeypatch.setattr(vt.sys, "platform", "linux")
+    _, failures = vt.verify(tmp_path)
+    assert ["python3", "python"] == [b for b in requested if b.startswith("python")]
+    assert "binary: python is not on PATH (tried python3, python)" in failures
+
+
+def test_openpencil_lint_needs_node_and_openpencil_not_pwsh(tmp_path, monkeypatch):
+    _write_proto(
+        tmp_path,
+        "node tools/run-python.mjs tools/generate_flow_map.py --check",
+        "\n  openpencil:lint:\n    cmds:\n      - node tools/openpencil-lint.mjs\n",
+    )
+    (tmp_path / "workflow.json").write_text(json.dumps({"openpencil": True}), encoding="utf-8")
     requested = []
 
     def fake_which(binary):
@@ -121,8 +198,19 @@ def test_map_check_keeps_python_on_path(tmp_path, monkeypatch):
 
     monkeypatch.setattr(vt.shutil, "which", fake_which)
     _, failures = vt.verify(tmp_path)
-    assert {"node", "python", "task"} <= set(requested)
+    assert {"node", "openpencil", "task"} <= set(requested)
+    assert "pwsh" not in requested
     assert not [f for f in failures if f.startswith("binary:")]
+
+
+def test_shipped_taskfile_uses_cross_platform_interpreters():
+    assets = Path(__file__).resolve().parent.parent / "assets"
+    taskfile = (assets / "taskfile-proto.yml").read_text(encoding="utf-8")
+    assert "pwsh" not in taskfile
+    assert "node tools/openpencil-lint.mjs" in taskfile
+    assert "node tools/run-python.mjs tools/generate_flow_map.py --check" in taskfile
+    assert (assets / "run-python.mjs").exists()
+    assert (assets / "openpencil-lint.mjs").exists()
 
 
 def test_load_workflow_defaults_when_absent(tmp_path):

@@ -11,9 +11,10 @@ checks the wiring instead of trusting it:
   2. When taskfile.enabled is true, the root Taskfile.yml includes the configured
      file, and that file exists and defines the required tasks.
   3. The binaries those tasks need are on PATH (task itself always, node for
-     serve/stop via the serve.mjs helper, the sweep and the other node tasks,
-     python for map:check's flow-map generator; openpencil only when it is
-     enabled).
+     serve/stop via the serve.mjs helper, the sweep, the other node tasks and
+     the OpenPencil lint runner, the flow-map generator's Python launcher
+     (python3 on macOS/Linux, python on Windows, with the other accepted as a
+     fallback), and openpencil only when it is enabled).
 
 Usage (from the repo root, or anywhere with --root):
     python3 scripts/verify-taskfile.py [--root .] [--json]
@@ -36,18 +37,36 @@ WORKFLOW_FILE = "workflow.json"
 WORKSPACE_MANIFEST = "prototypes/manifest.json"
 TASKFILE = "Taskfile.yml"
 DEFAULTS: dict[str, Any] = {"openpencil": False, "taskfile": {"enabled": True, "include": "./taskfiles/proto.yml"}}
-# The tasks the prototype workflow relies on, and the binary each one needs.
+# The tasks the prototype workflow relies on, and the binaries each one needs.
 REQUIRED_TASKS = {
-    "serve": "node",
-    "stop": "node",
-    "sweep": "node",
+    "serve": ("node",),
+    "stop": ("node",),
+    "sweep": ("node",),
 }
 OPTIONAL_TASKS = {
-    "artifacts:check": "node",
-    "map:check": "python",
-    "capture": "node",
+    "artifacts:check": ("node",),
+    "map:check": ("node", "python"),
+    "capture": ("node",),
 }
 OPENPENCIL_TASKS = ("openpencil:lint",)
+
+
+def python_candidates(platform: str | None = None) -> tuple[str, ...]:
+    """Python launchers in the order the flow-map task accepts them."""
+    platform = sys.platform if platform is None else platform
+    if platform.startswith("win"):
+        return ("python", "python3")
+    return ("python3", "python")
+
+
+def resolve_binary(requirement: str) -> tuple[str | None, str | None]:
+    """Return (executable name, path) for a requirement, trying Python candidates in order."""
+    candidates = python_candidates() if requirement == "python" else (requirement,)
+    for candidate in candidates:
+        found = shutil.which(candidate)
+        if found:
+            return candidate, found
+    return None, None
 
 
 def _workflow_file(root: Path) -> Path:
@@ -174,17 +193,20 @@ def verify(root: Path) -> tuple[list[str], list[str]]:
     # The binaries the defined tasks invoke, plus task itself.
     needed = {"task"}
     all_tasks = set().union(*tasks_by_include.values()) if tasks_by_include else set()
-    for name, binary in list(REQUIRED_TASKS.items()) + list(OPTIONAL_TASKS.items()):
+    for name, binaries in list(REQUIRED_TASKS.items()) + list(OPTIONAL_TASKS.items()):
         if name in all_tasks:
-            needed.add(binary)
+            needed.update(binaries)
     if any(wf["openpencil"] for _, wf in enabled):
-        needed.add("openpencil")
-    for binary in sorted(needed):
-        found = shutil.which(binary)
+        needed.update({"node", "openpencil"})
+    for requirement in sorted(needed):
+        binary, found = resolve_binary(requirement)
         if found:
             passes.append(f"binary: {binary} -> {found}")
+        elif requirement == "python":
+            tried = ", ".join(python_candidates())
+            failures.append(f"binary: python is not on PATH (tried {tried})")
         else:
-            failures.append(f"binary: {binary} is not on PATH")
+            failures.append(f"binary: {requirement} is not on PATH")
     return passes, failures
 
 

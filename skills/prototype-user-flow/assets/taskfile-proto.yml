@@ -45,7 +45,7 @@ tasks:
     desc: Fail when the flow map is stale against flows.json
     dir: '{{.PROTO_DIR}}'
     cmds:
-      - python tools/generate_flow_map.py --check
+      - node tools/run-python.mjs tools/generate_flow_map.py --check
 
   artifacts:check:
     desc: Fail when the rendered artifacts are stale against their sources
@@ -69,7 +69,7 @@ tasks:
 
   # Only when workflow.json sets openpencil=true.
   openpencil:lint:
-    desc: Accessibility findings of the imported OpenPencil documents (openpencil=true only)
+    desc: Accessibility findings of the imported OpenPencil documents (openpencil=true only; STRICT=true fails on findings)
     dir: '{{.PROTO_DIR}}'
     cmds:
-      - pwsh -NoProfile -File scripts/Invoke-OpenPencilLint.ps1 {{if eq .STRICT "true"}}-Strict{{end}}
+      - node tools/openpencil-lint.mjs {{if eq .STRICT "true"}}--strict{{end}}

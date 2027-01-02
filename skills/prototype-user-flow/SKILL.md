@@ -2,7 +2,7 @@
 name: prototype-user-flow
 description: Map user roles and user flows to pages, screens, screen variants, components, and component variants across lofi, mifi, and hifi HTML prototypes with deterministic flows.json mutations via script, and lock the mifi design system with ui-ux-pro-max. Use when creating, updating, or mutating flows.json, declaring a single-app or multi-app prototypes/manifest.json workspace, initializing a repo's workflow.json (openpencil and taskfile opt-ins), exploring a design system with ui-ux-pro-max during lofi/mifi, promoting it into design-system/ and binding it in flows.json, authoring interactive HTML prototypes, transitioning between lofi, mifi, and hifi fidelity stages, or (only when the workflow enables it) bridging mifi prototypes through OpenPencil.
 metadata:
-  version: 2.2.1
+  version: 2.3.0
   author: arisng
 ---
 
@@ -185,7 +185,7 @@ On every page the switcher HUD is a floating, edge-snapped, draggable button ope
 The workflow assumes the go-task CLI is installed on the machine, and the repo exposes its prototype tasks through the root `Taskfile.yml`. When `taskfile.enabled` is true in `workflow.json`:
 
 1. Include the prototype tasks from the root Taskfile (`includes: { proto: ./taskfiles/proto.yml }`, or whatever `taskfile.include` names).
-2. Start from the skill's `assets/taskfile-proto.yml` and keep the tasks the workflow uses: `serve`, `stop`, `sweep`, `map:check`, `artifacts:check`, `capture`, and `openpencil:lint` only when OpenPencil is enabled. Copy the skill's `assets/serve.mjs` to `tools/serve.mjs`: `serve` and `stop` run it to guarantee one listener on the port (stale `http.server` listeners are stopped first), print copy-paste urls (`BIND=0.0.0.0` opts into LAN access), raise a best-effort Windows toast with the url, and stop the live server from any terminal. See `references/verification.md` for the serving contract.
+2. Start from the skill's `assets/taskfile-proto.yml` and keep the tasks the workflow uses: `serve`, `stop`, `sweep`, `map:check`, `artifacts:check`, `capture`, and `openpencil:lint` only when OpenPencil is enabled. Copy the skill's `assets/serve.mjs` to `tools/serve.mjs`: `serve` and `stop` run it to guarantee one listener on the port (stale `http.server` listeners are stopped first), print copy-paste urls (`BIND=0.0.0.0` opts into LAN access), raise a best-effort Windows toast with the url, and stop the live server from any terminal. See `references/verification.md` for the serving contract. Also copy `assets/run-python.mjs` to `tools/run-python.mjs`: `map:check` runs `tools/generate_flow_map.py` through it, trying `python3` then `python` on macOS/Linux and `python` then `python3` on Windows. When OpenPencil is enabled, also copy `assets/openpencil-lint.mjs` to `tools/openpencil-lint.mjs`: `openpencil:lint` runs it with Node on every platform (no PowerShell dependency), reports accessibility findings, and fails only when `STRICT=true`.
 3. Verify the wiring rather than trusting it: `python3 scripts/verify_taskfile.py --root .` checks the include, the tasks, and the binaries on PATH, and prints one `OK`/`FAIL` line per check. It never edits anything.
 
 A remembered one-liner is the thing that rots; a task is what keeps the workflow runnable, so prefer a task for every command the flow needs more than once.

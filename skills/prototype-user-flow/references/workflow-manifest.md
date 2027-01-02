@@ -56,8 +56,14 @@ which defines the prototype tasks (`serve`, `stop`, `sweep`, `map:check`,
 `artifacts:check`, `capture`, `check` as the combined map + artifacts gate, and
 `openpencil:lint` when OpenPencil is on). `serve` and `stop` run
 `tools/serve.mjs`, copied from the skill's `assets/serve.mjs` into the
-prototype folder's `tools/` next to `sweep-variants.mjs`. The starter lives in
-the skill's `assets/taskfile-proto.yml`. Verify the wiring, do not assume it:
+prototype folder's `tools/` next to `sweep-variants.mjs`. `map:check` runs
+`tools/generate_flow_map.py` through `tools/run-python.mjs`, copied from the
+skill's `assets/run-python.mjs`, which tries `python3` then `python` on
+macOS/Linux and `python` then `python3` on Windows. When OpenPencil is on,
+`openpencil:lint` runs `tools/openpencil-lint.mjs`, copied from the skill's
+`assets/openpencil-lint.mjs`, with Node on every platform (no PowerShell
+dependency). The starter lives in the skill's `assets/taskfile-proto.yml`.
+Verify the wiring, do not assume it:
 
 ```bash
 python3 scripts/verify_taskfile.py --root .
