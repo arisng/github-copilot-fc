@@ -83,6 +83,8 @@ The lint suite in `scripts/workspace/` plus the JSON Schemas in `schemas/` form 
 
 Layout: `skills/<name>/SKILL.md` with optional `references/`, `scripts/`, `assets/`, `tests/`. The directory name must equal the frontmatter `name` (kebab-case, ≤64 chars) — a mismatch is a FAIL. Test Python helpers with `task test` (pytest over `skills/`).
 
+**Installed copies are downstream artifacts.** `~/.copilot/skills/<name>`, `~/.agents/skills/<name>`, and `~/.claude/skills/<name>` are installed from `skills/<name>/` (the `.copilot` and `.claude` paths are junctions to `.agents`). When a request refines an installed skill, author the change in the repo source via the `refine-copilot-fc` flow — bump `metadata.version`, regenerate the skills catalog, gate, push, then refresh the install — rather than editing only the installed copy, which leaves the factory and future installs stale.
+
 ### Agents
 
 `agents/<name>.agent.md` with `name` and `description` frontmatter (plus a `tools` list when needed). Agent `name` uniqueness is a FAIL, `-beta` identities in source are a FAIL, and any EMBED marker must resolve to an existing `instructions/` file. Retire agents by moving them to `agents/.archived/`, not by deleting conventions in place.
