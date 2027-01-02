@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026 Year in Review | Interactive Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Compiled Tailwind utilities, inlined for zero-build offline use */
+*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.bottom-0{bottom:0}.left-0{left:0}.right-0{right:0}.top-0{top:0}.z-20{z-index:20}.z-30{z-index:30}.mx-auto{margin-left:auto;margin-right:auto}.mb-1{margin-bottom:.25rem}.mb-10{margin-bottom:2.5rem}.mb-2{margin-bottom:.5rem}.mb-3{margin-bottom:.75rem}.mb-4{margin-bottom:1rem}.mb-5{margin-bottom:1.25rem}.mb-6{margin-bottom:1.5rem}.block{display:block}.flex{display:flex}.inline-flex{display:inline-flex}.table{display:table}.grid{display:grid}.hidden{display:none}.h-1\.5{height:.375rem}.h-16{height:4rem}.h-2{height:.5rem}.h-2\.5{height:.625rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-8{height:2rem}.h-9{height:2.25rem}.h-full{height:100%}.w-1\.5{width:.375rem}.w-16{width:4rem}.w-2{width:.5rem}.w-4{width:1rem}.w-5{width:1.25rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-full{width:100%}.max-w-4xl{max-width:56rem}.max-w-5xl{max-width:64rem}.max-w-6xl{max-width:72rem}.max-w-lg{max-width:32rem}.max-w-xl{max-width:36rem}.scale-150{--tw-scale-x:1.5;--tw-scale-y:1.5}.scale-150,.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(.4,0,.6,1) infinite}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-10{gap:2.5rem}.gap-2{gap:.5rem}.gap-3{gap:.75rem}.space-y-3>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.75rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.75rem*var(--tw-space-y-reverse))}.space-y-4>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem*var(--tw-space-y-reverse))}.overflow-hidden{overflow:hidden}.rounded{border-radius:.25rem}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.border{border-width:1px}.border-fuchsia-400\/30{border-color:rgba(232,121,249,.3)}.border-indigo-400\/30{border-color:rgba(129,140,248,.3)}.border-sky-400\/30{border-color:rgba(56,189,248,.3)}.border-white\/10{border-color:hsla(0,0%,100%,.1)}.bg-cyan-300{--tw-bg-opacity:1;background-color:rgb(103 232 249/var(--tw-bg-opacity,1))}.bg-emerald-400\/20{background-color:rgba(52,211,153,.2)}.bg-fuchsia-500\/20{background-color:rgba(217,70,239,.2)}.bg-indigo-500\/20{background-color:rgba(99,102,241,.2)}.bg-sky-500\/20{background-color:rgba(14,165,233,.2)}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.bg-white\/10{background-color:hsla(0,0%,100%,.1)}.bg-white\/30{background-color:hsla(0,0%,100%,.3)}.bg-white\/5{background-color:hsla(0,0%,100%,.05)}.bg-gradient-to-br{background-image:linear-gradient(to bottom right,var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right,var(--tw-gradient-stops))}.bg-gradient-to-tr{background-image:linear-gradient(to top right,var(--tw-gradient-stops))}.from-amber-200{--tw-gradient-from:#fde68a var(--tw-gradient-from-position);--tw-gradient-to:hsla(48,97%,77%,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-cyan-300{--tw-gradient-from:#67e8f9 var(--tw-gradient-from-position);--tw-gradient-to:rgba(103,232,249,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-cyan-400{--tw-gradient-from:#22d3ee var(--tw-gradient-from-position);--tw-gradient-to:rgba(34,211,238,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-emerald-400{--tw-gradient-from:#34d399 var(--tw-gradient-from-position);--tw-gradient-to:rgba(52,211,153,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-fuchsia-500{--tw-gradient-from:#d946ef var(--tw-gradient-from-position);--tw-gradient-to:rgba(217,70,239,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-teal-400{--tw-gradient-from:#2dd4bf var(--tw-gradient-from-position);--tw-gradient-to:rgba(45,212,191,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.via-blue-300{--tw-gradient-to:rgba(147,197,253,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#93c5fd var(--tw-gradient-via-position),var(--tw-gradient-to)}.via-blue-500{--tw-gradient-to:rgba(59,130,246,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#3b82f6 var(--tw-gradient-via-position),var(--tw-gradient-to)}.via-pink-300{--tw-gradient-to:rgba(249,168,212,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#f9a8d4 var(--tw-gradient-via-position),var(--tw-gradient-to)}.to-blue-600{--tw-gradient-to:#2563eb var(--tw-gradient-to-position)}.to-cyan-400{--tw-gradient-to:#22d3ee var(--tw-gradient-to-position)}.to-indigo-300{--tw-gradient-to:#a5b4fc var(--tw-gradient-to-position)}.to-indigo-500{--tw-gradient-to:#6366f1 var(--tw-gradient-to-position)}.to-indigo-600{--tw-gradient-to:#4f46e5 var(--tw-gradient-to-position)}.bg-clip-text{-webkit-background-clip:text;background-clip:text}.p-3{padding:.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.p-8{padding:2rem}.px-1\.5{padding-left:.375rem;padding-right:.375rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.px-8{padding-left:2rem;padding-right:2rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2\.5{padding-top:.625rem;padding-bottom:.625rem}.py-4{padding-top:1rem;padding-bottom:1rem}.py-5{padding-top:1.25rem;padding-bottom:1.25rem}.text-center{text-align:center}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-5xl{font-size:3rem;line-height:1}.text-6xl{font-size:3.75rem;line-height:1}.text-base{font-size:1rem;line-height:1.5rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-\[1\.03\]{line-height:1.03}.leading-\[1\.04\]{line-height:1.04}.leading-\[1\.08\]{line-height:1.08}.leading-relaxed{line-height:1.625}.tracking-tight{letter-spacing:-.025em}.tracking-wider{letter-spacing:.05em}.tracking-widest{letter-spacing:.1em}.text-amber-200{--tw-text-opacity:1;color:rgb(253 230 138/var(--tw-text-opacity,1))}.text-cyan-200{--tw-text-opacity:1;color:rgb(165 243 252/var(--tw-text-opacity,1))}.text-emerald-300{--tw-text-opacity:1;color:rgb(110 231 183/var(--tw-text-opacity,1))}.text-fuchsia-200{--tw-text-opacity:1;color:rgb(245 208 254/var(--tw-text-opacity,1))}.text-fuchsia-300{--tw-text-opacity:1;color:rgb(240 171 252/var(--tw-text-opacity,1))}.text-indigo-200{--tw-text-opacity:1;color:rgb(199 210 254/var(--tw-text-opacity,1))}.text-sky-200{--tw-text-opacity:1;color:rgb(186 230 253/var(--tw-text-opacity,1))}.text-slate-950{--tw-text-opacity:1;color:rgb(2 6 23/var(--tw-text-opacity,1))}.text-teal-300{--tw-text-opacity:1;color:rgb(94 234 212/var(--tw-text-opacity,1))}.text-transparent{color:transparent}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-white\/30{color:hsla(0,0%,100%,.3)}.text-white\/50{color:hsla(0,0%,100%,.5)}.text-white\/55{color:hsla(0,0%,100%,.55)}.text-white\/65{color:hsla(0,0%,100%,.65)}.text-white\/70{color:hsla(0,0%,100%,.7)}.text-white\/75{color:hsla(0,0%,100%,.75)}.text-white\/80{color:hsla(0,0%,100%,.8)}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgba(0,0,0,.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color)}.shadow-2xl,.shadow-lg{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color),0 4px 6px -4px var(--tw-shadow-color)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color),0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-blue-500\/30{--tw-shadow-color:rgba(59,130,246,.3);--tw-shadow:var(--tw-shadow-colored)}.shadow-fuchsia-500\/30{--tw-shadow-color:rgba(217,70,239,.3);--tw-shadow:var(--tw-shadow-colored)}.shadow-teal-500\/25{--tw-shadow-color:rgba(20,184,166,.25);--tw-shadow:var(--tw-shadow-colored)}.outline{outline-style:solid}.blur{--tw-blur:blur(8px)}.blur,.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-filter{-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-transform{transition-property:transform;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.duration-300{transition-duration:.3s}.ease-in-out{transition-timing-function:cubic-bezier(.4,0,.2,1)}.hover\:bg-white\/15:hover{background-color:hsla(0,0%,100%,.15)}.hover\:bg-white\/60:hover{background-color:hsla(0,0%,100%,.6)}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.focus\:not-sr-only:focus{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip:auto;white-space:normal}.focus\:fixed:focus{position:fixed}.focus\:left-4:focus{left:1rem}.focus\:top-4:focus{top:1rem}.focus\:z-50:focus{z-index:50}.focus\:rounded-full:focus{border-radius:9999px}.focus\:bg-white:focus{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.focus\:px-4:focus{padding-left:1rem;padding-right:1rem}.focus\:py-2:focus{padding-top:.5rem;padding-bottom:.5rem}.focus\:font-medium:focus{font-weight:500}.focus\:text-slate-900:focus{--tw-text-opacity:1;color:rgb(15 23 42/var(--tw-text-opacity,1))}.disabled\:pointer-events-none:disabled{pointer-events:none}.disabled\:opacity-30:disabled{opacity:.3}@media (min-width:640px){.sm\:block{display:block}.sm\:hidden{display:none}.sm\:p-8{padding:2rem}.sm\:px-10{padding-left:2.5rem;padding-right:2.5rem}.sm\:text-5xl{font-size:3rem;line-height:1}.sm\:text-6xl{font-size:3.75rem;line-height:1}.sm\:text-7xl{font-size:4.5rem;line-height:1}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}}@media (min-width:1024px){.lg\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.lg\:gap-14{gap:3.5rem}.lg\:text-8xl{font-size:6rem;line-height:1}}
+  </style>
+  <style>
+    :root {
+      --bg-base: #050814;
+      --accent-1: #0078d4;
+      --accent-2: #00c4b3;
+      --accent-3: #6b5bff;
+      --ease-fluent-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-fluent-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      color: #f8fafc;
+    }
+
+    /* Ambient Aurora Mesh Background */
+    .aurora-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .aurora-blob {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(95px);
+      opacity: 0.48;
+      will-change: transform, background-color;
+      transition: background-color 1100ms var(--ease-fluent-out), transform 1400ms var(--ease-fluent-out);
+    }
+
+    .blob-1 {
+      width: 58vw;
+      height: 58vw;
+      max-width: 780px;
+      max-height: 780px;
+      top: -18%;
+      left: -10%;
+      background-color: var(--accent-1);
+      animation: drift1 18s ease-in-out infinite alternate;
+    }
+
+    .blob-2 {
+      width: 52vw;
+      height: 52vw;
+      max-width: 680px;
+      max-height: 680px;
+      bottom: -20%;
+      right: -8%;
+      background-color: var(--accent-2);
+      animation: drift2 22s ease-in-out infinite alternate;
+    }
+
+    .blob-3 {
+      width: 40vw;
+      height: 40vw;
+      max-width: 520px;
+      max-height: 520px;
+      top: 32%;
+      left: 38%;
+      background-color: var(--accent-3);
+      opacity: 0.32;
+      animation: drift3 20s ease-in-out infinite alternate;
+    }
+
+    @keyframes drift1 {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(6vw, 8vh) scale(1.12); }
+    }
+    @keyframes drift2 {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-7vw, -6vh) scale(1.08); }
+    }
+    @keyframes drift3 {
+      0% { transform: translate(0, 0) scale(0.95); }
+      100% { transform: translate(-5vw, 7vh) scale(1.15); }
+    }
+
+    /* Subtle noise texture for premium depth */
+    .noise-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.035;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* Glassmorphism Cards */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* Scene Stage Choreography */
+    .scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5.5rem 1.5rem 6rem;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(28px) scale(0.97);
+      transition:
+        opacity 520ms var(--ease-fluent-out),
+        transform 680ms var(--ease-fluent-out);
+      will-change: opacity, transform;
+    }
+
+    .scene.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .scene.exit-up {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-28px) scale(0.97);
+    }
+
+    /* Masked Baseline Text Reveal */
+    .reveal-mask {
+      overflow: hidden;
+      display: block;
+    }
+
+    .reveal-item {
+      display: block;
+      transform: translateY(105%);
+      opacity: 0;
+      transition:
+        transform 720ms var(--ease-fluent-out),
+        opacity 520ms var(--ease-fluent-out);
+    }
+
+    .scene.active .reveal-item {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .scene.active .delay-1 { transition-delay: 80ms; }
+    .scene.active .delay-2 { transition-delay: 160ms; }
+    .scene.active .delay-3 { transition-delay: 240ms; }
+
+    /* Hero Visual Spring Entry */
+    .visual-stage {
+      transform: scale(0.92) translateY(18px);
+      opacity: 0;
+      transition:
+        transform 820ms var(--ease-fluent-spring),
+        opacity 560ms var(--ease-fluent-out);
+    }
+
+    .scene.active .visual-stage {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+      transition-delay: 140ms;
+    }
+
+    /* Magnetic CTA Button */
+    .btn-next {
+      position: relative;
+      overflow: hidden;
+      transition: transform 280ms var(--ease-fluent-spring), background-color 250ms ease, box-shadow 250ms ease;
+    }
+
+    .btn-next:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 32px rgba(255, 255, 255, 0.22);
+    }
+
+    .btn-next:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .btn-next .arrow-icon {
+      transition: transform 260ms var(--ease-fluent-spring);
+    }
+
+    .btn-next:hover .arrow-icon {
+      transform: translateX(4px);
+    }
+
+    :focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 3px;
+    }
+
+    /* Respect Reduced Motion */
+    @media (prefers-reduced-motion: reduce) {
+      .aurora-blob, .float-slow { animation: none; }
+      .scene, .reveal-item, .visual-stage {
+        transition-duration: 180ms !important;
+        transform: none !important;
+      }
+      .btn-next, .btn-next .arrow-icon {
+        transition-duration: 120ms !important;
+      }
+    }
+
+    /* Interactive Card Float */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    .float-slow {
+      animation: floatSlow 5.5s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <!-- Accessibility Skip Link -->
+  <a href="#stage" class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:bg-white focus:text-slate-900 focus:px-4 focus:py-2 focus:rounded-full focus:font-medium">
+    Skip to main content
+  </a>
+
+  <!-- Ambient Aurora Background -->
+  <div class="aurora-layer" aria-hidden="true">
+    <div class="aurora-blob blob-1"></div>
+    <div class="aurora-blob blob-2"></div>
+    <div class="aurora-blob blob-3"></div>
+  </div>
+  <div class="noise-overlay" aria-hidden="true"></div>
+
+  <!-- Minimal Persistent Chrome: Header -->
+  <header class="fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-6 sm:px-10 py-5">
+    <div class="flex items-center gap-3">
+      <!-- Stylized Edge-inspired Swirl Icon (SVG) -->
+      <div class="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a9 9 0 1 0 9 9c0-2.5-1.5-4.5-4-4.5-2.2 0-3.5 1.3-3.5 3 0 1.4 1.1 2.5 2.5 2.5" />
+          <path d="M12 21a6 6 0 0 1-5.5-8.4" />
+        </svg>
+      </div>
+      <div class="flex items-center gap-2 text-sm sm:text-base tracking-tight">
+        <span class="font-semibold text-white">Edge</span>
+        <span class="text-white/30">|</span>
+        <span class="text-white/75 font-normal">Year in Review</span>
+      </div>
+    </div>
+
+    <!-- Step Progress Dots -->
+    <nav aria-label="Slide progress" class="flex items-center gap-2" id="progress-dots"></nav>
+  </header>
+
+  <!-- Main Story-Deck Stage -->
+  <main id="stage" class="relative z-20 w-full h-full" aria-live="polite">
+    <!-- Scene 0: Intro -->
+    <section class="scene active" data-index="0" data-accent1="#0078d4" data-accent2="#00c4b3" data-accent3="#5b46f6">
+      <div class="max-w-5xl w-full mx-auto text-center flex flex-col items-center">
+        <span class="reveal-mask mb-4">
+          <span class="reveal-item delay-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass-panel text-xs font-medium tracking-wider uppercase text-cyan-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse"></span>
+            2026 Recap
+          </span>
+        </span>
+        <h1 class="text-5xl sm:text-7xl lg:text-8xl font-extrabold tracking-tight leading-[1.03] text-white mb-6">
+          <span class="reveal-mask"><span class="reveal-item delay-1">The best of Edge</span></span>
+          <span class="reveal-mask"><span class="reveal-item delay-2 bg-gradient-to-r from-cyan-300 via-blue-300 to-indigo-300 bg-clip-text text-transparent">in 2026</span></span>
+        </h1>
+        <p class="reveal-mask max-w-xl mb-10">
+          <span class="reveal-item delay-3 text-base sm:text-lg text-white/75 leading-relaxed">
+            A year of faster browsing, smarter AI assistance, and effortless focus—designed around the way you actually work.
+          </span>
+        </p>
+        <div class="visual-stage">
+          <button type="button" onclick="goNext()" class="btn-next inline-flex items-center gap-3 px-8 py-4 rounded-full bg-white text-slate-950 font-semibold text-base shadow-2xl">
+            <span>Start the journey</span>
+            <svg class="arrow-icon w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 1: Speed & Efficiency -->
+    <section class="scene" data-index="1" data-accent1="#0ea5e9" data-accent2="#10b981" data-accent3="#0284c7">
+      <div class="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-center">
+        <div>
+          <span class="reveal-mask mb-3">
+            <span class="reveal-item delay-1 text-xs font-semibold tracking-widest uppercase text-emerald-300">01 / Performance</span>
+          </span>
+          <h2 class="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.08] mb-5">
+            <span class="reveal-mask"><span class="reveal-item delay-1">Faster than</span></span>
+            <span class="reveal-mask"><span class="reveal-item delay-2">ever before.</span></span>
+          </h2>
+          <p class="reveal-mask mb-6">
+            <span class="reveal-item delay-3 text-white/75 text-base sm:text-lg leading-relaxed">
+              Sleeping Tabs 3.0 and memory-aware preloading kept your battery running longer while cutting cold-start times across every device.
+            </span>
+          </p>
+        </div>
+        <div class="visual-stage">
+          <div class="glass-panel rounded-3xl p-6 sm:p-8 float-slow">
+            <div class="flex items-center justify-between mb-6">
+              <span class="text-sm font-medium text-white/80">Efficiency Snapshot</span>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-400/20 text-emerald-300 text-xs font-semibold">+34% faster</span>
+            </div>
+            <div class="text-6xl sm:text-7xl font-extrabold tracking-tight text-white mb-2">
+              <span data-count="42">0</span><span class="text-emerald-300">%</span>
+            </div>
+            <p class="text-sm text-white/65 mb-6">Average RAM saved with Sleeping Tabs active.</p>
+            <div class="space-y-3">
+              <div>
+                <div class="flex justify-between text-xs text-white/70 mb-1"><span>Edge 2026</span><span>94 pts</span></div>
+                <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400" style="width: 94%;"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs text-white/50 mb-1"><span>Previous Year</span><span>70 pts</span></div>
+                <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                  <div class="h-full rounded-full bg-white/30" style="width: 70%;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 2: Copilot & AI -->
+    <section class="scene" data-index="2" data-accent1="#7c3aed" data-accent2="#ec4899" data-accent3="#3b82f6">
+      <div class="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-center">
+        <div>
+          <span class="reveal-mask mb-3">
+            <span class="reveal-item delay-1 text-xs font-semibold tracking-widest uppercase text-fuchsia-300">02 / Intelligence</span>
+          </span>
+          <h2 class="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.08] mb-5">
+            <span class="reveal-mask"><span class="reveal-item delay-1">Your web,</span></span>
+            <span class="reveal-mask"><span class="reveal-item delay-2">summarized.</span></span>
+          </h2>
+          <p class="reveal-mask mb-6">
+            <span class="reveal-item delay-3 text-white/75 text-base sm:text-lg leading-relaxed">
+              Instant page digests, side-by-side comparisons, and smart draft replies turned 20 open tabs into one clear answer.
+            </span>
+          </p>
+        </div>
+        <div class="visual-stage">
+          <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-4 float-slow">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-fuchsia-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-fuchsia-500/30">
+                <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/>
+                </svg>
+              </div>
+              <div>
+                <div class="text-sm font-semibold text-white">Copilot Side Pane</div>
+                <div class="text-xs text-white/55">Context-aware summary</div>
+              </div>
+            </div>
+            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 text-sm text-white/80 leading-relaxed">
+              “Here are the 3 key takeaways from your research tabs, plus a quick comparison table ready to copy.”
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span class="px-3 py-1.5 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/30 text-xs text-fuchsia-200">Summarize PDF</span>
+              <span class="px-3 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-xs text-indigo-200">Compare Specs</span>
+              <span class="px-3 py-1.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-xs text-sky-200">Draft Email</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 3: Security & Privacy -->
+    <section class="scene" data-index="3" data-accent1="#0f766e" data-accent2="#2563eb" data-accent3="#14b8a6">
+      <div class="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-center">
+        <div>
+          <span class="reveal-mask mb-3">
+            <span class="reveal-item delay-1 text-xs font-semibold tracking-widest uppercase text-teal-300">03 / Protection</span>
+          </span>
+          <h2 class="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.08] mb-5">
+            <span class="reveal-mask"><span class="reveal-item delay-1">Protected by</span></span>
+            <span class="reveal-mask"><span class="reveal-item delay-2">default.</span></span>
+          </h2>
+          <p class="reveal-mask mb-6">
+            <span class="reveal-item delay-3 text-white/75 text-base sm:text-lg leading-relaxed">
+              Built-in phishing defense, automatic tracking prevention, and real-time password alerts kept your browsing safe all year.
+            </span>
+          </p>
+        </div>
+        <div class="visual-stage">
+          <div class="glass-panel rounded-3xl p-8 text-center float-slow">
+            <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-teal-400 to-blue-600 flex items-center justify-center shadow-xl shadow-teal-500/25">
+              <svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+            </div>
+            <div class="text-4xl sm:text-5xl font-extrabold text-white mb-2">1.8B+</div>
+            <p class="text-sm text-white/70">Malicious threats and trackers quietly blocked before they could load.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scene 4: Finale -->
+    <section class="scene" data-index="4" data-accent1="#f59e0b" data-accent2="#ec4899" data-accent3="#6366f1">
+      <div class="max-w-4xl w-full mx-auto text-center flex flex-col items-center">
+        <span class="reveal-mask mb-4">
+          <span class="reveal-item delay-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass-panel text-xs font-medium tracking-wider uppercase text-amber-200">
+            Here's to 2027
+          </span>
+        </span>
+        <h2 class="text-5xl sm:text-7xl font-extrabold tracking-tight leading-[1.04] mb-6">
+          <span class="reveal-mask"><span class="reveal-item delay-1">Thanks for browsing</span></span>
+          <span class="reveal-mask"><span class="reveal-item delay-2 bg-gradient-to-r from-amber-200 via-pink-300 to-indigo-300 bg-clip-text text-transparent">with us.</span></span>
+        </h2>
+        <p class="reveal-mask max-w-lg mb-10">
+          <span class="reveal-item delay-3 text-base sm:text-lg text-white/75">
+            Ready to replay the highlights? Jump back to the start or use your arrow keys and scroll wheel anytime.
+          </span>
+        </p>
+        <div class="visual-stage">
+          <button type="button" onclick="goToScene(0)" class="btn-next inline-flex items-center gap-3 px-8 py-4 rounded-full bg-white text-slate-950 font-semibold text-base shadow-2xl">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Replay experience</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Persistent Chrome: Footer Controls -->
+  <footer class="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-between px-6 sm:px-10 py-5">
+    <div class="text-xs text-white/50 hidden sm:block">
+      Interactive Prototype &bull; Use <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-white/80">←</kbd> <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-white/80">→</kbd> or scroll
+    </div>
+    <div class="text-xs text-white/50 sm:hidden">
+      Swipe or tap Next
+    </div>
+
+    <div class="flex items-center gap-3">
+      <button id="btn-prev" type="button" onclick="goPrev()" aria-label="Previous slide" class="p-3 rounded-full glass-panel text-white/80 hover:text-white hover:bg-white/15 transition disabled:opacity-30 disabled:pointer-events-none">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+      </button>
+      <button id="btn-next" type="button" onclick="goNext()" class="btn-next inline-flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel text-white font-medium text-sm hover:bg-white/15 transition">
+        <span>Next</span>
+        <svg class="arrow-icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    const scenes = Array.from(document.querySelectorAll('.scene'));
+    const dotsContainer = document.getElementById('progress-dots');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const root = document.documentElement;
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let currentIndex = 0;
+    let isTransitioning = false;
+    const TRANSITION_LOCK_MS = reduceMotion ? 160 : 580;
+
+    // Build progress indicator dots
+    scenes.forEach((_, idx) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.setAttribute('aria-label', `Go to slide ${idx + 1}`);
+      dot.className = 'h-2 w-2 rounded-full transition-transform duration-300 ' + (idx === 0 ? 'scale-150 bg-white' : 'bg-white/30 hover:bg-white/60');
+      dot.addEventListener('click', () => goToScene(idx));
+      dotsContainer.appendChild(dot);
+    });
+
+    function animateCounters(sceneEl) {
+      const counters = sceneEl.querySelectorAll('[data-count]');
+      counters.forEach((el) => {
+        const target = parseInt(el.getAttribute('data-count'), 10);
+        if (reduceMotion) {
+          el.textContent = String(target);
+          return;
+        }
+        const start = 0;
+        const duration = 900;
+        const startTime = performance.now();
+
+        function step(now) {
+          const progress = Math.min((now - startTime) / duration, 1);
+          // Ease out cubic
+          const eased = 1 - Math.pow(1 - progress, 3);
+          el.textContent = Math.round(start + (target - start) * eased);
+          if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    function updateChrome() {
+      const dots = Array.from(dotsContainer.children);
+      dots.forEach((dot, idx) => {
+        if (idx === currentIndex) {
+          dot.className = 'h-2 w-2 rounded-full bg-white transition-transform duration-300 scale-150';
+        } else {
+          dot.className = 'h-2 w-2 rounded-full bg-white/30 hover:bg-white/60 transition-transform duration-300';
+        }
+        dot.setAttribute('aria-current', idx === currentIndex ? 'true' : 'false');
+      });
+
+      btnPrev.disabled = currentIndex === 0;
+      btnNext.style.visibility = currentIndex === scenes.length - 1 ? 'hidden' : 'visible';
+    }
+
+    function applyThemeColors(sceneEl) {
+      root.style.setProperty('--accent-1', sceneEl.dataset.accent1);
+      root.style.setProperty('--accent-2', sceneEl.dataset.accent2);
+      root.style.setProperty('--accent-3', sceneEl.dataset.accent3);
+    }
+
+    function goToScene(nextIndex) {
+      if (isTransitioning || nextIndex === currentIndex || nextIndex < 0 || nextIndex >= scenes.length) return;
+      isTransitioning = true;
+
+      const currentScene = scenes[currentIndex];
+      const nextScene = scenes[nextIndex];
+      const goingForward = nextIndex > currentIndex;
+
+      // Exit current scene
+      currentScene.classList.remove('active');
+      if (goingForward) {
+        currentScene.classList.add('exit-up');
+      } else {
+        currentScene.classList.remove('exit-up');
+      }
+
+      // Prepare & enter next scene
+      nextScene.classList.remove('exit-up');
+      void nextScene.offsetWidth; // Force reflow for crisp transition
+      nextScene.classList.add('active');
+
+      applyThemeColors(nextScene);
+      animateCounters(nextScene);
+
+      currentIndex = nextIndex;
+      updateChrome();
+
+      setTimeout(() => {
+        currentScene.classList.remove('exit-up');
+        isTransitioning = false;
+      }, TRANSITION_LOCK_MS);
+    }
+
+    function goNext() {
+      goToScene(currentIndex + 1);
+    }
+
+    function goPrev() {
+      goToScene(currentIndex - 1);
+    }
+
+    // Keyboard navigation
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+        e.preventDefault();
+        goNext();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        goPrev();
+      }
+    });
+
+    // Wheel / Trackpad swipe navigation
+    window.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) < 24) return;
+      if (e.deltaY > 0) goNext();
+      else goPrev();
+    }, { passive: true });
+
+    // Touch swipe navigation
+    let touchStartY = 0;
+    window.addEventListener('touchstart', (e) => {
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+      const deltaY = touchStartY - e.changedTouches[0].clientY;
+      if (Math.abs(deltaY) > 45) {
+        if (deltaY > 0) goNext();
+        else goPrev();
+      }
+    }, { passive: true });
+
+    // Initialize state
+    updateChrome();
+  </script>
+</body>
+</html>
